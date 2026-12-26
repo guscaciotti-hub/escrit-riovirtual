@@ -1,0 +1,109 @@
+{
+  "centro": "Direção",
+  "vivoAteDias": 7,
+  "areas": [
+    {
+      "id": "financeiro",
+      "nome": "Financeiro",
+      "tabelas": [
+        { "tabela": "clientes", "nome": "Clientes", "data": "created_at" },
+        { "tabela": "faturas", "nome": "Faturas", "data": "created_at" },
+        { "tabela": "fatura_itens", "nome": "Itens de fatura", "data": "created_at" },
+        { "tabela": "despesas", "nome": "Despesas", "data": "created_at" },
+        { "tabela": "historico_mensal", "nome": "Histórico mensal", "data": "created_at" },
+        { "tabela": "servicos_recorrentes", "nome": "Serviços recorrentes", "data": "created_at" },
+        { "tabela": "contratos", "nome": "Contratos", "data": "created_at" },
+        { "tabela": "metas", "nome": "Metas", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "campanhas",
+      "nome": "Campanhas",
+      "tabelas": [
+        { "tabela": "accounts", "nome": "Contas de anúncio Meta", "data": "created_at" },
+        { "tabela": "campaigns", "nome": "Campanhas de anúncio", "data": "created_at" },
+        { "tabela": "metrics_daily", "nome": "Métricas diárias", "data": "created_at" },
+        { "tabela": "reports", "nome": "Relatórios de campanha", "data": "created_at" },
+        { "tabela": "sync_runs", "nome": "Sincronizações", "data": "created_at" },
+        { "tabela": "google_accounts", "nome": "Contas Google Ads", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "prospeccao",
+      "nome": "Prospecção",
+      "tabelas": [
+        { "tabela": "sdr_campaigns", "nome": "Campanhas de prospecção", "data": "created_at" },
+        { "tabela": "sdr_leads", "nome": "Leads prospectados", "data": "created_at" },
+        { "tabela": "sdr_log", "nome": "Envios de prospecção", "data": "sent_at" },
+        { "tabela": "sdr_events", "nome": "Eventos da prospecção", "data": "at" },
+        { "tabela": "cnpj_estab", "nome": "Base de empresas (CNPJ)", "data": "updated_at", "grande": true }
+      ]
+    },
+    {
+      "id": "leads",
+      "nome": "Leads",
+      "tabelas": [
+        { "tabela": "leads", "nome": "Leads", "data": "created_at" },
+        { "tabela": "evoluze_leads", "nome": "Leads do site da Evoluze", "data": "created_at" },
+        { "tabela": "form_events", "nome": "Eventos de formulário", "data": "created_at" },
+        { "tabela": "page_events", "nome": "Visitas de página", "data": "created_at" },
+        { "tabela": "quiz_filosofia_leads", "nome": "Leads do quiz de filosofia", "data": "created_at" },
+        { "tabela": "quiz_filosofia_eventos", "nome": "Eventos do quiz de filosofia", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "operacao",
+      "nome": "Operação",
+      "tabelas": [
+        { "tabela": "kanban_cartoes", "nome": "Cartões do quadro", "data": "created_at" },
+        { "tabela": "kanban_listas", "nome": "Listas do quadro", "data": "created_at" },
+        { "tabela": "kanban_checklists", "nome": "Checklists", "data": null },
+        { "tabela": "kanban_checklist_itens", "nome": "Itens de checklist", "data": null },
+        { "tabela": "kanban_comentarios", "nome": "Comentários nos cartões", "data": "created_at" },
+        { "tabela": "kanban_atividades", "nome": "Atividades do quadro", "data": "created_at" },
+        { "tabela": "op_itens", "nome": "Itens da operação", "data": "created_at" },
+        { "tabela": "notificacoes", "nome": "Notificações", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "conteudo",
+      "nome": "Conteúdo",
+      "tabelas": [
+        { "tabela": "pesquisa_viral", "nome": "Pesquisa de virais", "data": "created_at" },
+        { "tabela": "ig_assinaturas", "nome": "Assinaturas de e-mail", "data": "created_at" },
+        { "tabela": "ig_keyword_links", "nome": "Palavras-chave do Instagram", "data": "created_at" },
+        { "tabela": "ig_comment_replies", "nome": "Respostas a comentários do Instagram", "data": "created_at" },
+        { "tabela": "ig_timbrado", "nome": "Papel timbrado", "data": "updated_at" }
+      ]
+    },
+    {
+      "id": "produtos",
+      "nome": "Produtos",
+      "tabelas": [
+        { "tabela": "song_orders", "nome": "Pedidos de música", "data": "created_at" },
+        { "tabela": "song_payments", "nome": "Pagamentos de música", "data": "received_at" },
+        { "tabela": "dinner_subs", "nome": "Assinantes do Dinner", "data": "created_at" },
+        { "tabela": "dinner_events", "nome": "Eventos de pagamento do Dinner", "data": "received_at" },
+        { "tabela": "loja_fila", "nome": "Fila de produtos da loja", "data": "created_at" },
+        { "tabela": "panfletei_pedidos", "nome": "Pedidos do Panfletei", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "time",
+      "nome": "Time",
+      "tabelas": [
+        { "tabela": "candidaturas", "nome": "Candidaturas", "data": "created_at" },
+        { "tabela": "vagas", "nome": "Vagas", "data": "created_at" },
+        { "tabela": "app_users", "nome": "Usuários do painel", "data": "created_at" },
+        { "tabela": "playbook_docs", "nome": "Documentos do playbook", "data": "created_at" }
+      ]
+    },
+    {
+      "id": "chats",
+      "nome": "Chats",
+      "tabelas": [
+        { "tabela": "cerebro_registros", "nome": "Registros dos chats", "data": "created_at" }
+      ]
+    }
+  ]
+}
