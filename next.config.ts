@@ -1,9 +1,29 @@
 import type { NextConfig } from "next";
 
+const emDev = process.env.NODE_ENV === "development";
+
+// Política de conteúdo estática, sem nonce: com Cache Components a casca das
+// páginas é gerada no build e não tem como carregar um nonce por pedido.
+// 'unsafe-eval' só existe no `next dev`. Não há connect-src: vale o
+// default-src 'self', então o navegador não consegue chamar o banco nem
+// nenhum outro endereço de fora.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${emDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +31,23 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          // same-origin, e não no-referrer: sem o cabeçalho Origin o Next recusa o envio do formulário de entrada.
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+    ];
   },
 };
 

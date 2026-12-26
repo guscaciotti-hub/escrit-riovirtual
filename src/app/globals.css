@@ -1,12 +1,11 @@
-/* O Tailwind só lê as classes de dentro de src/ (a pasta _antigo/ fica de fora). */
 @import "tailwindcss" source("..");
 
 /*
- * Cores e fontes do manual de marca da Evoluze, tema escuro.
- * Ciano e petróleo sobre o petróleo profundo. Sem terceira cor de destaque
- * e sem gradiente de fundo.
+ * Identidade da Evoluze, tema escuro.
+ * `static` publica todas as variáveis em :root, para poderem ser usadas
+ * também fora das classes (em SVG e em estilos próprios).
  */
-@theme inline {
+@theme static {
   --color-fundo: #0d2a31;
   --color-fundo-suave: #12343c;
   --color-ciano-claro: #164048;
@@ -20,9 +19,6 @@
   --color-superficie-escura: #081c21;
   --color-alerta: #c9524a;
 
-  --font-display: var(--font-sora), "Segoe UI", system-ui, sans-serif;
-  --font-sans: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
-
   --radius-selo: 6px;
   --radius-cartao: 12px;
   --radius-cartao-grande: 20px;
@@ -30,8 +26,15 @@
   --shadow-flutuante: 0 40px 70px -30px rgb(0 0 0 / 0.6);
 }
 
+/* Fontes: `inline`, porque o valor aponta para a variável que o next/font põe no <html>. */
+@theme inline {
+  --font-display: var(--font-sora), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+}
+
 html {
   color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
