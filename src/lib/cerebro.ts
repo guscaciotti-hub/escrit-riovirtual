@@ -65,15 +65,15 @@ async function lerTabela(acesso: AcessoBanco, tabela: TabelaConfig): Promise<Lei
 function linhaDoRetrato(item: Item, lida: LeituraDaTabela, agora: Date, vivoAteDias: number): RetratoTabela {
   const base = { chave: item.chave, nome: item.tabela.nome, temData: item.tabela.data !== null };
   if (!lida.leitura.ok) {
-    return { ...base, total: null, aproximado: false, ...SEM_DATA, dataPendente: false, erro: lida.leitura.erro.mensagem };
+    return { ...base, total: null, aproximado: false, ...SEM_DATA, dataPendente: false, erro: lida.leitura.erro.mensagem, erroData: null };
   }
   if (lida.modo === "com-data" && lida.leitura.ok) {
     const { total, ultimaData } = lida.leitura.valor;
-    return { ...base, total, aproximado: false, ...camposDeData(ultimaData, agora, vivoAteDias), dataPendente: false, erro: null };
+    return { ...base, total, aproximado: false, ...camposDeData(ultimaData, agora, vivoAteDias), dataPendente: false, erro: null, erroData: null };
   }
   const total = (lida.leitura as { ok: true; valor: number }).valor;
   const grande = lida.modo === "grande";
-  return { ...base, total, aproximado: grande, ...SEM_DATA, dataPendente: grande && base.temData, erro: null };
+  return { ...base, total, aproximado: grande, ...SEM_DATA, dataPendente: grande && base.temData, erro: null, erroData: null };
 }
 
 function falhaGeral(erros: ErroLeitura[]): FalhaGeral {

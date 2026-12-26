@@ -20,5 +20,5 @@ async function SalasAoVivo() {
   await exigirSessao();
   const leitura = await lerSalas();
   if (!leitura.ok) return <TelaDeFalha falha={leitura.falha} />;
-  return <ListaDeSalas salas={leitura.salas} lidoEmHora={leitura.lidoEmHora} />;
+  return <ListaDeSalas salas={leitura.salas} lidoEm={leitura.lidoEm} lidoEmHora={leitura.lidoEmHora} />;
 }

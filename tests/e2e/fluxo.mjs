@@ -306,6 +306,36 @@ try {
     await pagina.waitForFunction((esperado) => [...document.querySelectorAll("[data-total-geral]")].some((e) => e.textContent?.includes(esperado)), comPontos(totalEsperado()), { timeout: 15_000 });
     confere("voltar ao Cérebro lê de novo e mostra o número novo", banco.pedidos.length - antes >= NOMES_TECNICOS.length - 1, `${banco.pedidos.length - antes} pedidos`);
 
+    // Voltar/Avançar do navegador mostram a tela guardada sem pedir nada ao servidor.
+    // A própria tela percebe que reapareceu com uma leitura antiga e lê de novo.
+    const POR_LEITURA = NOMES_TECNICOS.length; // 48 tabelas com 1 consulta + a grande com 2 = 50; a de salas fica de fora
+    await pagina.getByRole("link", { name: "Salas" }).click();
+    await pagina.waitForURL(BASE + "/salas");
+    await pagina.locator("[data-sala]").first().waitFor();
+    await dormir(11_000);
+    tabelas[primeira].linhas += 1000;
+    antes = banco.pedidos.length;
+    await pagina.goBack();
+    await pagina.waitForURL(BASE + "/");
+    await pagina.waitForFunction((esperado) => [...document.querySelectorAll("[data-total-geral]")].some((e) => e.textContent?.includes(esperado)), comPontos(totalEsperado()), { timeout: 15_000 });
+    await dormir(2500);
+    confere("o botão Voltar do navegador também lê de novo", banco.pedidos.length - antes >= POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+    confere("e lê uma vez só", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+
+    // Pelo link, depois de um tempo parado: uma leitura só, sem dobrar.
+    await pagina.getByRole("link", { name: "Salas" }).click();
+    await pagina.waitForURL(BASE + "/salas");
+    await dormir(11_000);
+    tabelas[primeira].linhas += 1000;
+    antes = banco.pedidos.length;
+    await pagina.getByRole("link", { name: "Cérebro" }).click();
+    await pagina.waitForURL(BASE + "/");
+    await pagina.waitForFunction((esperado) => [...document.querySelectorAll("[data-total-geral]")].some((e) => e.textContent?.includes(esperado)), comPontos(totalEsperado()), { timeout: 15_000 });
+    await dormir(2500);
+    const pelaVolta = banco.pedidos.length - antes;
+    confere("pelo link, depois de um tempo parado, lê de novo", pelaVolta >= POR_LEITURA, `${pelaVolta} pedidos`);
+    console.log(`  (informativo: ${pelaVolta} consultas nessa volta; uma leitura completa são ${POR_LEITURA})`);
+
     tabelas[primeira].linhas += 1000;
     await pagina.reload();
     await pagina.waitForFunction((esperado) => document.querySelector("[data-total-geral]")?.textContent?.includes(esperado), comPontos(totalEsperado()), { timeout: 15_000 });

@@ -1,29 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { formatarInteiro } from "@/lib/formato";
 import type { DataTardia, Retrato } from "@/lib/tipos";
+import { useReleitura } from "@/components/comum/use-releitura";
+import { useRetratoCompleto } from "./use-retrato-completo";
 
 /** PROVISÓRIO: lista simples, só para testar o fluxo. O desenho da rede entra no lugar. */
-export function Cerebro({ retrato, datasTardias }: { retrato: Retrato; datasTardias: Promise<DataTardia[]> | null }) {
-  const router = useRouter();
-  const [tardias, setTardias] = useState<DataTardia[]>([]);
-  useEffect(() => {
-    let ativo = true;
-    datasTardias?.then((lista) => {
-      if (ativo) setTardias(lista);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [datasTardias]);
+export function Cerebro({ retrato: lido, datasTardias }: { retrato: Retrato; datasTardias: Promise<DataTardia[]> | null }) {
+  const retrato = useRetratoCompleto(lido, datasTardias);
+  const { atualizando, atualizar } = useReleitura(retrato.lidoEm);
 
   return (
     <section className="p-4">
       <p>
         Lido às <span data-lido-em>{retrato.lidoEmHora}</span>{" "}
-        <button type="button" onClick={() => router.refresh()} className="underline">Atualizar</button>
+        <button type="button" onClick={atualizar} disabled={atualizando} className="underline">
+          {atualizando ? "Atualizando…" : "Atualizar"}
+        </button>
       </p>
       <h1 className="font-display text-xl font-semibold">{retrato.centro}</h1>
       <p data-total-geral>{retrato.aproximado ? "≈ " : ""}{formatarInteiro(retrato.totalGeral)}</p>
@@ -33,16 +26,12 @@ export function Cerebro({ retrato, datasTardias }: { retrato: Retrato; datasTard
             {area.nome}: {area.aproximado ? "≈ " : ""}{formatarInteiro(area.total)}
           </summary>
           <ul>
-            {area.tabelas.map((tabela) => {
-              const tardia = tardias.find((t) => t.chave === tabela.chave);
-              const data = tardia ? tardia.dataTexto : tabela.dataTexto;
-              return (
-                <li key={tabela.chave} data-tabela={tabela.chave}>
-                  {tabela.nome}: {tabela.erro ?? (tabela.total === null ? "" : formatarInteiro(tabela.total))} ·{" "}
-                  {tabela.dataPendente && !tardia ? "lendo…" : (data ?? "sem data")} · {(tardia ?? tabela).vivo ? "vivo" : "parado"}
-                </li>
-              );
-            })}
+            {area.tabelas.map((tabela) => (
+              <li key={tabela.chave} data-tabela={tabela.chave}>
+                {tabela.nome}: {tabela.erro ?? (tabela.total === null ? "" : formatarInteiro(tabela.total))} ·{" "}
+                {tabela.dataPendente ? "lendo…" : (tabela.erroData ?? tabela.dataTexto ?? "sem data")} · {tabela.vivo ? "vivo" : "parado"}
+              </li>
+            ))}
           </ul>
         </details>
       ))}

@@ -29,5 +29,5 @@ export async function listarSalas(acesso: AcessoBanco, agora: Date): Promise<Lei
     if (typeof id !== "number" || typeof nome !== "string" || typeof estado !== "string" || !ESTADOS.has(estado)) continue;
     salas.push({ id, nome, estado: estado as SalaResumo["estado"], canal: typeof canal === "string" && canal ? canal : null });
   }
-  return { ok: true, salas, lidoEmHora: formatarHora(agora) };
+  return { ok: true, salas, lidoEm: agora.toISOString(), lidoEmHora: formatarHora(agora) };
 }

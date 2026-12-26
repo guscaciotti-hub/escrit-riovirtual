@@ -114,6 +114,9 @@ async function pedir(acesso: AcessoBanco, pedido: Pedido): Promise<Leitura<Respo
       signal: AbortSignal.timeout(pedido.tempoMs),
     });
   } catch (erro) {
+    // O Next interrompe um render lançando erros próprios, marcados com `digest`
+    // (redirecionamento, fim do prerender). Esses seguem adiante; não são falha do banco.
+    if (typeof erro === "object" && erro !== null && "digest" in erro) throw erro;
     const nome = erro instanceof Error ? erro.name : "";
     return falha(nome === "TimeoutError" || nome === "AbortError" ? "tempo-esgotado" : "sem-conexao");
   }

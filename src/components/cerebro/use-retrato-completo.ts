@@ -1,0 +1,60 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { DataTardia, Retrato } from "@/lib/tipos";
+
+/**
+ * Junta ao retrato as datas que chegam depois (tabelas grandes).
+ *
+ * Enquanto a data não chega, a linha fica com `dataPendente: true`. Quando
+ * chega, a linha ganha a data e o sinal de vivo, e as contagens de tabelas
+ * vivas da área e do total são refeitas. Se a leitura da data falhar, a linha
+ * mantém o total e recebe `erroData`.
+ *
+ * As datas valem só para a leitura em que foram pedidas: ao atualizar, as da
+ * leitura anterior são descartadas na hora.
+ */
+export function useRetratoCompleto(retrato: Retrato, datasTardias: Promise<DataTardia[]> | null): Retrato {
+  const [chegadas, setChegadas] = useState<{ lidoEm: string; itens: DataTardia[] } | null>(null);
+
+  useEffect(() => {
+    if (!datasTardias) return;
+    let ativo = true;
+    datasTardias.then(
+      (itens) => {
+        if (ativo) setChegadas({ lidoEm: retrato.lidoEm, itens });
+      },
+      () => {
+        // A promessa do servidor foi interrompida: marca as pendentes como não lidas.
+        if (ativo) setChegadas({ lidoEm: retrato.lidoEm, itens: [] });
+      },
+    );
+    return () => {
+      ativo = false;
+    };
+  }, [datasTardias, retrato.lidoEm]);
+
+  return useMemo(() => {
+    if (!chegadas || chegadas.lidoEm !== retrato.lidoEm) return retrato;
+    const porChave = new Map(chegadas.itens.map((item) => [item.chave, item]));
+    const areas = retrato.areas.map((area) => {
+      const tabelas = area.tabelas.map((tabela) => {
+        if (!tabela.dataPendente) return tabela;
+        const item = porChave.get(tabela.chave);
+        if (!item) return { ...tabela, dataPendente: false, erroData: "Não foi possível ler a data." };
+        return {
+          ...tabela,
+          ultimaData: item.ultimaData,
+          dataTexto: item.dataTexto,
+          haQuanto: item.haQuanto,
+          diasDesde: item.diasDesde,
+          vivo: item.vivo,
+          dataPendente: false,
+          erroData: item.erro,
+        };
+      });
+      return { ...area, tabelas, vivas: tabelas.filter((t) => t.vivo).length };
+    });
+    return { ...retrato, areas, tabelasVivas: areas.reduce((soma, area) => soma + area.vivas, 0) };
+  }, [retrato, chegadas]);
+}

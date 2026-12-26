@@ -105,6 +105,13 @@ describe("leitura pelo PostgREST", () => {
     });
   });
 
+  it("deixa passar os erros internos do Next, que não são falha do banco", async () => {
+    const interrompido = (async () => {
+      throw Object.assign(new Error("render interrompido"), { digest: "HANGING_PROMISE_REJECTION" });
+    }) as unknown as typeof fetch;
+    await expect(lerContagem({ url: URL_BANCO, chave: CHAVE_SECRETA_NOVA, buscar: interrompido }, "faturas", false)).rejects.toThrow("render interrompido");
+  });
+
   it("pede sempre sem cache, sem seguir redirecionamento e com limite de tempo", async () => {
     const vistos: RequestInit[] = [];
     const espiao = (async (_url: unknown, opcoes?: RequestInit) => {

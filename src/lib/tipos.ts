@@ -33,6 +33,8 @@ export interface RetratoTabela {
   dataPendente: boolean;
   /** Motivo, em português, de a leitura ter falhado. null quando deu certo. */
   erro: string | null;
+  /** Preenchido quando o total foi lido mas a data, que chega depois, não pôde ser. */
+  erroData: string | null;
 }
 
 /** Uma área do Cérebro: um nó da rede. */
@@ -111,4 +113,4 @@ export interface SalaResumo {
   canal: string | null;
 }
 
-export type LeituraSalas = { ok: true; salas: SalaResumo[]; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
+export type LeituraSalas = { ok: true; salas: SalaResumo[]; lidoEm: string; lidoEmHora: string } | { ok: false; falha: FalhaGeral };

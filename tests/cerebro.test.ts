@@ -81,7 +81,7 @@ describe("retrato do Cérebro", () => {
     expect(faturas).toEqual({
       chave: "financeiro:0", nome: "Faturas", total: 108, aproximado: false, temData: true,
       ultimaData: "2026-12-19T12:00:00.000Z", dataTexto: "19 dez 2026", haQuanto: "há 7 dias", diasDesde: 7,
-      vivo: true, dataPendente: false, erro: null,
+      vivo: true, dataPendente: false, erro: null, erroData: null,
     });
     expect(metas).toMatchObject({ chave: "financeiro:1", diasDesde: 8, haQuanto: "há 8 dias", vivo: false });
 
@@ -89,7 +89,7 @@ describe("retrato do Cérebro", () => {
     expect(envios).toMatchObject({ dataTexto: "25 dez 2026", haQuanto: "ontem", diasDesde: 1, vivo: true });
     expect(empresas).toEqual({
       chave: "prospeccao:1", nome: "Base de empresas (CNPJ)", total: 240100, aproximado: true, temData: true,
-      ultimaData: null, dataTexto: null, haQuanto: null, diasDesde: null, vivo: false, dataPendente: true, erro: null,
+      ultimaData: null, dataTexto: null, haQuanto: null, diasDesde: null, vivo: false, dataPendente: true, erro: null, erroData: null,
     });
 
     const [checklists, pedidos] = r.areas[2]!.tabelas;
@@ -222,6 +222,7 @@ describe("lista de salas", () => {
     const lido = await listarSalas({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     expect(lido).toEqual({
       ok: true,
+      lidoEm: "2026-12-26T11:07:34.000Z",
       lidoEmHora: "08:07",
       salas: [
         { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null },
