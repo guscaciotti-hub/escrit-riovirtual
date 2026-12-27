@@ -12,7 +12,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { temSessao } from "./lib/sessao-ambiente.ts";
 
 const ENTRADA = "/entrar";
-const ICONES = new Set(["/icon.svg", "/apple-icon.png"]);
+// Só o que existe de verdade em src/app: um caminho liberado sem arquivo cairia na página de "não existe" sem passar pela portaria.
+const ICONES = new Set(["/icon.svg"]);
 
 function variaveis() {
   return {

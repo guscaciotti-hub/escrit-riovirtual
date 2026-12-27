@@ -197,6 +197,7 @@ try {
     await paraEntrada("forma .rsc do endereço", "/salas.rsc");
     await paraEntrada("otimizador de imagens", "/_next/image?url=%2Ficon.svg&w=64&q=75");
     await paraEntrada("favicon", "/favicon.ico");
+    await paraEntrada("ícone que não existe", "/apple-icon.png");
     await paraEntrada("cookie com lixo", "/", { headers: { cookie: "ev_sessao=lixo; __Host-ev_sessao=lixo" } });
 
     const outraChave = await derivarChaveSessao("sb_secret_outra_chave_0000", codigoDaSenha);
@@ -253,6 +254,7 @@ try {
     const sessao = cookies.find((c) => c.name === "ev_sessao");
     confere("senha certa abre a sessão", sessao !== undefined && cookies.length === 1, cookies.map((c) => c.name).join(","));
     confere("o cookie é httpOnly, SameSite=Lax, só deste endereço e dura 30 dias", sessao?.httpOnly === true && sessao?.sameSite === "Lax" && sessao?.path === "/" && Math.abs(sessao.expires - (Date.now() / 1000 + 30 * 86_400)) < 120);
+    confere("a senha digitada não fica guardada na tela de entrada, que o navegador mantém escondida", await pagina.evaluate(() => [...document.querySelectorAll("input[type=password]")].every((campo) => campo.value === "")));
     const lidoPeloScript = await pagina.evaluate(() => document.cookie);
     confere("o script da página não enxerga o cookie", !lidoPeloScript.includes("ev_sessao"), lidoPeloScript);
 
@@ -413,6 +415,20 @@ try {
     confere("pelo teclado, abrir a área leva o foco ao título do painel", (await pagina.locator(".pn-titulo").innerText()).trim() === config.areas[2].nome);
     await pagina.keyboard.press("Escape");
     confere("sem erro no console do navegador", errosDeConsole.length === 0, errosDeConsole.slice(0, 3).join(" | "));
+
+    console.log("\n7b. Sessão que acaba com a aba aberta");
+    const cookiesDaSessao = await contexto.cookies();
+    await contexto.clearCookies();
+    await pagina.getByRole("button", { name: /Atualizar/ }).click();
+    await pagina.waitForURL(BASE + "/entrar", { timeout: 15_000 });
+    // A tela de entrada recarrega a página inteira quando chega por cima de outra; espera essa recarga acabar.
+    await pagina.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.endsWith("/entrar"), null, { timeout: 15_000 });
+    await pagina.getByLabel("Senha", { exact: true }).waitFor();
+    confere("sem sessão, Atualizar leva à tela de entrada", new URL(pagina.url()).pathname === "/entrar");
+    confere("e a tela que estava em uso não fica guardada na página", (await pagina.locator("[data-total-geral]").count()) === 0 && (await pagina.locator("[data-area]").count()) === 0);
+    await contexto.addCookies(cookiesDaSessao);
+    await pagina.goto(BASE + "/");
+    await pagina.locator("[data-total-geral]").first().waitFor();
 
     console.log("\n8. Sair");
     await pagina.getByRole("button", { name: "Sair" }).click();

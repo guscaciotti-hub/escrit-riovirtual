@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { IconAlertTriangle, IconCheck, IconCopy } from "@tabler/icons-react";
 import { gerarHashSenha, problemaDaSenhaNova } from "@/lib/senha";
 
@@ -19,6 +19,8 @@ export function PrimeiraConfiguracao({ codigoInvalido, outrasPendencias }: { cod
   const [erro, setErro] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const senhaId = useId();
+  const confirmacaoId = useId();
 
   async function gerar(evento: FormEvent) {
     evento.preventDefault();
@@ -30,6 +32,9 @@ export function PrimeiraConfiguracao({ codigoInvalido, outrasPendencias }: { cod
     setGerando(true);
     try {
       setCodigo(await gerarHashSenha(senha));
+      // Com o código pronto, a senha não precisa mais ficar na tela.
+      setSenha("");
+      setConfirmacao("");
     } catch {
       setErro("Este navegador não conseguiu gerar o código. Abra o endereço com https.");
     } finally {
@@ -56,12 +61,12 @@ export function PrimeiraConfiguracao({ codigoInvalido, outrasPendencias }: { cod
       </p>
       <form onSubmit={gerar} className="entrada-form" noValidate>
         <div className="campo">
-          <label htmlFor="nova-senha">Senha nova</label>
-          <input id="nova-senha" type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={senha} onChange={(e) => setSenha(e.target.value)} />
+          <label htmlFor={senhaId}>Senha nova</label>
+          <input id={senhaId} type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={senha} onChange={(e) => setSenha(e.target.value)} />
         </div>
         <div className="campo">
-          <label htmlFor="confirmar-senha">Repita a senha</label>
-          <input id="confirmar-senha" type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} />
+          <label htmlFor={confirmacaoId}>Repita a senha</label>
+          <input id={confirmacaoId} type="password" autoComplete="new-password" autoCapitalize="none" spellCheck={false} value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)} />
         </div>
         <p role="alert" className="aviso-erro">
           {erro && (
