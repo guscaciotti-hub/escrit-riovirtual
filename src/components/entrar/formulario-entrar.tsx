@@ -2,13 +2,13 @@
 
 import { Fragment, useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { IconAlertTriangle, IconWifiOff } from "@tabler/icons-react";
-import { useOffline } from "next/offline";
 import { entrar } from "@/app/entrar/acoes";
+import { useSemInternet } from "@/components/comum/use-sem-internet";
 
 /** A senha única do escritório. Quem confere é o servidor; aqui só vai o que foi digitado. */
 export function FormularioEntrar() {
   const [estado, acao, enviando] = useActionState(entrar, undefined);
-  const semInternet = useOffline();
+  const semInternet = useSemInternet(enviando);
   const campoId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const campoRef = useRef<HTMLInputElement>(null);

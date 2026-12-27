@@ -245,18 +245,43 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   padding: 48px 24px;
+}
+.carregando {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
   font-size: 15px;
   color: var(--color-tinta-suave);
 }
-.espera .ico {
+.carregando p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.carregando p > .ico {
   width: 20px;
   height: 20px;
 }
-.entrada-cartao .espera {
-  justify-content: flex-start;
-  padding: 24px 0 0;
+/* A espera comprida mostra a saída sozinha, mesmo que o JavaScript da página não tenha chegado. O lugar dela já fica guardado. */
+.carregando .demora {
+  flex-direction: column;
+  align-items: inherit;
+  visibility: hidden;
+  animation: ev-mostrar 0s 8s forwards;
+}
+.carregando a.botao {
+  text-decoration: none;
+}
+.entrada-cartao .carregando {
+  align-items: flex-start;
+  padding-top: 24px;
+}
+@keyframes ev-mostrar {
+  to {
+    visibility: visible;
+  }
 }
 
 .falha {

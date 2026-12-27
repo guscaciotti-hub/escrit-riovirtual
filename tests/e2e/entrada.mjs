@@ -5,7 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SENHA, captura, comSitePronto, entrar } from "./apoio.mjs";
+import { SENHA, captura, comSitePronto, entrar, esperarRecargaNaEntrada } from "./apoio.mjs";
 
 export const entrada = ({ navegador, placar, porta }) =>
   comSitePronto({ porta }, async ({ BASE }) => {
@@ -119,6 +119,18 @@ async function paginaDeVersaoAntiga({ navegador, placar, BASE }) {
   await recarregar.click();
   await pagina.getByLabel("Senha", { exact: true }).waitFor();
   placar.confere("recarregada, a entrada funciona", (await enviar(pagina, BASE, SENHA)) === "");
+
+  const temSessao = async () => (await contexto.cookies()).some((c) => c.name === "ev_sessao");
+  await pagina.locator("[data-total-geral]").first().waitFor();
+  const comSessao = { cookie: (await contexto.cookies()).map((c) => `${c.name}=${c.value}`).join("; ") };
+  const pedir = (method, headers = {}) => fetch(BASE + "/sair", { method, headers, redirect: "manual" });
+  placar.confere("o endereço da saída recusa quem não entrou", (await pedir("POST")).status === 401 && (await pedir("GET")).status === 307);
+  const soVisita = await pedir("GET", comSessao);
+  placar.confere("visitar o endereço não encerra a sessão: só o envio encerra", soVisita.status === 405 && soVisita.headers.getSetCookie().length === 0, `${soVisita.status} ${soVisita.headers.getSetCookie()}`);
+  await pagina.route(BASE + "/", (rota) => (rota.request().method() === "POST" ? rota.continue({ headers: { ...rota.request().headers(), "next-action": "0".repeat(42) } }) : rota.continue()));
+  await pagina.getByRole("button", { name: "Sair" }).click();
+  await esperarRecargaNaEntrada(pagina);
+  placar.confere("Sair funciona mesmo numa página de antes da publicação", !(await temSessao()));
   await contexto.close();
 }
 

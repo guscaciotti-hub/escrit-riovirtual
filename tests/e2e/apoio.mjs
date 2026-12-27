@@ -165,6 +165,27 @@ export async function esperarRecargaNaEntrada(pagina) {
   await pagina.getByLabel("Senha", { exact: true }).waitFor();
 }
 
+/** Faz o relógio do navegador andar, para a leitura da tela vencer sem esperar os 10 segundos. Só em páginas de `abrirCerebro`. */
+export const adiantar = (pagina, ms) => pagina.evaluate((quanto) => (window.adiantado = (window.adiantado ?? 0) + quanto), ms);
+export const reabrirAba = (pagina) => pagina.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+/** Um navegador novo, já dentro do escritório e com o Cérebro inteiro na tela. */
+export async function abrirCerebro(navegador, cenario, BASE = cenario.BASE, tamanho = { width: 390, height: 664 }) {
+  const contexto = await navegador.newContext({ viewport: tamanho });
+  await contexto.addInitScript(() => {
+    const agora = Date.now;
+    Date.now = () => agora.call(Date) + (window.adiantado ?? 0);
+  });
+  const pagina = await contexto.newPage();
+  await entrar(pagina, BASE);
+  await esperarTotal(pagina, cenario.totalEsperado());
+  await pagina.locator(".rede.pronta").waitFor();
+  return pagina;
+}
+
+export const avisoSemInternet = (pagina) => pagina.locator(".sem-internet:visible");
+export const botaoAtualizar = (pagina) => pagina.getByRole("button", { name: "Atualizar" });
+
 /** Junta os erros que o navegador escreve no console. */
 export function ouvirErros(pagina) {
   const erros = [];

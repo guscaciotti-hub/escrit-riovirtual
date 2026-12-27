@@ -18,8 +18,28 @@ import { barraDeRolagem, janelas, nomesCompridos } from "./janelas.mjs";
 import { voltar, peloLink, dataLenta } from "./reabrir.mjs";
 import { falhaParcial, falhaTotal, bancoMudo } from "./falhas.mjs";
 import { semInternet, semInternetCaminhos, semInternetLarguras } from "./sem-internet.mjs";
+import { aberturaCortada, corteNaLeitura, telaDeErro, wifiSemInternet } from "./conexao-cortada.mjs";
 
-const PARTES = { principal, entrada, janelas, "nomes-compridos": nomesCompridos, "barra-de-rolagem": barraDeRolagem, voltar, "pelo-link": peloLink, "data-lenta": dataLenta, "falha-parcial": falhaParcial, "falha-total": falhaTotal, "banco-mudo": bancoMudo, "sem-internet": semInternet, "sem-internet-caminhos": semInternetCaminhos, "sem-internet-larguras": semInternetLarguras };
+const PARTES = {
+  principal,
+  entrada,
+  janelas,
+  "nomes-compridos": nomesCompridos,
+  "barra-de-rolagem": barraDeRolagem,
+  voltar,
+  "pelo-link": peloLink,
+  "data-lenta": dataLenta,
+  "falha-parcial": falhaParcial,
+  "falha-total": falhaTotal,
+  "banco-mudo": bancoMudo,
+  "sem-internet": semInternet,
+  "sem-internet-caminhos": semInternetCaminhos,
+  "sem-internet-larguras": semInternetLarguras,
+  "corte-na-leitura": corteNaLeitura,
+  "abertura-cortada": aberturaCortada,
+  "wifi-sem-internet": wifiSemInternet,
+  "tela-de-erro": telaDeErro,
+};
 const PRIMEIRA_PORTA = 4310;
 
 const pedidas = process.argv.slice(2);

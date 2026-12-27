@@ -5,7 +5,7 @@ import { IconAlertTriangle, IconCircleDashed, IconX } from "@tabler/icons-react"
 import type { RetratoArea, RetratoTabela } from "@/lib/tipos";
 import { cx, plural } from "@/components/comum/classes";
 import { Aprox, Numero } from "@/components/comum/numero";
-import { TELA_LARGA, estadoDaLinha } from "./estado";
+import { TELA_LARGA, datasQueFaltam, estadoDaLinha } from "./estado";
 import { Legenda } from "./legenda";
 
 /** Quantos pixels a folha precisa ser puxada para baixo, no celular, para fechar. */
@@ -91,8 +91,8 @@ export function Painel({
                   {plural(area.vivas, "viva", "vivas")}
                 </li>
               )}
-              {/* com tabela não lida, não dá para afirmar que nenhuma está viva */}
-              {area.vivas === 0 && area.comErro === 0 && (
+              {/* faltando ler uma tabela ou uma data, não dá para afirmar que nenhuma está viva */}
+              {area.vivas === 0 && area.comErro === 0 && datasQueFaltam(area) === 0 && (
                 <li className="selo">
                   <span className="sinal sinal-parado" />
                   nenhuma viva

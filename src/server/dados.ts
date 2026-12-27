@@ -17,7 +17,7 @@ import { exigirSessao } from "./sessao";
  */
 
 function falhaDeConfiguracao(titulo: string, detalhes: string[], agora: Date): FalhaGeral {
-  return { tipo: "configuracao", titulo, detalhes, tentadoEm: agora.toISOString(), tentadoEmHora: formatarHora(agora) };
+  return { tipo: "configuracao", titulo, detalhes, tentadoEmHora: formatarHora(agora) };
 }
 
 function falhaDeAmbiente(problemas: { nome: string; motivo: string }[], agora: Date): FalhaGeral {

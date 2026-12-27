@@ -90,8 +90,6 @@ export interface FalhaGeral {
   titulo: string;
   /** Explicação em português. Nunca contém chave, senha ou nome técnico de tabela. */
   detalhes: string[];
-  /** Momento da tentativa, em ISO 8601. */
-  tentadoEm: string;
   /** Hora da tentativa em São Paulo: "08:07". */
   tentadoEmHora: string;
 }
@@ -102,8 +100,9 @@ export type LeituraCerebro =
       ok: true;
       retrato: Retrato;
       /**
-       * Datas que ainda estão sendo lidas (tabelas grandes). A promessa nunca
-       * rejeita: em caso de falha, o item vem com `erro` preenchido.
+       * Datas que ainda estão sendo lidas (tabelas grandes). O servidor nunca
+       * rejeita a promessa: em caso de falha, o item vem com `erro` preenchido.
+       * No navegador ela só rejeita se a conexão cair antes de as datas chegarem.
        * null quando não há nada pendente.
        */
       datasTardias: Promise<DataTardia[]> | null;
@@ -118,4 +117,4 @@ export interface SalaResumo {
   canal: string | null;
 }
 
-export type LeituraSalas = { ok: true; salas: SalaResumo[]; lidoEm: string; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
+export type LeituraSalas = { ok: true; salas: SalaResumo[]; lidoEmHora: string } | { ok: false; falha: FalhaGeral };

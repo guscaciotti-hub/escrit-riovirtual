@@ -48,9 +48,15 @@ Se o banco não devolver uma tabela, o Cérebro mostra o resto e avisa quantas f
 
 ## Sem internet
 
-Se a conexão cair com o escritório aberto, a tela fica como estava, com a última leitura, e o topo avisa **Sem internet**. O que for pedido nesse meio-tempo (outra página, uma leitura nova, entrar, sair) espera e acontece sozinho quando a conexão volta. Abrir ou recarregar a página sem internet continua dependendo do navegador, que mostra o aviso dele.
+Se a conexão cair com o escritório aberto, a tela fica como estava, com a última leitura, e o topo avisa **Sem internet**. O que for pedido nesse meio-tempo (outra página, uma leitura nova, entrar, sair) espera e acontece sozinho quando a conexão volta.
 
-Isso usa `useOffline`, uma opção experimental do Next, ligada em `next.config.ts`. Ao subir a versão do Next, rode `npm run test:e2e -- sem-internet sem-internet-caminhos` para confirmar que continua valendo.
+- **A conexão cai no meio de uma leitura:** os últimos números continuam na tela e a leitura é pedida de novo, sozinha.
+- **Wi-Fi ligado, mas sem internet:** o aviso aparece quando um pedido falha ou quando a resposta passa de 15 segundos, e fica até ela chegar.
+- **A conexão cai enquanto a página abre:** depois de 8 segundos aparece o botão **Recarregar**. Quem não tocar em nada também é atendido: aos 15 segundos a página tenta de novo.
+- **Sair:** só acontece quando a internet volta, e só se a página continuar aberta. A tela avisa. Fechar antes deixa a sessão aberta naquele aparelho.
+- **Abrir ou recarregar sem internet:** depende do navegador, que mostra o aviso dele.
+
+Isso usa `useOffline`, uma opção experimental do Next, ligada em `next.config.ts`. Ao subir a versão do Next, rode `npm run test:e2e` inteiro para confirmar que continua valendo.
 
 ## Acrescentar uma tabela ou uma área ao Cérebro
 
@@ -91,7 +97,7 @@ npm run test:e2e
 ```
 
 - `npm test`: testes das regras (senha, sessão, leitura do banco, formato de data, desenho da rede).
-- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Também confere as falhas do banco, a queda da internet e o desenho em janelas de celular e notebook. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes. Para rodar só uma parte: `npm run test:e2e -- janelas`.
+- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Também confere as falhas do banco, a queda da internet (inclusive cortada no meio de uma resposta) e o desenho em janelas de celular e notebook. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes. Para rodar só uma parte: `npm run test:e2e -- janelas`.
 
 ## Onde fica cada coisa
 

@@ -176,7 +176,7 @@ describe("retrato do Cérebro", () => {
   it("chave recusada em tudo vira uma falha geral, sem números", async () => {
     const banco = criarBancoFalso("sb_secret_outra_chave_0000", TABELAS());
     const lido = await montarRetrato({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, CONFIG, AGORA);
-    expect(lido).toMatchObject({ ok: false, falha: { tipo: "chave-recusada", tentadoEm: "2026-12-26T11:07:34.000Z", tentadoEmHora: "08:07" } });
+    expect(lido).toMatchObject({ ok: false, falha: { tipo: "chave-recusada", tentadoEmHora: "08:07" } });
     expect(JSON.stringify(lido)).not.toContain(CHAVE_SECRETA_NOVA);
     expect(JSON.stringify(lido)).toContain("SUPABASE_SERVICE_ROLE_KEY");
   });
@@ -186,7 +186,7 @@ describe("retrato do Cérebro", () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
     const lido = await montarRetrato({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar }, CONFIG, AGORA);
-    expect(lido).toMatchObject({ ok: false, falha: { tipo: "sem-conexao", tentadoEm: "2026-12-26T11:07:34.000Z", tentadoEmHora: "08:07" } });
+    expect(lido).toMatchObject({ ok: false, falha: { tipo: "sem-conexao", tentadoEmHora: "08:07" } });
   });
 
   // Um banco que aceita o pedido e nunca responde: só termina quando o pedido é cortado.
@@ -287,7 +287,6 @@ describe("lista de salas", () => {
     const lido = await listarSalas({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     expect(lido).toEqual({
       ok: true,
-      lidoEm: "2026-12-26T11:07:34.000Z",
       lidoEmHora: "08:07",
       salas: [
         { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null },
@@ -313,6 +312,6 @@ describe("lista de salas", () => {
     expect(lido.ok && lido.salas.map((s) => s.id)).toEqual([1, 2]);
     const semTabela = criarBancoFalso(CHAVE_SECRETA_NOVA, {});
     const falhou = await listarSalas({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: semTabela.buscar }, AGORA);
-    expect(falhou).toMatchObject({ ok: false, falha: { tipo: "sem-conexao", tentadoEm: "2026-12-26T11:07:34.000Z", tentadoEmHora: "08:07" } });
+    expect(falhou).toMatchObject({ ok: false, falha: { tipo: "sem-conexao", tentadoEmHora: "08:07" } });
   });
 });

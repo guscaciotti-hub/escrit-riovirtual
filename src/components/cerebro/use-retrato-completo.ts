@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { codigoDoErro } from "@/components/comum/codigo-do-erro";
 import type { DataTardia, Retrato } from "@/lib/tipos";
 
 /**
@@ -13,8 +14,10 @@ import type { DataTardia, Retrato } from "@/lib/tipos";
  *
  * As datas valem só para a leitura em que foram pedidas: ao atualizar, as da
  * leitura anterior são descartadas na hora.
+ *
+ * @param aoCortar a conexão caiu antes de as datas chegarem. As linhas seguem em "lendo…", porque a leitura vai ser pedida de novo
  */
-export function useRetratoCompleto(retrato: Retrato, datasTardias: Promise<DataTardia[]> | null): Retrato {
+export function useRetratoCompleto(retrato: Retrato, datasTardias: Promise<DataTardia[]> | null, aoCortar: () => void): Retrato {
   const [chegadas, setChegadas] = useState<{ lidoEm: string; itens: DataTardia[] } | null>(null);
 
   useEffect(() => {
@@ -24,15 +27,16 @@ export function useRetratoCompleto(retrato: Retrato, datasTardias: Promise<DataT
       (itens) => {
         if (ativo) setChegadas({ lidoEm: retrato.lidoEm, itens });
       },
-      () => {
-        // A promessa do servidor foi interrompida: marca as pendentes como não lidas.
-        if (ativo) setChegadas({ lidoEm: retrato.lidoEm, itens: [] });
+      (erro) => {
+        if (!ativo) return;
+        if (codigoDoErro(erro)) setChegadas({ lidoEm: retrato.lidoEm, itens: [] }); // erro do servidor: as pendentes ficam como não lidas
+        else aoCortar();
       },
     );
     return () => {
       ativo = false;
     };
-  }, [datasTardias, retrato.lidoEm]);
+  }, [datasTardias, retrato.lidoEm, aoCortar]);
 
   return useMemo(() => {
     if (!chegadas || chegadas.lidoEm !== retrato.lidoEm) return retrato;

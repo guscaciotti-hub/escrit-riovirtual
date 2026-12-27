@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { AberturaCortada } from "@/components/comum/abertura-cortada";
 import { fontes } from "./fontes";
 import "./globals.css";
 
@@ -19,7 +20,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className={`${fontes} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <AberturaCortada />
+      </body>
     </html>
   );
 }

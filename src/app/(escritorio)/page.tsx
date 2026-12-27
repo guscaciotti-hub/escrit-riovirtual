@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Cerebro } from "@/components/cerebro/cerebro";
-import { Carregando } from "@/components/comum/carregando";
-import { TelaDeFalha } from "@/components/comum/tela-de-falha";
-import { Moldura } from "@/components/moldura/moldura";
+import { TelaCerebro } from "@/components/cerebro/tela-cerebro";
+import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
 import { lerCerebro } from "@/server/dados";
 import { exigirSessao } from "@/server/sessao";
 
@@ -11,30 +9,20 @@ export const metadata: Metadata = { title: "Cérebro" };
 
 export default function PaginaCerebro() {
   return (
-    <Suspense
-      fallback={
-        <Moldura secao="cerebro" cheia>
-          <main className="espera">
-            <Carregando />
-          </main>
-        </Moldura>
-      }
-    >
+    <Suspense fallback={<EsperaDaLeitura secao="cerebro" cheia />}>
       <CerebroAoVivo />
     </Suspense>
   );
 }
 
-/** Lê o banco a cada abertura. Nada aqui é guardado de uma visita para a outra. */
+/**
+ * Lê o banco a cada abertura. Nada aqui é guardado de uma visita para a outra.
+ *
+ * A leitura vai para a tela sem ser esperada (sem `await`). Assim, se a conexão
+ * cair no meio, só a leitura se perde, e a tela sabe o que fazer (ver
+ * components/comum/use-leitura.ts). Esperada aqui, a queda derrubaria a página inteira.
+ */
 async function CerebroAoVivo() {
   await exigirSessao();
-  const leitura = await lerCerebro();
-  if (!leitura.ok) {
-    return (
-      <Moldura secao="cerebro">
-        <TelaDeFalha falha={leitura.falha} />
-      </Moldura>
-    );
-  }
-  return <Cerebro retrato={leitura.retrato} datasTardias={leitura.datasTardias} />;
+  return <TelaCerebro enviada={lerCerebro()} />;
 }

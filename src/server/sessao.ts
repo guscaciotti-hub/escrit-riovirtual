@@ -3,7 +3,7 @@ import { cache } from "react";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { temSessao } from "@/lib/sessao-ambiente";
+import { COOKIE_SEGURO, COOKIES_DE_SESSAO, temSessao } from "@/lib/sessao-ambiente";
 
 function variaveis() {
   return {
@@ -34,3 +34,13 @@ export const exigirSessao = cache(async (): Promise<void> => {
   await io();
   if (!(await haSessao())) redirect("/entrar");
 });
+
+/** Fecha a sessão neste aparelho. A marca de aparelho conhecido fica: ela não abre nada. */
+export async function encerrarSessao(): Promise<void> {
+  const jarro = await cookies();
+  // Apaga gravando o cookie vencido com as mesmas marcas de quando foi criado.
+  // O navegador recusa qualquer alteração no cookie de prefixo __Host- que não venha marcada como segura.
+  for (const nome of COOKIES_DE_SESSAO) {
+    jarro.set(nome, "", { httpOnly: true, secure: nome === COOKIE_SEGURO, sameSite: "lax", path: "/", maxAge: 0 });
+  }
+}

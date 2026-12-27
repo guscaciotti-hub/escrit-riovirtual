@@ -85,7 +85,7 @@ function linhaDoRetrato(item: Item, lida: LeituraDaTabela, agora: Date, vivoAteD
 }
 
 function falhaGeral(erros: ErroLeitura[], agora: Date): FalhaGeral {
-  const tentativa = { tentadoEm: agora.toISOString(), tentadoEmHora: formatarHora(agora) };
+  const tentadoEmHora = formatarHora(agora);
   const contagem = new Map<TipoErroLeitura, number>();
   for (const erro of erros) contagem.set(erro.tipo, (contagem.get(erro.tipo) ?? 0) + 1);
   const maisComum = [...contagem.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -97,7 +97,7 @@ function falhaGeral(erros: ErroLeitura[], agora: Date): FalhaGeral {
         "A chave guardada em SUPABASE_SERVICE_ROLE_KEY não foi aceita pelo Supabase.",
         "Confira se ela é a chave de servidor deste projeto e se SUPABASE_URL aponta para o mesmo projeto. Depois de corrigir na Vercel, publique de novo.",
       ],
-      ...tentativa,
+      tentadoEmHora,
     };
   }
   return {
@@ -107,7 +107,7 @@ function falhaGeral(erros: ErroLeitura[], agora: Date): FalhaGeral {
       erros.find((erro) => erro.tipo === maisComum)?.mensagem ?? "Nenhuma tabela respondeu.",
       "Nenhuma tabela pôde ser lida nesta tentativa. Tente de novo em instantes.",
     ],
-    ...tentativa,
+    tentadoEmHora,
   };
 }
 

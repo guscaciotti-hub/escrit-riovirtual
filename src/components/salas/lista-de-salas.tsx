@@ -1,7 +1,3 @@
-"use client";
-
-import { useReleitura } from "@/components/comum/use-releitura";
-import { Leitura } from "@/components/moldura/leitura";
 import { Moldura } from "@/components/moldura/moldura";
 import { plural } from "@/components/comum/classes";
 import type { SalaResumo } from "@/lib/tipos";
@@ -10,10 +6,9 @@ import type { SalaResumo } from "@/lib/tipos";
  * As salas, em lista. O mapa do escritório e o conteúdo de cada sala entram
  * nas próximas etapas; por enquanto a tela prova que as salas vêm do banco.
  */
-export function ListaDeSalas({ salas, lidoEm, lidoEmHora }: { salas: SalaResumo[]; lidoEm: string; lidoEmHora: string }) {
-  const { atualizando, atualizar } = useReleitura(lidoEm);
+export function ListaDeSalas({ salas, hora, atualizando, aoAtualizar }: { salas: SalaResumo[]; hora: string; atualizando: boolean; aoAtualizar: () => void }) {
   return (
-    <Moldura secao="salas" leitura={<Leitura hora={lidoEmHora} atualizando={atualizando} aoAtualizar={atualizar} />}>
+    <Moldura secao="salas" leitura={{ hora, esperando: atualizando, aoAtualizar }}>
       <main className="pagina">
         <p className="sobre">Frentes de trabalho</p>
         <h1 className="pagina-titulo">Salas</h1>

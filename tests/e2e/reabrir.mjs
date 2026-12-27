@@ -56,6 +56,15 @@ export const peloLink = ({ navegador, placar, porta }) =>
     await contexto.close();
   });
 
+const areaDaGrande = config.areas.find((a) => a.tabelas.some((t) => t.tabela === grande));
+
+/** O que o painel da área da tabela grande diz no alto, e o que o leitor de tela ouve da área. */
+async function oQueDizDaArea(pagina) {
+  const selos = (await pagina.locator(".pn-fatos").innerText()).replace(/\s+/g, " ");
+  const falado = await pagina.locator(`[data-area="${areaDaGrande.id}"]:visible`).first().getAttribute("aria-label");
+  return { selos, falado };
+}
+
 /**
  * A data da tabela grande pode demorar mais que a validade da leitura. O
  * carregamento da página só termina quando ela chega, e esse fim não pode ser
@@ -72,13 +81,24 @@ export const dataLenta = ({ navegador, placar, porta }) =>
     await esperarTotal(pagina, cenario.totalEsperado());
     await dormir(2000); // a primeira leitura termina inteira
 
+    // Na área dela nada tem registro recente: se há alguma viva, só ela pode dizer.
+    const antiga = new Date(Date.now() - 90 * 86_400_000).toISOString().replace("Z", "+00:00");
+    for (const t of areaDaGrande.tabelas) if (t.data) tabelas[t.tabela].datas = { [t.data]: antiga };
     tabelas[grande].atrasoDataMs = 10_600;
     let antes = banco.pedidos.length;
     const inicio = Date.now();
     await pagina.goto(BASE + "/", { waitUntil: "commit" });
     await esperarTotal(pagina, cenario.totalEsperado());
     confere("os números aparecem sem esperar a data lenta", Date.now() - inicio < 5000, `${Date.now() - inicio} ms`);
+    await pagina.locator(".rede.pronta").waitFor();
+    await pagina.locator(`[data-area="${areaDaGrande.id}"]:visible`).first().click();
+    await pagina.locator(`[data-tabela="${areaDaGrande.id}:0"]`).waitFor();
+    let dito = await oQueDizDaArea(pagina);
+    confere("enquanto a data não chega, a área não afirma que nenhuma está viva", !dito.selos.includes("viva") && dito.falado.includes("1 data não lida"), JSON.stringify(dito));
     await pagina.waitForLoadState("load");
+    await pagina.locator(".pn-fatos").getByText("nenhuma viva").waitFor();
+    dito = await oQueDizDaArea(pagina);
+    confere("quando ela chega, e é antiga, aí sim", !dito.falado.includes("não lida"), JSON.stringify(dito));
     confere("o carregamento só termina com a data lenta", Date.now() - inicio > 10_000, `${Date.now() - inicio} ms`);
     await dormir(1500);
     confere("abrir a página lê o banco uma vez só, mesmo assim", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos, uma leitura são ${POR_LEITURA}`);
@@ -89,5 +109,13 @@ export const dataLenta = ({ navegador, placar, porta }) =>
     antes = banco.pedidos.length;
     await pagina.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await conferirUmaLeituraSo({ placar, cenario, pagina, antes, nome: "a página restaurada pelo navegador" });
+
+    delete tabelas[grande].datas; // o banco recusa a consulta da data
+    tabelas[primeira].linhas += 1000;
+    await pagina.getByRole("button", { name: "Atualizar" }).click();
+    await esperarTotal(pagina, cenario.totalEsperado());
+    await pagina.getByText("Não foi possível ler a data.").waitFor();
+    dito = await oQueDizDaArea(pagina);
+    confere("se a data falha, a área também não afirma", !dito.selos.includes("viva") && dito.falado.includes("1 data não lida"), JSON.stringify(dito));
     await contexto.close();
   });

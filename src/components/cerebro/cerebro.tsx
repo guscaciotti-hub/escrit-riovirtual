@@ -2,8 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { DataTardia, Retrato } from "@/lib/tipos";
-import { useReleitura } from "@/components/comum/use-releitura";
-import { Leitura } from "@/components/moldura/leitura";
 import { Moldura } from "@/components/moldura/moldura";
 import { Legenda } from "./legenda";
 import { Painel } from "./painel";
@@ -18,10 +16,23 @@ import { useRetratoCompleto } from "./use-retrato-completo";
  * registros. Tocar numa área abre o painel com as tabelas dela. Todos os
  * números chegam do servidor, lidos do banco naquela abertura; aqui só se
  * decide o que está aberto e o que está em destaque.
+ *
+ * @param aoCortar a conexão caiu antes de as datas que vêm depois chegarem
  */
-export function Cerebro({ retrato: lido, datasTardias }: { retrato: Retrato; datasTardias: Promise<DataTardia[]> | null }) {
-  const retrato = useRetratoCompleto(lido, datasTardias);
-  const { atualizando, atualizar } = useReleitura(retrato.lidoEm);
+export function Cerebro({
+  retrato: lido,
+  datasTardias,
+  atualizando,
+  aoAtualizar,
+  aoCortar,
+}: {
+  retrato: Retrato;
+  datasTardias: Promise<DataTardia[]> | null;
+  atualizando: boolean;
+  aoAtualizar: () => void;
+  aoCortar: () => void;
+}) {
+  const retrato = useRetratoCompleto(lido, datasTardias, aoCortar);
 
   const tituloPaginaId = useId();
   const painelId = useId();
@@ -77,7 +88,7 @@ export function Cerebro({ retrato: lido, datasTardias }: { retrato: Retrato; dat
   }, [sel]);
 
   return (
-    <Moldura secao="cerebro" cheia leitura={<Leitura hora={retrato.lidoEmHora} atualizando={atualizando} aoAtualizar={atualizar} />}>
+    <Moldura secao="cerebro" cheia leitura={{ hora: retrato.lidoEmHora, esperando: atualizando, aoAtualizar }}>
       <main className="cerebro">
         {/* tocar no palco, fora das áreas, fecha o painel; pelo teclado, Esc ou o botão de fechar */}
         <section className="palco" ref={palcoRef} aria-labelledby={tituloPaginaId} onClick={() => fechar(false)}>

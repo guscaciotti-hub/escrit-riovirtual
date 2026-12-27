@@ -185,8 +185,9 @@
   }
 }
 
+/* Quem pediu menos animação. A saída da espera comprida (paginas.css) fica de fora: não é movimento, só aparece depois de um tempo. */
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.demora),
   *::before,
   *::after {
     transition: none !important;

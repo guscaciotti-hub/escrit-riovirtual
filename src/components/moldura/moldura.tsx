@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SemInternet } from "@/components/comum/sem-internet";
 import { BotaoSair } from "./botao-sair";
+import { Leitura, type LeituraDaTela } from "./leitura";
 
 const PAGINAS = [
   { secao: "cerebro", href: "/", nome: "Cérebro" },
@@ -20,7 +20,7 @@ export type Secao = (typeof PAGINAS)[number]["secao"];
  *
  * @param cheia a página ocupa exatamente a janela e não rola (Cérebro)
  */
-export function Moldura({ secao, leitura, cheia = false, children }: { secao?: Secao; leitura?: ReactNode; cheia?: boolean; children: ReactNode }) {
+export function Moldura({ secao, leitura, cheia = false, children }: { secao?: Secao; leitura?: LeituraDaTela; cheia?: boolean; children: ReactNode }) {
   return (
     <div className={cheia ? "ev-app ev-cheia" : "ev-app"}>
       <header className="topo">
@@ -32,10 +32,7 @@ export function Moldura({ secao, leitura, cheia = false, children }: { secao?: S
             </Link>
           ))}
         </nav>
-        <div className="leitura">
-          {leitura}
-          <SemInternet />
-        </div>
+        <Leitura {...leitura} />
         <BotaoSair />
       </header>
       {children}

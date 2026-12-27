@@ -29,11 +29,18 @@ export function estadoDaPonta(t: RetratoTabela): EstadoPonta {
   return t.vivo ? "vivo" : "parado";
 }
 
+/** Quantas tabelas lidas da área estão sem a data, porque ela ainda não chegou ou falhou. Podem estar vivas ou não. */
+export function datasQueFaltam(a: RetratoArea): number {
+  return a.tabelas.filter((t) => t.dataPendente || t.erroData).length;
+}
+
 /** Frase que o leitor de tela diz no lugar do desenho de uma área. */
 export function areaFalada(a: RetratoArea): string {
   if (a.total === null) return `${a.nome}: nenhuma tabela pôde ser lida`;
   const total = `${a.aproximado ? "aproximadamente " : ""}${formatarInteiro(a.total)} ${a.total === 1 ? "registro" : "registros"}`;
   const vivas = `${a.vivas} de ${plural(a.tabelas.length, "tabela viva", "tabelas vivas")}`;
+  const semData = datasQueFaltam(a);
+  const datas = semData > 0 ? `, ${plural(semData, "data não lida", "datas não lidas")}` : "";
   const falhas = a.comErro > 0 ? `, ${plural(a.comErro, "tabela não lida", "tabelas não lidas")}` : "";
-  return `${a.nome}: ${total}, ${vivas}${falhas}`;
+  return `${a.nome}: ${total}, ${vivas}${datas}${falhas}`;
 }

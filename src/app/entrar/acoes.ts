@@ -6,14 +6,13 @@ import { conferirSenha, TAMANHO_MAXIMO_SENHA } from "@/lib/senha";
 import {
   aparelhoConhecido,
   chaveDeSessao,
-  COOKIE_SEGURO,
-  COOKIES_DE_SESSAO,
   nomeDoCookieDeAparelho,
   nomeDoCookieParaGravar,
   pedidoEhHttps,
 } from "@/lib/sessao-ambiente";
 import { DURACAO_APARELHO_S, DURACAO_SESSAO_S, emitirMarcaDeAparelho, emitirToken } from "@/lib/sessao-token";
 import { lerAmbiente } from "@/server/ambiente";
+import { encerrarSessao } from "@/server/sessao";
 import { anotarAcerto, pedirVez } from "@/server/tentativas";
 
 export type EstadoEntrar = { erro: string } | undefined;
@@ -56,13 +55,8 @@ export async function entrar(_anterior: EstadoEntrar, formData: FormData): Promi
   redirect("/");
 }
 
-/** Fecha a sessão neste aparelho. A marca de aparelho conhecido fica: ela não abre nada. */
+/** O botão Sair. Existe também num endereço fixo, para páginas de uma versão anterior: ver app/sair/route.ts. */
 export async function sair(): Promise<void> {
-  const jarro = await cookies();
-  // Apaga gravando o cookie vencido com as mesmas marcas de quando foi criado.
-  // O navegador recusa qualquer alteração no cookie de prefixo __Host- que não venha marcada como segura.
-  for (const nome of COOKIES_DE_SESSAO) {
-    jarro.set(nome, "", { httpOnly: true, secure: nome === COOKIE_SEGURO, sameSite: "lax", path: "/", maxAge: 0 });
-  }
+  await encerrarSessao();
   redirect("/entrar");
 }
