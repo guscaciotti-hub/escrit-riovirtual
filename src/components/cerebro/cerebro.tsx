@@ -1,40 +1,111 @@
 "use client";
 
-import { formatarInteiro } from "@/lib/formato";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DataTardia, Retrato } from "@/lib/tipos";
 import { useReleitura } from "@/components/comum/use-releitura";
+import { Leitura } from "@/components/moldura/leitura";
+import { Moldura } from "@/components/moldura/moldura";
+import { Legenda } from "./legenda";
+import { Painel } from "./painel";
+import { Rede } from "./rede";
+import { Resumo } from "./resumo";
 import { useRetratoCompleto } from "./use-retrato-completo";
 
-/** PROVISÓRIO: lista simples, só para testar o fluxo. O desenho da rede entra no lugar. */
+/**
+ * Tela Cérebro: a empresa como uma rede de neurônios.
+ *
+ * O nó central fica no meio e cada área de dados em volta, com o total de
+ * registros. Tocar numa área abre o painel com as tabelas dela. Todos os
+ * números chegam do servidor, lidos do banco naquela abertura; aqui só se
+ * decide o que está aberto e o que está em destaque.
+ */
 export function Cerebro({ retrato: lido, datasTardias }: { retrato: Retrato; datasTardias: Promise<DataTardia[]> | null }) {
   const retrato = useRetratoCompleto(lido, datasTardias);
   const { atualizando, atualizar } = useReleitura(retrato.lidoEm);
 
+  const tituloPaginaId = useId();
+  const painelId = useId();
+  const palcoRef = useRef<HTMLElement>(null);
+  const painelRef = useRef<HTMLElement>(null);
+  const tituloDoPainelRef = useRef<HTMLHeadingElement>(null);
+  const focarTitulo = useRef(false);
+
+  const [escolhida, setEscolhida] = useState<string | null>(null);
+  // A área cujo conteúdo está no painel. Continua a mesma enquanto ele fecha, para a folha não esvaziar no caminho.
+  const [mostrada, setMostrada] = useState<string | null>(null);
+  const [realce, setRealce] = useState<string | null>(null);
+  const [apontada, setApontada] = useState<string | null>(null);
+
+  // Uma área que saiu do arquivo de áreas entre uma leitura e outra deixa de estar aberta.
+  const sel = retrato.areas.some((a) => a.id === escolhida) ? escolhida : null;
+  const areaMostrada = retrato.areas.find((a) => a.id === mostrada) ?? null;
+
+  function abrir(id: string, peloTeclado: boolean) {
+    focarTitulo.current = peloTeclado;
+    setEscolhida(id);
+    setMostrada(id);
+    setApontada(null);
+  }
+
+  function fechar(devolverFoco: boolean) {
+    if (sel === null) return;
+    setEscolhida(null);
+    setApontada(null);
+    if (devolverFoco) focarArea(palcoRef.current, sel);
+  }
+
+  // Quem abriu pelo teclado cai no título do painel, para o leitor de tela começar dali.
+  useEffect(() => {
+    if (sel !== null && focarTitulo.current) {
+      focarTitulo.current = false;
+      tituloDoPainelRef.current?.focus({ preventScroll: true });
+    }
+  }, [sel]);
+
+  // Esc fecha o painel e devolve o foco à área.
+  useEffect(() => {
+    if (sel === null) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setEscolhida(null);
+      setApontada(null);
+      focarArea(palcoRef.current, sel);
+    };
+    document.addEventListener("keydown", aoTeclar);
+    return () => document.removeEventListener("keydown", aoTeclar);
+  }, [sel]);
+
   return (
-    <section className="p-4">
-      <p>
-        Lido às <span data-lido-em>{retrato.lidoEmHora}</span>{" "}
-        <button type="button" onClick={atualizar} disabled={atualizando} className="underline">
-          {atualizando ? "Atualizando…" : "Atualizar"}
-        </button>
-      </p>
-      <h1 className="font-display text-xl font-semibold">{retrato.centro}</h1>
-      <p data-total-geral>{retrato.aproximado ? "≈ " : ""}{formatarInteiro(retrato.totalGeral)}</p>
-      {retrato.areas.map((area) => (
-        <details key={area.id} data-area={area.id} className="mt-2">
-          <summary>
-            {area.nome}: {area.aproximado ? "≈ " : ""}{formatarInteiro(area.total)}
-          </summary>
-          <ul>
-            {area.tabelas.map((tabela) => (
-              <li key={tabela.chave} data-tabela={tabela.chave}>
-                {tabela.nome}: {tabela.erro ?? (tabela.total === null ? "" : formatarInteiro(tabela.total))} ·{" "}
-                {tabela.dataPendente ? "lendo…" : (tabela.erroData ?? tabela.dataTexto ?? "sem data")} · {tabela.vivo ? "vivo" : "parado"}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
-    </section>
+    <Moldura secao="cerebro" cheia leitura={<Leitura hora={retrato.lidoEmHora} atualizando={atualizando} aoAtualizar={atualizar} />}>
+      <main className="cerebro">
+        {/* tocar no palco, fora das áreas, fecha o painel; pelo teclado, Esc ou o botão de fechar */}
+        <section className="palco" ref={palcoRef} aria-labelledby={tituloPaginaId} onClick={() => fechar(false)}>
+          <h1 className="so-leitor" id={tituloPaginaId}>
+            Cérebro: {retrato.centro} no centro e as áreas em volta
+          </h1>
+          <Rede retrato={retrato} sel={sel} realce={realce} apontada={apontada} painelId={painelId} painelRef={painelRef} aoAbrir={abrir} aoRealcar={setRealce} />
+          <Legenda className="legenda-palco" vivoAteDias={retrato.vivoAteDias} comEstimativa={retrato.aproximado} />
+        </section>
+
+        <aside className={sel === null ? "lateral" : "lateral aberto"}>
+          <Resumo retrato={retrato} realce={realce} aoAbrir={abrir} aoRealcar={setRealce} />
+          <Painel
+            id={painelId}
+            ref={painelRef}
+            tituloRef={tituloDoPainelRef}
+            area={areaMostrada}
+            vivoAteDias={retrato.vivoAteDias}
+            apontada={apontada}
+            aoApontar={setApontada}
+            aoFechar={fechar}
+          />
+        </aside>
+      </main>
+    </Moldura>
   );
+}
+
+function focarArea(palco: HTMLElement | null, id: string) {
+  palco?.querySelector<HTMLElement>(`[data-area="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
 }

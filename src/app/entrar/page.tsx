@@ -9,11 +9,12 @@ import { estadoDaEntrada } from "@/server/configuracao";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-/** Tela de entrada: a única página que abre sem sessão. */
+/** Tela de entrada: a única página que abre sem sessão. Não mostra dado nenhum do banco. */
 export default function PaginaEntrar() {
   return (
-    <main className="flex min-h-dvh flex-1 items-center justify-center p-6">
-      <div className="w-full max-w-sm">
+    <main className="entrada">
+      <div className="entrada-cartao">
+        <p className="entrada-marca">Escritório Virtual</p>
         <Suspense fallback={<Carregando rotulo="Abrindo" />}>
           <EntradaAoVivo />
         </Suspense>
@@ -26,7 +27,7 @@ async function EntradaAoVivo() {
   // A configuração é conferida a cada pedido, não no build.
   await io();
   const estado = estadoDaEntrada();
-  if (estado.tipo === "definir-senha") return <PrimeiraConfiguracao outrasPendencias={estado.outrasPendencias} />;
+  if (estado.tipo === "definir-senha") return <PrimeiraConfiguracao codigoInvalido={estado.motivo === "invalida"} outrasPendencias={estado.outrasPendencias} />;
   if (estado.tipo === "faltam-variaveis") return <FaltamVariaveis pendencias={estado.pendencias} />;
   return <FormularioEntrar />;
 }

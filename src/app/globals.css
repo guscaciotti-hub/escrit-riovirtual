@@ -1,4 +1,8 @@
 @import "tailwindcss" source("..");
+@import "../estilos/base.css" layer(components);
+@import "../estilos/moldura.css" layer(components);
+@import "../estilos/cerebro.css" layer(components);
+@import "../estilos/paginas.css" layer(components);
 
 /*
  * Identidade da Evoluze, tema escuro.
@@ -32,9 +36,26 @@
   --font-sans: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
 }
 
+/* Fontes e traços usados pelos estilos próprios (src/estilos). */
+:root {
+  --fonte-titulo: var(--font-sora), "Segoe UI", system-ui, sans-serif;
+  --fonte-texto: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+  /* tinta-suave rebaixada: traço de área parada */
+  --quieto: rgb(169 187 191 / 0.4);
+  --quieto-forte: rgb(169 187 191 / 0.62);
+  --suave: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
 html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-ciano);
+    outline-offset: 2px;
+  }
 }
 
 body {

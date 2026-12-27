@@ -1,0 +1,40 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { BotaoSair } from "./botao-sair";
+
+const PAGINAS = [
+  { secao: "cerebro", href: "/", nome: "Cérebro" },
+  { secao: "salas", href: "/salas", nome: "Salas" },
+] as const;
+
+export type Secao = (typeof PAGINAS)[number]["secao"];
+
+/**
+ * Moldura das páginas protegidas: a faixa do topo (nome do sistema, as duas
+ * páginas, a hora da leitura e o botão de sair) e, abaixo, a página.
+ *
+ * Não mostra dado nenhum e não confere a sessão: quem barra o acesso é o
+ * proxy, e cada página confere de novo antes de ler o banco. Cada tela monta
+ * a sua moldura, porque a hora da leitura só existe depois que o banco responde.
+ *
+ * @param cheia a página ocupa exatamente a janela e não rola (Cérebro)
+ */
+export function Moldura({ secao, leitura, cheia = false, children }: { secao?: Secao; leitura?: ReactNode; cheia?: boolean; children: ReactNode }) {
+  return (
+    <div className={cheia ? "ev-app ev-cheia" : "ev-app"}>
+      <header className="topo">
+        <div className="marca">Escritório Virtual</div>
+        <nav className="nav" aria-label="Páginas">
+          {PAGINAS.map((pagina) => (
+            <Link key={pagina.href} href={pagina.href} aria-current={pagina.secao === secao ? "page" : undefined}>
+              {pagina.nome}
+            </Link>
+          ))}
+        </nav>
+        <div className="leitura">{leitura}</div>
+        <BotaoSair />
+      </header>
+      {children}
+    </div>
+  );
+}

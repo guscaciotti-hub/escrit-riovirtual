@@ -1,15 +1,11 @@
-import { Cabecalho } from "@/components/moldura/cabecalho";
-
 /**
- * Moldura das páginas protegidas. Não mostra dado nenhum e não confere a
- * sessão: quem barra o acesso é o proxy, e cada página confere de novo
- * antes de ler o banco.
+ * Páginas protegidas (Cérebro e Salas).
+ *
+ * Este arquivo não mostra dado nenhum e não confere a sessão: quem barra o
+ * acesso é o proxy, e cada página confere de novo antes de ler o banco. A
+ * faixa do topo é montada por cada tela (components/moldura), porque leva a
+ * hora da leitura, que só existe depois que o banco responde.
  */
-export default function MolduraDoEscritorio({ children }: LayoutProps<"/">) {
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <Cabecalho />
-      <main className="flex flex-1 flex-col">{children}</main>
-    </div>
-  );
+export default function PaginasDoEscritorio({ children }: LayoutProps<"/">) {
+  return children;
 }

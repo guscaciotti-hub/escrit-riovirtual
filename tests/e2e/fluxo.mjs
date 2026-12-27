@@ -259,17 +259,34 @@ try {
     // =====================================================================
     console.log("\n5. Cérebro lendo o banco");
     await pagina.locator("[data-total-geral]").waitFor();
-    const textoTotal = await pagina.locator("[data-total-geral]").first().innerText();
-    confere("total geral é a soma do que está no banco, com ≈", textoTotal.includes(comPontos(totalEsperado())) && textoTotal.includes("≈"), `${textoTotal} x ${comPontos(totalEsperado())}`);
+    const totalGeral = pagina.locator("[data-total-geral]").first();
+    const textoTotal = (await totalGeral.textContent()) ?? "";
+    confere("total geral é a soma do que está no banco", textoTotal.includes(comPontos(totalEsperado())), `${textoTotal} x ${comPontos(totalEsperado())}`);
+    confere("e vem marcado como aproximado, porque inclui uma estimativa", (await totalGeral.getAttribute("data-aproximado")) !== null && textoTotal.includes("aproximadamente") && (await totalGeral.locator("svg.aprox").count()) === 1, textoTotal);
     confere("mostra a hora da leitura", /Lido às\s+\d{2}:\d{2}/.test(await pagina.locator("body").innerText()));
     for (const area of config.areas) {
       confere(`área ${area.nome} aparece`, (await pagina.locator(`[data-area="${area.id}"]`).count()) >= 1);
     }
+    // A rede só aparece depois de medida no navegador; cada área tem de caber inteira na tela, sem sobra para os lados.
+    await pagina.locator(".rede.pronta").waitFor();
+    const foraDaTela = await pagina.evaluate(() => {
+      const largura = document.documentElement.clientWidth;
+      return [...document.querySelectorAll(".rede .rotulo")].filter((r) => r.getBoundingClientRect().left < 0 || r.getBoundingClientRect().right > largura).map((r) => r.textContent);
+    });
+    confere("no celular, todos os nomes de área cabem na tela", foraDaTela.length === 0, foraDaTela.join(","));
+    confere("no celular, a página não rola para os lados", await pagina.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    confere("cada área mostra o nome em português e o total", (await pagina.locator(`[data-area="${config.areas[0].id}"]`).first().innerText()).includes(config.areas[0].nome));
+    await pagina.screenshot({ path: path.join(CAPTURAS, "3-cerebro-celular.png"), fullPage: true });
+
     const idGrande = config.areas.find((a) => a.tabelas.some((t) => t.grande));
     const indiceGrande = idGrande.tabelas.findIndex((t) => t.grande);
-    await pagina.locator(`[data-area="${idGrande.id}"]`).first().click();
+    const noGrande = pagina.locator(`[data-area="${idGrande.id}"]`).first();
+    confere("antes do toque, nenhuma tabela está na tela", (await pagina.locator("[data-tabela]").count()) === 0);
+    await noGrande.click();
     const linhaGrande = pagina.locator(`[data-tabela="${idGrande.id}:${indiceGrande}"]`).first();
     await linhaGrande.waitFor();
+    confere("tocar na área abre o painel com as tabelas dela", (await noGrande.getAttribute("aria-expanded")) === "true" && (await pagina.locator("[data-tabela]").count()) === idGrande.tabelas.length);
+    confere("o painel leva o nome da área", (await pagina.locator(".pn-titulo").innerText()).trim() === idGrande.nome);
     const textoLinha = await linhaGrande.innerText();
     confere("tabela grande aparece com estimativa", textoLinha.includes(comPontos(240_100)), textoLinha);
     await pagina.waitForFunction((seletor) => !document.querySelector(seletor)?.textContent?.includes("lendo"), `[data-tabela="${idGrande.id}:${indiceGrande}"]`, { timeout: 15_000 });
@@ -278,7 +295,14 @@ try {
     const vazados = NOMES_TECNICOS.filter((t) => t.includes("_") && corpoCerebro.includes(t));
     confere("nenhum nome técnico de tabela chega ao navegador", vazados.length === 0, vazados.join(","));
     confere("a chave e o endereço do banco não chegam ao navegador", !corpoCerebro.includes(CHAVE_SECRETA_NOVA) && !corpoCerebro.includes(servidorBanco.url) && !corpoCerebro.includes(codigoDaSenha));
-    await pagina.screenshot({ path: path.join(CAPTURAS, "3-cerebro-celular.png"), fullPage: true });
+    await dormir(600); // a folha termina de subir
+    const folha = await pagina.locator(".painel").boundingBox();
+    const noEscolhido = await noGrande.locator(".rotulo").boundingBox();
+    confere("a folha sobe sem cobrir a área escolhida", folha !== null && noEscolhido !== null && noEscolhido.y + noEscolhido.height <= folha.y + 1 && noEscolhido.y >= 0, `rótulo até ${noEscolhido && Math.round(noEscolhido.y + noEscolhido.height)}, folha em ${folha && Math.round(folha.y)}`);
+    await pagina.screenshot({ path: path.join(CAPTURAS, "3b-cerebro-celular-painel.png"), fullPage: true });
+    await pagina.keyboard.press("Escape");
+    await pagina.waitForFunction((id) => document.querySelector(`[data-area="${id}"]`)?.getAttribute("aria-expanded") === "false", idGrande.id);
+    confere("Esc fecha o painel e devolve o foco à área", await pagina.evaluate((id) => document.activeElement?.getAttribute("data-area") === id, idGrande.id));
 
     console.log("\n6. Ao vivo: cada abertura e cada 'Atualizar' leem o banco de novo");
     const primeira = config.areas[0].tabelas[0].tabela;
@@ -345,7 +369,49 @@ try {
     await pagina.setViewportSize({ width: 1440, height: 900 });
     await pagina.reload();
     await pagina.locator("[data-total-geral]").first().waitFor();
+    await pagina.locator(".rede.pronta").waitFor();
+    await dormir(500);
     await pagina.screenshot({ path: path.join(CAPTURAS, "5-cerebro-computador.png"), fullPage: true });
+    confere("no computador, a visão geral lista todas as áreas", (await pagina.locator(".res-area").count()) === config.areas.length);
+    const sobrepostos = await pagina.evaluate(() => {
+      const caixas = [...document.querySelectorAll(".rede .rotulo")].map((r) => ({ nome: r.textContent, c: r.getBoundingClientRect() }));
+      const achados = [];
+      for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) {
+        const a = caixas[i].c, b = caixas[j].c;
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) achados.push(`${caixas[i].nome} x ${caixas[j].nome}`);
+      }
+      return achados;
+    });
+    confere("nenhum nome de área fica em cima de outro", sobrepostos.length === 0, sobrepostos.join(" | "));
+    // Pela lista da visão geral: abre o painel da área na coluna ao lado.
+    const ultima = config.areas[config.areas.length - 2];
+    await pagina.locator(".res-area").nth(config.areas.length - 2).click();
+    await pagina.locator(`[data-tabela="${ultima.id}:0"]`).first().waitFor();
+    confere("a lista da visão geral abre o painel da área", (await pagina.locator(`[data-area="${ultima.id}"]`).first().getAttribute("aria-expanded")) === "true" && (await pagina.locator(".pn-titulo").innerText()).trim() === ultima.nome);
+    await pagina.locator(`[data-tabela="${ultima.id}:0"]`).first().hover();
+    confere("apontar uma tabela acende a ponta dela na rede", (await pagina.locator(".ponta.apontada").count()) === 1);
+    await dormir(400);
+    await pagina.screenshot({ path: path.join(CAPTURAS, "5b-cerebro-computador-painel.png"), fullPage: true });
+    // Trocar de área com o painel aberto troca o conteúdo.
+    await pagina.locator(`[data-area="${config.areas[0].id}"]`).first().click();
+    await pagina.locator(`[data-tabela="${config.areas[0].id}:0"]`).first().waitFor();
+    confere("tocar em outra área troca o painel", (await pagina.locator("[data-tabela]").count()) === config.areas[0].tabelas.length && (await pagina.locator(".pn-titulo").innerText()).trim() === config.areas[0].nome);
+    await pagina.getByRole("button", { name: "Fechar o painel" }).click();
+    await pagina.waitForFunction(() => !document.querySelector('[data-area][aria-expanded="true"]'));
+    confere("o botão de fechar devolve a visão geral", await pagina.locator("[data-total-geral]").first().isVisible());
+    // Tocar no palco, fora das áreas, também fecha.
+    await pagina.locator(`[data-area="${config.areas[1].id}"]`).first().click();
+    await pagina.waitForFunction(() => document.querySelector('[data-area][aria-expanded="true"]'));
+    const palco = await pagina.locator(".palco").boundingBox();
+    await pagina.mouse.click(palco.x + 6, palco.y + 6);
+    await pagina.waitForFunction(() => !document.querySelector('[data-area][aria-expanded="true"]'));
+    confere("tocar fora das áreas fecha o painel", true);
+    // Pelo teclado: Enter na área abre o painel e leva o foco ao título dele.
+    await pagina.locator(`[data-area="${config.areas[2].id}"]`).first().focus();
+    await pagina.keyboard.press("Enter");
+    await pagina.waitForFunction(() => document.activeElement?.classList.contains("pn-titulo"));
+    confere("pelo teclado, abrir a área leva o foco ao título do painel", (await pagina.locator(".pn-titulo").innerText()).trim() === config.areas[2].nome);
+    await pagina.keyboard.press("Escape");
     confere("sem erro no console do navegador", errosDeConsole.length === 0, errosDeConsole.slice(0, 3).join(" | "));
 
     console.log("\n8. Sair");

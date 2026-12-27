@@ -1,13 +1,17 @@
 import Link from "next/link";
+import { Moldura } from "@/components/moldura/moldura";
 
-/** PROVISÓRIO: endereço que não existe. */
+/** Endereço que não existe. Só quem tem sessão chega aqui; sem sessão, o proxy leva à entrada. */
 export default function NaoEncontrada() {
   return (
-    <main className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="font-display text-xl font-semibold">Esta página não existe</h1>
-      <Link href="/" className="text-petroleo-texto underline">
-        Voltar ao Cérebro
-      </Link>
-    </main>
+    <Moldura>
+      <main className="falha">
+        <h1>Esta página não existe</h1>
+        <p>O endereço pode ter sido digitado errado ou a página saiu do lugar.</p>
+        <Link href="/" className="botao-principal">
+          Ir para o Cérebro
+        </Link>
+      </main>
+    </Moldura>
   );
 }

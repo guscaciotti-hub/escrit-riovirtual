@@ -1,0 +1,173 @@
+/*
+ * Moldura das páginas protegidas: a faixa do topo e o espaço da página.
+ */
+
+.ev-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--color-fundo);
+  color: var(--color-tinta);
+  font: 500 15px/1.45 var(--fonte-texto);
+}
+/* Cérebro: a rede ocupa exatamente o que sobra da janela, sem rolar a página. */
+.ev-app.ev-cheia {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.topo {
+  position: relative;
+  z-index: 50;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 56px;
+  padding: 0 24px;
+  background: var(--color-superficie-escura);
+  border-bottom: 1px solid var(--color-linha);
+}
+.topo .marca {
+  font: 700 16px/1 var(--fonte-titulo);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.topo .nav {
+  display: flex;
+  align-self: stretch;
+  gap: 4px;
+}
+.topo .nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-tinta-suave);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+.topo .nav a:hover,
+.topo .nav a[aria-current] {
+  color: var(--color-tinta);
+}
+.topo .nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-ciano);
+}
+.topo .leitura {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+.topo .lido {
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+  white-space: nowrap;
+}
+.topo .lido b {
+  font-weight: 700;
+  color: var(--color-tinta);
+}
+.topo .girando .ico {
+  animation: ev-girar 0.9s linear infinite;
+}
+.topo .sair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: 700 14px/1 var(--fonte-texto);
+  color: var(--color-tinta-suave);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.topo .sair:hover {
+  color: var(--color-tinta);
+}
+
+/* Celular: o topo vira duas linhas (nome e sair; páginas e leitura). */
+@media (max-width: 719px) {
+  .topo {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "marca sair" "nav leitura";
+    align-items: center;
+    gap: 0 12px;
+    height: auto;
+    padding: 0 16px;
+  }
+  .topo .marca {
+    grid-area: marca;
+    display: flex;
+    align-items: center;
+    height: 44px;
+  }
+  .topo .sair-form {
+    grid-area: sair;
+    justify-self: end;
+  }
+  .topo .nav {
+    grid-area: nav;
+    height: 44px;
+    margin-left: -12px;
+  }
+  .topo .leitura {
+    grid-area: leitura;
+    margin: 0;
+    gap: 8px;
+  }
+  .topo .botao {
+    height: 32px;
+    padding: 0 12px 0 8px;
+    font-size: 13px;
+  }
+  .topo .botao::before {
+    inset: -6px 0;
+  }
+  .topo .botao .ico {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* Celulares estreitos: o topo aperta em vez de vazar para o lado. */
+@media (max-width: 374px) {
+  .topo {
+    padding: 0 12px;
+    gap: 0 8px;
+  }
+  .topo .nav {
+    margin-left: -8px;
+  }
+  .topo .nav a {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 349px) {
+  .topo .botao {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .topo .botao .txt {
+    display: none;
+  }
+}

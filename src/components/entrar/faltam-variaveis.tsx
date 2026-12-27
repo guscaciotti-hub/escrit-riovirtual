@@ -1,15 +1,22 @@
-/** PROVISÓRIO: aviso de que falta configurar o servidor. Só nomes de variáveis, nunca valores. */
+/** Aviso de que falta configurar o servidor. Mostra só nomes de variáveis e explicações, nunca valores. */
 export function FaltamVariaveis({ pendencias }: { pendencias: { nome: string; motivo: string }[] }) {
   return (
-    <div>
-      <h1 className="font-display text-xl font-semibold">Falta configurar o escritório</h1>
-      <ul className="mt-3 space-y-2 text-tinta-suave">
-        {pendencias.map((p) => (
-          <li key={p.nome}>
-            <strong className="text-tinta">{p.nome}</strong>: {p.motivo}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      <h1 className="entrada-titulo">Falta ligar o banco</h1>
+      <p className="entrada-apoio">
+        A senha já está guardada, mas o escritório ainda não consegue ler o banco. Na Vercel, abra o projeto, entre em <b>Settings → Environment Variables</b> e confira:
+      </p>
+      <section className="passos">
+        <ul className="pendencias">
+          {pendencias.map((p) => (
+            <li key={p.nome}>
+              <code>{p.nome}</code>
+              <span>{p.motivo}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="entrada-apoio">Depois de salvar, publique de novo (em Deployments, Redeploy) e recarregue esta página.</p>
+    </>
   );
 }
