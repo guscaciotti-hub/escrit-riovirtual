@@ -30,6 +30,7 @@ export function estadoDaPonta(t: RetratoTabela): EstadoPonta {
 
 /** Frase que o leitor de tela diz no lugar do desenho de uma área. */
 export function areaFalada(a: RetratoArea): string {
+  if (a.total === null) return `${a.nome}: nenhuma tabela pôde ser lida`;
   const total = `${a.aproximado ? "aproximadamente " : ""}${formatarInteiro(a.total)} ${a.total === 1 ? "registro" : "registros"}`;
   const vivas = `${a.vivas} de ${plural(a.tabelas.length, "tabela viva", "tabelas vivas")}`;
   const falhas = a.comErro > 0 ? `, ${plural(a.comErro, "tabela não lida", "tabelas não lidas")}` : "";

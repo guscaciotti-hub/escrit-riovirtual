@@ -76,10 +76,12 @@ export function Painel({
               {area.nome}
             </h2>
             <p className="pn-total">
-              <span className="num">
-                <Numero valor={area.total} aprox={area.aproximado} />
-              </span>
-              <span className="un">{area.total === 1 ? "registro" : "registros"}</span>
+              {area.total !== null && (
+                <span className="num">
+                  <Numero valor={area.total} aprox={area.aproximado} />
+                </span>
+              )}
+              <span className="un">{unidadeDoTotal(area)}</span>
             </p>
             <ul className="pn-fatos">
               <li className="selo">{plural(area.tabelas.length, "tabela", "tabelas")}</li>
@@ -128,6 +130,13 @@ export function Painel({
   );
 }
 
+/** O que acompanha o número grande da área. Com tabela não lida, deixa claro que o total é só do que foi lido. */
+function unidadeDoTotal(area: RetratoArea): string {
+  if (area.total === null) return "Nenhuma tabela pôde ser lida agora.";
+  if (area.comErro > 0) return area.total === 1 ? "registro lido" : "registros lidos";
+  return area.total === 1 ? "registro" : "registros";
+}
+
 function LinhaTabela({ tabela: t, apontada, aoApontar }: { tabela: RetratoTabela; apontada: boolean; aoApontar: (chave: string | null) => void }) {
   const estado = estadoDaLinha(t);
   return (
@@ -141,7 +150,7 @@ function LinhaTabela({ tabela: t, apontada, aoApontar }: { tabela: RetratoTabela
       onPointerLeave={() => aoApontar(null)}
     >
       <span className="t-nome">{t.nome}</span>
-      <span className="t-total">{estado === "erro" || t.total === null ? <span className="t-vazio">—</span> : <Numero valor={t.total} aprox={t.aproximado} />}</span>
+      <span className="t-total">{t.total === null ? <span className="t-vazio"><Numero valor={null} /></span> : <Numero valor={t.total} aprox={t.aproximado} />}</span>
       <span className="t-meta">
         <Situacao tabela={t} estado={estado} />
       </span>

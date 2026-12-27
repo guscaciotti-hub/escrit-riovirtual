@@ -49,7 +49,7 @@ export function Rede({
   const haloId = `halo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   const areasDaRede = useMemo<AreaDaRede[]>(
-    () => retrato.areas.map((a) => ({ id: a.id, total: a.total, tabelas: a.tabelas.map((t) => ({ chave: t.chave, total: t.total, estado: estadoDaPonta(t) })) })),
+    () => retrato.areas.map((a) => ({ id: a.id, total: a.total ?? 0, tabelas: a.tabelas.map((t) => ({ chave: t.chave, total: t.total, estado: estadoDaPonta(t) })) })),
     [retrato.areas],
   );
   const areasPorId = useMemo(() => new Map(retrato.areas.map((a) => [a.id, a])), [retrato.areas]);

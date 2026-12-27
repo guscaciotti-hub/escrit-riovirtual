@@ -13,8 +13,20 @@ export function Aprox() {
   );
 }
 
-/** Um número inteiro com separador de milhar; com o sinal de aproximado quando é estimativa do banco. */
-export function Numero({ valor, aprox = false }: { valor: number; aprox?: boolean }) {
+/**
+ * Um número inteiro com separador de milhar; com o sinal de aproximado quando
+ * é estimativa do banco. Sem valor, um traço: o que não pôde ser lido nunca
+ * aparece como zero.
+ */
+export function Numero({ valor, aprox = false }: { valor: number | null; aprox?: boolean }) {
+  if (valor === null) {
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="so-leitor">não lido</span>
+      </>
+    );
+  }
   return (
     <>
       {aprox && (

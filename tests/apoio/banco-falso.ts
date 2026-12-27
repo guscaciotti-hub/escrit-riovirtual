@@ -134,6 +134,7 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       for (const [nome, valor] of Object.entries(req.headers)) if (typeof valor === "string") cabecalhos.set(nome, valor);
       const resposta = await responder(new Request(`http://127.0.0.1${req.url ?? "/"}`, { method: req.method, headers: cabecalhos }));
       res.statusCode = resposta.status;
+      if (res.destroyed) return; // quem pediu já desistiu
       resposta.headers.forEach((valor, nome) => res.setHeader(nome, valor));
       res.end(req.method === "HEAD" ? undefined : Buffer.from(await resposta.arrayBuffer()));
     });
@@ -142,7 +143,11 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
     const portaReal = typeof endereco === "object" && endereco ? endereco.port : porta;
     return {
       url: `http://127.0.0.1:${portaReal}`,
-      fechar: () => new Promise<void>((pronto) => servidor.close(() => pronto())),
+      fechar: () =>
+        new Promise<void>((pronto) => {
+          servidor.close(() => pronto());
+          servidor.closeAllConnections(); // respostas atrasadas de propósito não seguram o fim do teste
+        }),
     };
   }
 

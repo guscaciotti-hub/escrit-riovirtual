@@ -1,0 +1,174 @@
+// Peças comuns às partes do teste de navegador: o banco de mentira com a
+// estrutura do arquivo de áreas real, o site já compilado e o placar.
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { criarBancoFalso } from "../apoio/banco-falso.ts";
+import { CHAVE_SECRETA_NOVA } from "../apoio/chaves.ts";
+import { gerarHashSenha } from "../../src/lib/senha.ts";
+
+export const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const SENHA = "senha de teste bem comprida 42";
+export const CAPTURAS = process.env.E2E_CAPTURAS ?? path.join(tmpdir(), "escritorio-e2e");
+mkdirSync(CAPTURAS, { recursive: true });
+export const captura = (nome) => path.join(CAPTURAS, `${nome}.png`);
+
+export const config = JSON.parse(readFileSync(path.join(RAIZ, "config/cerebro-areas.json"), "utf8"));
+export const dormir = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+export const comPontos = (v) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+/** Anota o resultado de cada conferência. Guarda o texto para as partes, que rodam juntas, não se misturarem na tela. */
+export function criarPlacar(parte) {
+  const linhas = [];
+  const falhas = [];
+  let passou = 0;
+  return {
+    secao: (titulo) => linhas.push("", titulo),
+    informa: (texto) => linhas.push(`  (informativo: ${texto})`),
+    confere(nome, condicao, detalhe = "") {
+      if (condicao) {
+        passou++;
+        linhas.push(`  ok  ${nome}`);
+      } else {
+        falhas.push(`${parte}: ${nome}`);
+        linhas.push(`  FALHOU  ${nome}${detalhe ? `  → ${detalhe}` : ""}`);
+      }
+    },
+    /** Um erro que interrompeu a parte no meio também é falha. */
+    interrompe(erro) {
+      falhas.push(`${parte}: parou no meio`);
+      linhas.push(`  FALHOU  a parte parou no meio  → ${erro?.stack ?? erro}`);
+    },
+    texto: () => linhas.join("\n"),
+    total: () => passou,
+    falhas: () => falhas,
+  };
+}
+
+/** Dados de exemplo, um conjunto por tabela do arquivo de áreas. Nenhum número é real. */
+function tabelasDeExemplo(atrasoDataMs) {
+  const agora = Date.now();
+  const tabelas = {};
+  let n = 0;
+  for (const area of config.areas) {
+    for (const t of area.tabelas) {
+      n++;
+      const linhas = n % 9 === 0 ? 0 : n * 13 + 5;
+      const diasAtras = n % 3 === 0 ? 2 : 40 + n;
+      const data = new Date(agora - diasAtras * 86_400_000).toISOString().replace("Z", "+00:00");
+      tabelas[t.tabela] = t.grande
+        ? { linhas: 241_000, estimativa: 240_100, datas: { [t.data]: data }, atrasoDataMs }
+        : t.data
+          ? { linhas, datas: { [t.data]: linhas === 0 ? null : data } }
+          : { linhas };
+    }
+  }
+  tabelas.cerebro_salas = {
+    linhas: 6,
+    registros: ["Teste Odonto", "Evoluze Local", "EUA", "SaaS", "Evoluze a empresa", "Base"].map((nome, i) => ({
+      id: i + 1, nome, estado: "aberta", canal: null, ordem: i + 1, arquivada: false,
+    })),
+  };
+  return tabelas;
+}
+
+/**
+ * Um cenário completo e isolado: banco de mentira próprio e site numa porta só dele.
+ * Cada parte do teste usa o seu, então uma não enxerga os pedidos nem o freio de tentativas da outra.
+ */
+export async function criarCenario({ porta, atrasoDataMs = 1500 }) {
+  const tabelas = tabelasDeExemplo(atrasoDataMs);
+  const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, tabelas);
+  const servidorBanco = await banco.servir();
+  const BASE = `http://127.0.0.1:${porta}`;
+
+  async function subirSite(env) {
+    const processo = spawn(process.execPath, [path.join(RAIZ, "node_modules/next/dist/bin/next"), "start", "-p", String(porta), "-H", "127.0.0.1"], {
+      cwd: RAIZ,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let saida = "";
+    processo.stdout.on("data", (d) => (saida += d));
+    processo.stderr.on("data", (d) => (saida += d));
+    for (let i = 0; i < 200; i++) {
+      if (processo.exitCode !== null) throw new Error(`o site não subiu:\n${saida}`);
+      try {
+        await fetch(`${BASE}/icon.svg`);
+        return { parar: () => new Promise((pronto) => (processo.once("exit", pronto), processo.kill("SIGTERM"))), saida: () => saida };
+      } catch {
+        await dormir(100);
+      }
+    }
+    processo.kill("SIGKILL");
+    throw new Error(`o site não respondeu:\n${saida}`);
+  }
+
+  return {
+    BASE,
+    tabelas,
+    banco,
+    urlDoBanco: servidorBanco.url,
+    NOMES_TECNICOS: Object.keys(tabelas),
+    /** Consultas de uma leitura completa do Cérebro: uma por tabela do arquivo de áreas, mais a data da tabela grande. */
+    POR_LEITURA: config.areas.reduce((soma, area) => soma + area.tabelas.length + area.tabelas.filter((t) => t.grande && t.data).length, 0),
+    /** Soma do que o banco tem, com a estimativa no lugar da contagem na tabela grande. Tabela com erro fica de fora. */
+    totalEsperado() {
+      let soma = 0;
+      for (const area of config.areas) {
+        for (const { tabela, grande } of area.tabelas) if (!tabelas[tabela].erroStatus) soma += grande ? tabelas[tabela].estimativa : tabelas[tabela].linhas;
+      }
+      return soma;
+    },
+    ambiente: (codigoDaSenha) => ({ SUPABASE_URL: servidorBanco.url, SUPABASE_SERVICE_ROLE_KEY: CHAVE_SECRETA_NOVA, ESCRITORIO_SENHA_HASH: codigoDaSenha }),
+    semSeguir: (caminho, opcoes = {}) => fetch(BASE + caminho, { redirect: "manual", ...opcoes }),
+    subirSite,
+    fecharBanco: () => servidorBanco.fechar(),
+  };
+}
+
+// Gerar o código da senha é lento de propósito; as partes dividem um só.
+let codigoPronto;
+
+/** Sobe um cenário já configurado, roda o teste nele e desmonta tudo, dê certo ou errado. */
+export async function comSitePronto(opcoes, testar) {
+  const cenario = await criarCenario(opcoes);
+  try {
+    const site = await cenario.subirSite(cenario.ambiente(await (codigoPronto ??= gerarHashSenha(SENHA))));
+    try {
+      await testar(cenario);
+    } finally {
+      await site.parar();
+    }
+  } finally {
+    await cenario.fecharBanco();
+  }
+}
+
+/** Entra com a senha certa e para na página inicial, sem esperar o banco responder. */
+export async function entrar(pagina, BASE) {
+  await pagina.goto(`${BASE}/entrar`);
+  await pagina.getByLabel("Senha", { exact: true }).fill(SENHA);
+  await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
+  await pagina.waitForURL(`${BASE}/`);
+}
+
+/** Espera o total geral da tela em uso mostrar o número. O Next guarda telas anteriores escondidas na página; essas não contam. */
+export const esperarTotal = (pagina, numero) =>
+  pagina.waitForFunction((esperado) => [...document.querySelectorAll("[data-total-geral]")].some((e) => e.getClientRects().length > 0 && e.textContent?.includes(esperado)), comPontos(numero), { timeout: 15_000 });
+
+/** Espera a tela de entrada aparecer por uma recarga completa da página, e não por cima da tela anterior. */
+export async function esperarRecargaNaEntrada(pagina) {
+  await pagina.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.endsWith("/entrar"), null, { timeout: 15_000 });
+  await pagina.getByLabel("Senha", { exact: true }).waitFor();
+}
+
+/** Junta os erros que o navegador escreve no console. */
+export function ouvirErros(pagina) {
+  const erros = [];
+  pagina.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  pagina.on("pageerror", (e) => erros.push(String(e)));
+  return erros;
+}

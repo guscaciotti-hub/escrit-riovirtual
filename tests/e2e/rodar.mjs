@@ -1,0 +1,59 @@
+// Teste de ponta a ponta do Escritório Virtual.
+//
+// Sobe o site já compilado contra um banco de mentira e percorre o caminho
+// inteiro com navegador de verdade. As partes são independentes (cada uma tem
+// o próprio site e o próprio banco) e rodam ao mesmo tempo.
+// Nenhum dado real é usado: todos os números daqui são exemplos ilustrativos.
+//
+// Uso:  npm run build && npm run test:e2e
+//       npm run test:e2e -- principal voltar     (só algumas partes)
+// Precisa do Playwright com Chromium instalado na máquina.
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { CAPTURAS, RAIZ, criarPlacar } from "./apoio.mjs";
+import { principal } from "./principal.mjs";
+import { entrada } from "./entrada.mjs";
+import { janelas } from "./janelas.mjs";
+import { voltar, peloLink, dataLenta } from "./reabrir.mjs";
+import { falhaParcial, falhaTotal, bancoMudo } from "./falhas.mjs";
+
+const PARTES = { principal, entrada, janelas, voltar, "pelo-link": peloLink, "data-lenta": dataLenta, "falha-parcial": falhaParcial, "falha-total": falhaTotal, "banco-mudo": bancoMudo };
+const PRIMEIRA_PORTA = 4310;
+
+const pedidas = process.argv.slice(2);
+const desconhecidas = pedidas.filter((nome) => !(nome in PARTES));
+if (desconhecidas.length > 0) {
+  console.error(`Parte desconhecida: ${desconhecidas.join(", ")}. As partes são: ${Object.keys(PARTES).join(", ")}.`);
+  process.exit(2);
+}
+if (!existsSync(path.join(RAIZ, ".next/BUILD_ID"))) {
+  console.error("Rode `npm run build` antes deste teste.");
+  process.exit(2);
+}
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const navegador = await chromium.launch();
+const inicio = Date.now();
+const placares = await Promise.all(
+  Object.entries(PARTES)
+    .filter(([nome]) => pedidas.length === 0 || pedidas.includes(nome))
+    .map(async ([nome, rodar], i) => {
+      const placar = criarPlacar(nome);
+      const comecou = Date.now();
+      try {
+        await rodar({ navegador, placar, porta: PRIMEIRA_PORTA + i * 2 }); // duas portas por parte: http e https
+      } catch (erro) {
+        placar.interrompe(erro);
+      }
+      console.log(`\n=== ${nome} (${((Date.now() - comecou) / 1000).toFixed(1)} s)${placar.texto()}`);
+      return placar;
+    }),
+);
+await navegador.close();
+
+const falhas = placares.flatMap((p) => p.falhas());
+console.log(`\n${placares.reduce((soma, p) => soma + p.total(), 0)} conferências passaram, ${falhas.length} falharam, em ${((Date.now() - inicio) / 1000).toFixed(1)} s. Capturas em ${CAPTURAS}`);
+if (falhas.length > 0) console.log("Falharam:\n  - " + falhas.join("\n  - "));
+// Sai na hora: as respostas que o banco de mentira ainda seguraria não interessam mais.
+process.exit(falhas.length > 0 ? 1 : 0);

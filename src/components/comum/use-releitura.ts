@@ -37,12 +37,18 @@ export function useReleitura(lidoEm: string): { atualizando: boolean; atualizar:
         atualizar();
       }
     };
+    // O navegador também avisa `pageshow` no fim do carregamento normal, que pode
+    // demorar: a data das tabelas grandes chega nessa mesma resposta. Só interessa
+    // a página que ele guardou inteira e trouxe de volta (`persisted`).
+    const aoRestaurar = (e: PageTransitionEvent) => {
+      if (e.persisted) conferir();
+    };
     conferir(); // roda ao montar e toda vez que a tela volta de escondida (Voltar/Avançar)
     document.addEventListener("visibilitychange", conferir); // aba ou aplicativo reaberto
-    window.addEventListener("pageshow", conferir); // página restaurada pelo navegador
+    window.addEventListener("pageshow", aoRestaurar);
     return () => {
       document.removeEventListener("visibilitychange", conferir);
-      window.removeEventListener("pageshow", conferir);
+      window.removeEventListener("pageshow", aoRestaurar);
     };
   }, [lidoEm, atualizar]);
 

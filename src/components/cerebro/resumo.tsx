@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { formatarInteiro } from "@/lib/formato";
 import type { Retrato } from "@/lib/tipos";
-import { cx, plural } from "@/components/comum/classes";
+import { cx } from "@/components/comum/classes";
 import { Numero } from "@/components/comum/numero";
 import { TELA_LARGA, areaFalada, estadoDaPonta } from "./estado";
 import { Legenda } from "./legenda";
@@ -27,8 +27,9 @@ export function Resumo({
   const rotuloId = useId();
   const ref = useRef<HTMLElement>(null);
   const areas = retrato.areas.length;
-  // Largura da coluna dos totais: a do maior número da lista (em larguras de algarismo), mais o sinal de aproximado.
-  const maiorTotal = Math.max(0, ...retrato.areas.map((a) => formatarInteiro(a.total).length + (a.aproximado ? 2 : 0)));
+  const incompleto = retrato.tabelasComErro > 0;
+  // Largura da coluna dos totais: a do maior número da lista (em larguras de algarismo), mais os sinais que vêm antes dele.
+  const maiorTotal = Math.max(0, ...retrato.areas.map((a) => formatarInteiro(a.total ?? 0).length + (a.aproximado ? 2 : 0) + (a.comErro > 0 ? 2 : 0)));
 
   // Lista de áreas: linhas de 44 px que encolhem até 30 px antes de a coluna precisar rolar.
   useLayoutEffect(() => {
@@ -61,7 +62,7 @@ export function Resumo({
           </span>
           <span className="un">
             {retrato.totalGeral === 1 ? "registro" : "registros"}
-            <span> no banco</span>
+            {incompleto ? (retrato.totalGeral === 1 ? " lido" : " lidos") : <span> no banco</span>}
           </span>
         </p>
         <dl className="res-fatos">
@@ -82,6 +83,15 @@ export function Resumo({
           </div>
         </dl>
       </div>
+
+      {incompleto && (
+        <p className="res-aviso">
+          <IconAlertTriangle className="ico" aria-hidden="true" />
+          {retrato.tabelasComErro === 1
+            ? "1 tabela não pôde ser lida e ficou fora do total."
+            : `${formatarInteiro(retrato.tabelasComErro)} tabelas não puderam ser lidas e ficaram fora do total.`}
+        </p>
+      )}
 
       <div className="res-areas-bloco">
         <h3 className="res-sub">Áreas</h3>
@@ -106,6 +116,7 @@ export function Resumo({
                   })}
                 </span>
                 <span className="ra-total">
+                  {a.comErro > 0 && <IconAlertTriangle className="ico" aria-hidden="true" />}
                   <Numero valor={a.total} aprox={a.aproximado} />
                 </span>
               </button>
@@ -114,16 +125,7 @@ export function Resumo({
         </ul>
       </div>
 
-      {retrato.tabelasComErro > 0 ? (
-        <p className="res-dica aviso">
-          <span className="t-erro">
-            <IconAlertTriangle className="ico" aria-hidden="true" />
-            {plural(retrato.tabelasComErro, "tabela não pôde ser lida", "tabelas não puderam ser lidas")}.
-          </span>
-        </p>
-      ) : (
-        <p className="res-dica">Toque em uma área para ver as tabelas.</p>
-      )}
+      <p className="res-dica">Toque em uma área para ver as tabelas.</p>
       <Legenda vivoAteDias={retrato.vivoAteDias} comEstimativa={retrato.aproximado} />
     </section>
   );

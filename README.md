@@ -38,6 +38,14 @@ Enquanto faltar alguma, o site fica fechado e a tela de entrada diz, só pelo no
 
 Apague a variável `ESCRITORIO_SENHA_HASH` na Vercel e publique de novo. O site volta para a tela de criar senha. Trocar a senha encerra todas as sessões abertas.
 
+### Senha errada muitas vezes
+
+Cinco senhas erradas seguidas bloqueiam novas tentativas daquele endereço por 15 minutos. Se muita gente de fora tentar ao mesmo tempo, quem nunca entrou espera um minuto. O aparelho em que você já entrou uma vez é contado à parte e não entra nessa fila.
+
+## Quando algo não é lido
+
+Se o banco não devolver uma tabela, o Cérebro mostra o resto e avisa quantas ficaram de fora do total. Área sem nenhuma tabela lida aparece com um traço, nunca com zero. Se nada for lido em cerca de 12 segundos, aparece a tela de falha com o botão **Tentar de novo**.
+
 ## Acrescentar uma tabela ou uma área ao Cérebro
 
 Edite `config/cerebro-areas.json`. Cada tabela é uma linha:
@@ -77,7 +85,7 @@ npm run test:e2e
 ```
 
 - `npm test`: testes das regras (senha, sessão, leitura do banco, formato de data, desenho da rede).
-- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes.
+- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Também confere as falhas do banco e o desenho em janelas de celular e notebook. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes. Para rodar só uma parte: `npm run test:e2e -- janelas`.
 
 ## Onde fica cada coisa
 

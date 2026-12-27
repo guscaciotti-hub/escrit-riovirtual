@@ -361,6 +361,22 @@
     align-items: center;
     gap: 8px;
   }
+  /* tabelas não lidas: fica junto do total, porque é ele que está incompleto; nunca some por falta de espaço */
+  .res-aviso {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0 28px 16px;
+    font: 700 13px/18px var(--fonte-texto);
+    color: var(--color-tinta);
+  }
+  .res-aviso .ico {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    color: var(--color-alerta);
+  }
   .res-areas-bloco {
     flex: 1;
     padding: 0 16px 20px;
@@ -431,13 +447,20 @@
   .res-area.viva .ra-total {
     color: var(--color-tinta);
   }
+  .ra-total .ico {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    vertical-align: -2px;
+    color: var(--color-alerta);
+  }
   .res-dica {
     padding: 0 28px 24px;
     font-size: 13px;
     line-height: 18px;
     color: var(--color-tinta-suave);
   }
-  .resumo[data-justo] .res-dica:not(.aviso) {
+  .resumo[data-justo] .res-dica {
     display: none;
   }
   .resumo > .legenda {
@@ -735,11 +758,11 @@
     }
     .res-topo .sobre,
     .res-areas-bloco,
-    .res-dica:not(.aviso),
+    .res-dica,
     .res-fatos .f-areas {
       display: none;
     }
-    .res-dica.aviso {
+    .res-aviso {
       padding: 8px 0 0;
     }
     .res-heroi {

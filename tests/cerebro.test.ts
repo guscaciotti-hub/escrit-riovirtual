@@ -145,6 +145,24 @@ describe("retrato do Cérebro", () => {
     expect(r.totalGeral).toBe(108 + 240100 + 250);
   });
 
+  it("área em que nenhuma tabela pôde ser lida fica sem total, nunca com zero", async () => {
+    const tabelas = TABELAS();
+    delete tabelas.t_checklists;
+    delete tabelas.t_pedidos;
+    const { acesso } = montar(tabelas);
+    const lido = await montarRetrato(acesso, CONFIG, AGORA);
+    if (!lido.ok) throw new Error("não era para falhar");
+    const r = lido.retrato;
+    expect(r.areas[2]).toMatchObject({ nome: "Operação", total: null, aproximado: false, vivas: 0, comErro: 2 });
+    expect(r.totalGeral).toBe(108 + 1 + 5820 + 240100);
+    expect(r.tabelasComErro).toBe(2);
+    // Área com tabela lida e vazia continua com zero de verdade.
+    const soVazia = TABELAS();
+    delete soVazia.t_checklists;
+    const outra = await montarRetrato(montar(soVazia).acesso, CONFIG, AGORA);
+    expect(outra.ok && outra.retrato.areas[2]).toMatchObject({ total: 0, comErro: 1 });
+  });
+
   it("se o total da tabela grande falha, a data dela não fica pendente", async () => {
     const tabelas = TABELAS();
     delete tabelas.t_empresas;
@@ -169,6 +187,53 @@ describe("retrato do Cérebro", () => {
     }) as unknown as typeof fetch;
     const lido = await montarRetrato({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar }, CONFIG, AGORA);
     expect(lido).toMatchObject({ ok: false, falha: { tipo: "sem-conexao" } });
+  });
+
+  // Um banco que aceita o pedido e nunca responde: só termina quando o pedido é cortado.
+  function pendurar(quais: (url: string) => boolean) {
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, TABELAS());
+    let pedidos = 0;
+    const buscar = (async (url: Parameters<typeof fetch>[0], opcoes?: RequestInit) => {
+      pedidos++;
+      if (!quais(String(url))) return banco.buscar(url, opcoes);
+      return await new Promise<Response>((_, rejeitar) => {
+        const sinal = opcoes?.signal;
+        if (!sinal) throw new Error("pedido sem limite de tempo");
+        if (sinal.aborted) rejeitar(sinal.reason);
+        else sinal.addEventListener("abort", () => rejeitar(sinal.reason), { once: true });
+      });
+    }) as typeof fetch;
+    return { acesso: { url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar }, contar: () => pedidos };
+  }
+
+  it("com o banco sem responder, a leitura inteira para no prazo, mesmo com fila", async () => {
+    // Quarenta e nove tabelas em levas de dez: sem o prazo único, seriam cinco esperas seguidas.
+    const muitas: ConfigCerebro = {
+      ...CONFIG,
+      areas: [{ id: "tudo", nome: "Tudo", tabelas: Array.from({ length: 49 }, (_, i) => ({ tabela: `t_${i}`, nome: `Tabela ${i}`, data: "c_criado", grande: false })) }],
+    };
+    const { acesso, contar } = pendurar(() => true);
+    const inicio = Date.now();
+    const lido = await montarRetrato(acesso, muitas, AGORA, 200);
+    const demorou = Date.now() - inicio;
+    expect(demorou).toBeGreaterThanOrEqual(190);
+    expect(demorou).toBeLessThan(700);
+    expect(lido).toMatchObject({ ok: false, falha: { tipo: "sem-conexao", detalhes: ["O banco demorou demais para responder.", expect.any(String)] } });
+    expect(contar()).toBe(10); // a primeira leva; quem estava na fila nem chega a pedir
+  });
+
+  it("com parte do banco sem responder, mostra o que chegou e marca o resto como não lido", async () => {
+    const { acesso } = pendurar((url) => url.includes("/t_envios") || (url.includes("/t_empresas") && url.includes("c_atualizado")));
+    const inicio = Date.now();
+    const lido = await montarRetrato(acesso, CONFIG, AGORA, 200);
+    expect(Date.now() - inicio).toBeLessThan(700);
+    if (!lido.ok) throw new Error("não era para falhar");
+    expect(lido.retrato.areas[1]!.tabelas[0]).toMatchObject({ total: null, erro: "O banco demorou demais para responder." });
+    expect(lido.retrato.areas[1]!.tabelas[1]).toMatchObject({ total: 240100, dataPendente: true, erro: null });
+    expect(lido.retrato).toMatchObject({ totalGeral: 108 + 1 + 240100 + 250, tabelasComErro: 1 });
+    // A data lenta também respeita o prazo e vira aviso, sem segurar a página.
+    expect(await lido.datasTardias).toMatchObject([{ chave: "prospeccao:1", ultimaData: null, erro: "Não foi possível ler a data." }]);
+    expect(Date.now() - inicio).toBeLessThan(700);
   });
 
   it("só lê: nenhum pedido de escrita, e um pedido por tabela mais a data lenta", async () => {

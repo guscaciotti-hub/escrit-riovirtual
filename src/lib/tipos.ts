@@ -41,8 +41,8 @@ export interface RetratoTabela {
 export interface RetratoArea {
   id: string;
   nome: string;
-  /** Soma dos registros das tabelas lidas. */
-  total: number;
+  /** Soma dos registros das tabelas lidas. null quando nenhuma tabela da área pôde ser lida: não ler não é ter zero. */
+  total: number | null;
   /** true quando alguma parcela do total é estimativa. */
   aproximado: boolean;
   /** Quantas tabelas da área estão vivas. */
@@ -62,6 +62,7 @@ export interface Retrato {
   centro: string;
   /** Limite, em dias, para uma tabela contar como viva. */
   vivoAteDias: number;
+  /** Soma dos registros das tabelas lidas. As não lidas ficam de fora e são contadas em `tabelasComErro`. */
   totalGeral: number;
   /** true quando alguma parcela do total geral é estimativa. */
   aproximado: boolean;

@@ -22,6 +22,14 @@ import type { DataTardia, FalhaGeral, LeituraCerebro, Retrato, RetratoArea, Retr
 /** Quantas consultas ao banco correm ao mesmo tempo. */
 const CONSULTAS_SIMULTANEAS = 10;
 
+/**
+ * Tempo máximo da leitura inteira. Cada pedido tem o próprio limite, mas as
+ * tabelas entram em fila: com o banco sem responder, os limites se somariam
+ * e a tela de falha demoraria 40 segundos. Passado este prazo, o que ainda
+ * não respondeu conta como não lido.
+ */
+export const PRAZO_DA_LEITURA_MS = 12_000;
+
 interface CamposDeData {
   ultimaData: string | null;
   dataTexto: string | null;
@@ -106,7 +114,13 @@ function falhaGeral(erros: ErroLeitura[]): FalhaGeral {
  * As tabelas marcadas como grandes entram com o total estimado e a data
  * pendente; a data delas é lida em paralelo e entregue em `datasTardias`.
  */
-export async function montarRetrato(acesso: AcessoBanco, config: ConfigCerebro, agora: Date): Promise<LeituraCerebro> {
+export async function montarRetrato(
+  banco: AcessoBanco,
+  config: ConfigCerebro,
+  agora: Date,
+  prazoMs: number = PRAZO_DA_LEITURA_MS,
+): Promise<LeituraCerebro> {
+  const acesso: AcessoBanco = { ...banco, prazo: AbortSignal.timeout(prazoMs) };
   const itens: Item[] = config.areas.flatMap((area, indiceArea) =>
     area.tabelas.map((tabela, j) => ({ chave: `${area.id}:${j}`, indiceArea, tabela })),
   );
@@ -128,10 +142,11 @@ export async function montarRetrato(acesso: AcessoBanco, config: ConfigCerebro, 
 
   const areas: RetratoArea[] = config.areas.map((area, indiceArea) => {
     const tabelas = linhas.filter((_, i) => itens[i]?.indiceArea === indiceArea);
+    const nadaLido = tabelas.length > 0 && tabelas.every((t) => t.total === null);
     return {
       id: area.id,
       nome: area.nome,
-      total: tabelas.reduce((soma, t) => soma + (t.total ?? 0), 0),
+      total: nadaLido ? null : tabelas.reduce((soma, t) => soma + (t.total ?? 0), 0),
       aproximado: tabelas.some((t) => t.aproximado),
       vivas: tabelas.filter((t) => t.vivo).length,
       comErro: tabelas.filter((t) => t.erro !== null).length,
@@ -144,7 +159,7 @@ export async function montarRetrato(acesso: AcessoBanco, config: ConfigCerebro, 
     lidoEmHora: formatarHora(agora),
     centro: config.centro,
     vivoAteDias: config.vivoAteDias,
-    totalGeral: areas.reduce((soma, a) => soma + a.total, 0),
+    totalGeral: areas.reduce((soma, a) => soma + (a.total ?? 0), 0),
     aproximado: areas.some((a) => a.aproximado),
     totalTabelas: linhas.length,
     tabelasVivas: linhas.filter((t) => t.vivo).length,

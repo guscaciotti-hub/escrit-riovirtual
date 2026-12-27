@@ -17,6 +17,8 @@ export interface AcessoBanco {
   chave: string;
   /** Troca o fetch nos testes. */
   buscar?: typeof fetch;
+  /** Corta todos os pedidos de uma mesma leitura quando o tempo total dela acaba. */
+  prazo?: AbortSignal;
 }
 
 export type TipoErroLeitura =
@@ -70,6 +72,12 @@ export function lerTotalDoContentRange(valor: string | null): number | null {
   return Number(achado[1]);
 }
 
+/** true quando o pedido foi cortado por um dos limites de tempo. */
+function foiPorTempo(erro: unknown): boolean {
+  const nome = erro instanceof Error ? erro.name : "";
+  return nome === "TimeoutError" || nome === "AbortError";
+}
+
 async function tipoDoErroHttp(resposta: Response): Promise<TipoErroLeitura> {
   if (resposta.status === 401 || resposta.status === 403) return "chave-recusada";
   let codigo = "";
@@ -97,6 +105,7 @@ interface Pedido {
 
 async function pedir(acesso: AcessoBanco, pedido: Pedido): Promise<Leitura<Response>> {
   exigirNomeTecnico(pedido.tabela);
+  if (acesso.prazo?.aborted) return falha("tempo-esgotado"); // o tempo da leitura acabou: nem chega a pedir
   const endereco = new URL(`/rest/v1/${pedido.tabela}`, acesso.url);
   for (const [nome, valor] of Object.entries(pedido.parametros)) endereco.searchParams.set(nome, valor);
 
@@ -104,6 +113,7 @@ async function pedir(acesso: AcessoBanco, pedido: Pedido): Promise<Leitura<Respo
   if (pedido.contagem) cabecalhos.Prefer = `count=${pedido.contagem}`;
 
   const buscar = acesso.buscar ?? fetch;
+  const limiteDoPedido = AbortSignal.timeout(pedido.tempoMs);
   let resposta: Response;
   try {
     resposta = await buscar(endereco, {
@@ -111,14 +121,13 @@ async function pedir(acesso: AcessoBanco, pedido: Pedido): Promise<Leitura<Respo
       headers: cabecalhos,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(pedido.tempoMs),
+      signal: acesso.prazo ? AbortSignal.any([limiteDoPedido, acesso.prazo]) : limiteDoPedido,
     });
   } catch (erro) {
     // O Next interrompe um render lançando erros próprios, marcados com `digest`
     // (redirecionamento, fim do prerender). Esses seguem adiante; não são falha do banco.
     if (typeof erro === "object" && erro !== null && "digest" in erro) throw erro;
-    const nome = erro instanceof Error ? erro.name : "";
-    return falha(nome === "TimeoutError" || nome === "AbortError" ? "tempo-esgotado" : "sem-conexao");
+    return falha(foiPorTempo(erro) ? "tempo-esgotado" : "sem-conexao");
   }
   if (resposta.status === 200 || resposta.status === 206) return { ok: true, valor: resposta };
   const tipo = await tipoDoErroHttp(resposta);
@@ -129,8 +138,8 @@ async function lerPrimeiraLinha(resposta: Response, coluna: string): Promise<Lei
   let corpo: unknown;
   try {
     corpo = await resposta.json();
-  } catch {
-    return falha("resposta-inesperada");
+  } catch (erro) {
+    return falha(foiPorTempo(erro) ? "tempo-esgotado" : "resposta-inesperada");
   }
   if (!Array.isArray(corpo)) return falha("resposta-inesperada");
   const linha: unknown = corpo[0];
@@ -209,8 +218,8 @@ export async function lerLinhas(
   let corpo: unknown;
   try {
     corpo = await resposta.valor.json();
-  } catch {
-    return falha("resposta-inesperada");
+  } catch (erro) {
+    return falha(foiPorTempo(erro) ? "tempo-esgotado" : "resposta-inesperada");
   }
   if (!Array.isArray(corpo) || corpo.some((linha) => !linha || typeof linha !== "object" || Array.isArray(linha))) {
     return falha("resposta-inesperada");

@@ -108,7 +108,7 @@
   vertical-align: 0;
 }
 .selo-erro {
-  color: var(--color-alerta);
+  color: var(--color-tinta);
   box-shadow: inset 0 0 0 1px rgb(201 82 74 / 0.5);
 }
 .selo-erro .ico {
