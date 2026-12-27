@@ -34,6 +34,42 @@ export const janelas = ({ navegador, placar, porta }) =>
     await contexto.close();
   });
 
+/**
+ * No Windows a barra de rolagem ocupa lugar na janela. Se ela aparecer e sumir
+ * conforme a rede cabe ou não, a rede é refeita sem parar e a tela pisca.
+ */
+export const barraDeRolagem = async ({ chromium, placar, porta }) => {
+  const navegador = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    await comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
+      placar.secao("Barra de rolagem que ocupa lugar: a rede fica quieta com a janela parada");
+      const contexto = await navegador.newContext({ viewport: { width: 1366, height: 607 } });
+      const pagina = await contexto.newPage();
+      await entrar(pagina, cenario.BASE);
+      await esperarTotal(pagina, cenario.totalEsperado());
+      await pagina.evaluate(() => {
+        window.vezesRefeita = 0;
+        new MutationObserver((m) => (window.vezesRefeita += m.length)).observe(document.querySelector(".rede-svg"), { attributes: true, attributeFilter: ["width"] });
+      });
+      for (const [width, height] of [[408, 500], [450, 550], [384, 650], [700, 550], [1280, 593], [1366, 607], [1366, 650]]) {
+        await pagina.setViewportSize({ width, height });
+        await dormir(300);
+        await pagina.evaluate(() => (window.vezesRefeita = 0));
+        await dormir(300);
+        const vezes = await pagina.evaluate(() => window.vezesRefeita);
+        placar.confere(`janela ${width}×${height}`, vezes === 0, `refeita ${vezes} vezes em 0,3 s`);
+        if (width >= 1280) {
+          const visto = await pagina.evaluate(medirRede);
+          placar.confere(`janela ${width}×${height}: cabe inteira mesmo com o lugar da barra`, visto.problemas.length === 0, visto.problemas.join(" | "));
+        }
+      }
+      await contexto.close();
+    });
+  } finally {
+    await navegador.close();
+  }
+};
+
 /** Roda no navegador: o que há de errado com a rede na tela. */
 function medirRede() {
   const problemas = [];

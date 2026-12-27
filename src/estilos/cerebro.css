@@ -27,6 +27,7 @@
     min-height: 0;
     overflow: hidden auto;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable; /* o lugar da barra é fixo: sem isso ela muda a largura, a largura muda a rede e a tela pisca */
     scrollbar-width: thin;
     scrollbar-color: var(--color-linha) transparent;
     transition: transform 0.46s var(--suave);

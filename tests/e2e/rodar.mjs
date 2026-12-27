@@ -14,11 +14,11 @@ import path from "node:path";
 import { CAPTURAS, RAIZ, criarPlacar } from "./apoio.mjs";
 import { principal } from "./principal.mjs";
 import { entrada } from "./entrada.mjs";
-import { janelas } from "./janelas.mjs";
+import { barraDeRolagem, janelas } from "./janelas.mjs";
 import { voltar, peloLink, dataLenta } from "./reabrir.mjs";
 import { falhaParcial, falhaTotal, bancoMudo } from "./falhas.mjs";
 
-const PARTES = { principal, entrada, janelas, voltar, "pelo-link": peloLink, "data-lenta": dataLenta, "falha-parcial": falhaParcial, "falha-total": falhaTotal, "banco-mudo": bancoMudo };
+const PARTES = { principal, entrada, janelas, "barra-de-rolagem": barraDeRolagem, voltar, "pelo-link": peloLink, "data-lenta": dataLenta, "falha-parcial": falhaParcial, "falha-total": falhaTotal, "banco-mudo": bancoMudo };
 const PRIMEIRA_PORTA = 4310;
 
 const pedidas = process.argv.slice(2);
@@ -42,7 +42,7 @@ const placares = await Promise.all(
       const placar = criarPlacar(nome);
       const comecou = Date.now();
       try {
-        await rodar({ navegador, placar, porta: PRIMEIRA_PORTA + i * 2 }); // duas portas por parte: http e https
+        await rodar({ chromium, navegador, placar, porta: PRIMEIRA_PORTA + i * 2 }); // duas portas por parte: http e https
       } catch (erro) {
         placar.interrompe(erro);
       }
