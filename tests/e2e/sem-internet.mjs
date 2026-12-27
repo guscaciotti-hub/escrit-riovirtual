@@ -1,0 +1,204 @@
+// A internet cai e volta com o escritório aberto: nenhuma tela pode dar lugar
+// à página de erro do navegador, e o que foi pedido acontece quando ela volta.
+import { SENHA, captura, comSitePronto, config, dormir, entrar, esperarRecargaNaEntrada, esperarTotal, ouvirErros } from "./apoio.mjs";
+
+const primeira = config.areas[0].tabelas[0].tabela;
+const grande = config.areas.flatMap((a) => a.tabelas).find((t) => t.grande).tabela;
+const outraArea = config.areas.at(-2);
+const aviso = (pagina) => pagina.locator(".sem-internet:visible");
+const botaoAtualizar = (pagina) => pagina.getByRole("button", { name: "Atualizar" });
+
+async function semRede(pagina) {
+  await pagina.context().setOffline(true);
+}
+async function comRede(pagina) {
+  await pagina.context().setOffline(false);
+}
+/** Faz o relógio do navegador andar, para a leitura da tela vencer sem esperar os 10 segundos. */
+const adiantar = (pagina, ms) => pagina.evaluate((quanto) => (window.adiantado = (window.adiantado ?? 0) + quanto), ms);
+const reabrirAba = (pagina) => pagina.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+async function novaPagina(navegador, cenario, tamanho = { width: 390, height: 664 }) {
+  const contexto = await navegador.newContext({ viewport: tamanho });
+  await contexto.addInitScript(() => {
+    const agora = Date.now;
+    Date.now = () => agora.call(Date) + (window.adiantado ?? 0);
+  });
+  const pagina = await contexto.newPage();
+  await entrar(pagina, cenario.BASE);
+  await esperarTotal(pagina, cenario.totalEsperado());
+  await pagina.locator(".rede.pronta").waitFor();
+  return pagina;
+}
+
+/** O Cérebro aberto: o aviso, a tela que fica, a leitura que espera e a leitura única na volta. */
+export const semInternet = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
+    const { confere } = placar;
+    const { BASE, banco, tabelas, POR_LEITURA } = cenario;
+    const pagina = await novaPagina(navegador, cenario);
+    const erros = ouvirErros(pagina);
+    const naTela = async () => pagina.url() === BASE + "/" && (await pagina.locator("[data-total-geral]:visible").count()) === 1;
+    await dormir(800); // a primeira leitura termina inteira
+
+    placar.secao("1. A conexão cai e volta, sem ninguém tocar em nada");
+    let antes = banco.pedidos.length;
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    confere("o aviso aparece no topo e o Cérebro continua na tela", await naTela());
+    confere("o botão Atualizar dá lugar ao aviso; a hora da leitura fica", (await botaoAtualizar(pagina).count()) === 0 && (await pagina.locator("[data-lido-em]:visible").count()) === 1);
+    await pagina.screenshot({ path: captura("9-sem-internet-celular") });
+    await pagina.locator(`[data-area="${outraArea.id}"]:visible`).first().click();
+    await pagina.locator(`[data-tabela="${outraArea.id}:0"]`).waitFor();
+    confere("dá para abrir uma área com o que já foi lido", (await pagina.locator(".painel").innerText()).includes(outraArea.nome));
+    await comRede(pagina);
+    await botaoAtualizar(pagina).waitFor();
+    await dormir(1200);
+    confere("a conexão volta, o aviso sai e o botão reaparece", (await pagina.getByText("Sem internet").count()) === 0);
+    confere("conferir a conexão não lê o banco", banco.pedidos.length === antes, `${banco.pedidos.length - antes} pedidos`);
+
+    placar.secao("2. A aba é reaberta sem internet, com a leitura vencida");
+    antes = banco.pedidos.length;
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    for (let i = 0; i < 3; i++) {
+      await adiantar(pagina, 11_000);
+      await reabrirAba(pagina);
+      await dormir(250);
+    }
+    confere("a tela continua, com o painel aberto", (await naTela()) && (await pagina.locator(`[data-tabela="${outraArea.id}:0"]`).isVisible()));
+    tabelas[primeira].linhas += 1000;
+    await comRede(pagina);
+    await esperarTotal(pagina, cenario.totalEsperado());
+    await dormir(1200);
+    confere("na volta ela se atualiza sozinha, com uma leitura só para as três reaberturas", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos, uma leitura são ${POR_LEITURA}`);
+
+    placar.secao("3. Atualizar com a conexão caindo no caminho");
+    // O navegador só descobre que caiu quando o pedido falha: é o caso do Wi-Fi ligado e sem internet.
+    antes = banco.pedidos.length;
+    await pagina.route("**/*", (rota) => rota.abort("internetdisconnected"));
+    await botaoAtualizar(pagina).click();
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    confere("o pedido falha, o aviso aparece e a tela fica", (await naTela()) && banco.pedidos.length === antes);
+    tabelas[primeira].linhas += 1000;
+    await pagina.unroute("**/*");
+    await esperarTotal(pagina, cenario.totalEsperado());
+    await dormir(1200);
+    confere("e a leitura pedida acontece quando dá, uma vez só", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+
+    placar.secao("4. A conexão cai no meio da resposta, com a data da tabela grande a caminho");
+    tabelas[grande].atrasoDataMs = 4000;
+    tabelas[primeira].linhas += 1000;
+    await botaoAtualizar(pagina).click();
+    await esperarTotal(pagina, cenario.totalEsperado());
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    await dormir(400);
+    confere("o que já chegou continua na tela", (await naTela()) && (await pagina.locator(".falha:visible").count()) === 0);
+    tabelas[grande].atrasoDataMs = 0;
+    await comRede(pagina);
+    await botaoAtualizar(pagina).waitFor();
+    confere("nada disso virou erro na página", erros.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch RSC payload/.test(e)).length === 0, erros.join(" | "));
+    await pagina.context().close();
+  });
+
+/** Trocar de página, sair e entrar sem internet, e a tela de falha que se relê. */
+export const semInternetCaminhos = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
+    const { confere } = placar;
+    const { BASE, banco, tabelas } = cenario;
+    let pagina = await novaPagina(navegador, cenario);
+
+    placar.secao("1. Ir para Salas sem internet");
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    await pagina.getByRole("link", { name: "Salas" }).click();
+    await pagina.getByText("Esperando a internet voltar").waitFor();
+    confere("a moldura abre e diz que está esperando a internet", await aviso(pagina).getByText("Sem internet").isVisible());
+    await pagina.screenshot({ path: captura("9b-salas-sem-internet") });
+    await comRede(pagina);
+    await pagina.locator("[data-sala]:visible").first().waitFor();
+    confere("na volta as salas aparecem", pagina.url() === BASE + "/salas" && (await pagina.locator("[data-sala]:visible").count()) === 6);
+
+    placar.secao("2. Sair sem internet");
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    await pagina.getByRole("button", { name: "Sair" }).click();
+    await pagina.getByRole("button", { name: "Saindo…" }).waitFor();
+    confere("o botão mostra que ainda não saiu", (await pagina.getByRole("button", { name: "Saindo…" }).isDisabled()) && (await pagina.context().cookies()).some((c) => c.name === "ev_sessao"));
+    await comRede(pagina);
+    await esperarRecargaNaEntrada(pagina);
+    confere("na volta a sessão é encerrada e a tela de entrada aparece", !(await pagina.context().cookies()).some((c) => c.name === "ev_sessao"));
+
+    placar.secao("3. Entrar sem internet");
+    const mensagem = pagina.locator(".aviso-erro");
+    await semRede(pagina);
+    await mensagem.getByText("Sem internet. Espere a conexão voltar para entrar.").waitFor();
+    await pagina.getByLabel("Senha", { exact: true }).fill(SENHA);
+    await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
+    await mensagem.getByText("Sem internet. A entrada segue sozinha quando a conexão voltar.").waitFor();
+    confere("a tela de entrada fica e explica o que falta", pagina.url() === BASE + "/entrar");
+    await pagina.screenshot({ path: captura("9c-entrar-sem-internet") });
+    await comRede(pagina);
+    await pagina.waitForURL(BASE + "/");
+    await esperarTotal(pagina, cenario.totalEsperado());
+    confere("na volta a entrada segue sozinha até o Cérebro", (await pagina.context().cookies()).some((c) => c.name === "ev_sessao"));
+    await pagina.context().close();
+
+    placar.secao("4. A tela de falha se relê sozinha");
+    pagina = await novaPagina(navegador, cenario, { width: 1440, height: 789 });
+    for (const t of Object.values(tabelas)) t.erroStatus = 500;
+    await botaoAtualizar(pagina).click();
+    await pagina.locator(".falha:visible").waitFor();
+    const hora = () => pagina.locator(".falha b:visible").innerText();
+    confere("a falha diz a hora da última tentativa", /^\d\d:\d\d$/.test(await hora()), await hora());
+    await pagina.screenshot({ path: captura("9d-falha-com-hora") });
+    await reabrirAba(pagina);
+    await dormir(400);
+    let antes = banco.pedidos.length;
+    await adiantar(pagina, 11_000);
+    await reabrirAba(pagina);
+    await dormir(800);
+    confere("reaberta depois de um tempo, tenta de novo; se falhar outra vez, para por aí", banco.pedidos.length - antes > 0 && banco.pedidos.length - antes <= cenario.POR_LEITURA && (await pagina.locator(".falha:visible").count()) === 1, `${banco.pedidos.length - antes} pedidos`);
+    for (const t of Object.values(tabelas)) delete t.erroStatus;
+    antes = banco.pedidos.length;
+    await adiantar(pagina, 11_000);
+    await reabrirAba(pagina);
+    await esperarTotal(pagina, cenario.totalEsperado());
+    confere("com o banco de volta, o Cérebro aparece sem ninguém tocar em nada", (await pagina.locator(".falha:visible").count()) === 0);
+    await dormir(600);
+    confere("com uma leitura só", banco.pedidos.length - antes === cenario.POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    await pagina.screenshot({ path: captura("9e-sem-internet-computador") });
+    await pagina.context().close();
+  });
+
+/** O aviso cabe no topo em qualquer largura, sem empurrar nada para fora. */
+export const semInternetLarguras = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
+    placar.secao("O aviso no topo, de 320 px ao monitor");
+    const pagina = await novaPagina(navegador, cenario, { width: 320, height: 640 });
+    await semRede(pagina);
+    await aviso(pagina).getByText("Sem internet").waitFor();
+    for (const width of [320, 340, 349, 350, 355, 359, 360, 365, 374, 375, 390, 412, 540, 719, 720, 768, 1024, 1440]) {
+      await pagina.setViewportSize({ width, height: 700 });
+      await dormir(120);
+      const visto = await pagina.evaluate(() => {
+        const topo = document.querySelector(".topo");
+        const t = topo.getBoundingClientRect();
+        const pecas = [...topo.querySelectorAll("a, button, .lido, .sem-internet, .marca")].filter((e) => e.getClientRects().length > 0).map((e) => ({ nome: e.textContent.trim(), c: e.getBoundingClientRect() }));
+        const problemas = [];
+        for (const { nome, c } of pecas) if (c.left < t.left || c.right > t.right + 0.5 || c.top < t.top - 0.5 || c.bottom > t.bottom + 0.5) problemas.push(`${nome} sai do topo`);
+        for (let i = 0; i < pecas.length; i++) for (let j = i + 1; j < pecas.length; j++) {
+          const [a, b] = [pecas[i].c, pecas[j].c];
+          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) problemas.push(`${pecas[i].nome} em cima de ${pecas[j].nome}`);
+        }
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problemas.push("a página rola para os lados");
+        return { problemas, avisoInteiro: document.querySelector(".sem-internet").textContent };
+      });
+      placar.confere(`${width} px`, visto.problemas.length === 0 && visto.avisoInteiro === "Sem internet", visto.problemas.join(" | "));
+      if (width === 320 || width === 360) await pagina.screenshot({ path: captura(`9f-aviso-${width}`), clip: { x: 0, y: 0, width, height: 130 } });
+    }
+    await pagina.context().close();
+  });

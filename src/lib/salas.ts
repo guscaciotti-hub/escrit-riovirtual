@@ -20,6 +20,8 @@ export async function listarSalas(acesso: AcessoBanco, agora: Date): Promise<Lei
         tipo: chave ? "chave-recusada" : "sem-conexao",
         titulo: chave ? "O banco recusou a chave" : "Não deu para ler as salas agora",
         detalhes: [lida.erro.mensagem],
+        tentadoEm: agora.toISOString(),
+        tentadoEmHora: formatarHora(agora),
       },
     };
   }

@@ -84,7 +84,8 @@ function linhaDoRetrato(item: Item, lida: LeituraDaTabela, agora: Date, vivoAteD
   return { ...base, total, aproximado: grande, ...SEM_DATA, dataPendente: grande && base.temData, erro: null, erroData: null };
 }
 
-function falhaGeral(erros: ErroLeitura[]): FalhaGeral {
+function falhaGeral(erros: ErroLeitura[], agora: Date): FalhaGeral {
+  const tentativa = { tentadoEm: agora.toISOString(), tentadoEmHora: formatarHora(agora) };
   const contagem = new Map<TipoErroLeitura, number>();
   for (const erro of erros) contagem.set(erro.tipo, (contagem.get(erro.tipo) ?? 0) + 1);
   const maisComum = [...contagem.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -96,6 +97,7 @@ function falhaGeral(erros: ErroLeitura[]): FalhaGeral {
         "A chave guardada em SUPABASE_SERVICE_ROLE_KEY não foi aceita pelo Supabase.",
         "Confira se ela é a chave de servidor deste projeto e se SUPABASE_URL aponta para o mesmo projeto. Depois de corrigir na Vercel, publique de novo.",
       ],
+      ...tentativa,
     };
   }
   return {
@@ -105,6 +107,7 @@ function falhaGeral(erros: ErroLeitura[]): FalhaGeral {
       erros.find((erro) => erro.tipo === maisComum)?.mensagem ?? "Nenhuma tabela respondeu.",
       "Nenhuma tabela pôde ser lida nesta tentativa. Tente de novo em instantes.",
     ],
+    ...tentativa,
   };
 }
 
@@ -136,7 +139,7 @@ export async function montarRetrato(
   const lidas = await emParalelo(itens, CONSULTAS_SIMULTANEAS, (item) => lerTabela(acesso, item.tabela));
 
   const erros = lidas.flatMap((lida) => (lida.leitura.ok ? [] : [lida.leitura.erro]));
-  if (itens.length > 0 && erros.length === itens.length) return { ok: false, falha: falhaGeral(erros) };
+  if (itens.length > 0 && erros.length === itens.length) return { ok: false, falha: falhaGeral(erros, agora) };
 
   const linhas = itens.map((item, i) => linhaDoRetrato(item, lidas[i] as LeituraDaTabela, agora, config.vivoAteDias));
 

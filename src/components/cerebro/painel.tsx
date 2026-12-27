@@ -85,12 +85,14 @@ export function Painel({
             </p>
             <ul className="pn-fatos">
               <li className="selo">{plural(area.tabelas.length, "tabela", "tabelas")}</li>
-              {area.vivas > 0 ? (
+              {area.vivas > 0 && (
                 <li className="selo selo-vivo">
                   <span className="sinal sinal-vivo" />
                   {plural(area.vivas, "viva", "vivas")}
                 </li>
-              ) : (
+              )}
+              {/* com tabela não lida, não dá para afirmar que nenhuma está viva */}
+              {area.vivas === 0 && area.comErro === 0 && (
                 <li className="selo">
                   <span className="sinal sinal-parado" />
                   nenhuma viva

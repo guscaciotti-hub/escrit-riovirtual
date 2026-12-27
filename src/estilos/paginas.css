@@ -92,6 +92,13 @@
   margin-top: 1px;
   color: var(--color-alerta);
 }
+/* a mesma mensagem duas vezes seguidas pisca ao entrar, para ser vista como resposta nova */
+.aviso-erro > * {
+  animation: ev-surgir 0.3s ease both;
+}
+.entrada-acao {
+  margin-top: 24px;
+}
 
 /* passo a passo depois de gerar o código da senha */
 .passos {
@@ -286,6 +293,10 @@
 }
 .falha p {
   margin-top: 12px;
+}
+.falha b {
+  font-weight: 700;
+  color: var(--color-tinta);
 }
 .falha .codigo {
   margin-top: 12px;

@@ -84,6 +84,22 @@
 .topo .girando .ico {
   animation: ev-girar 0.9s linear infinite;
 }
+/* Sem internet: o aviso ocupa o lugar do botão Atualizar. Vazio, não conta no espaçamento da faixa. */
+.topo .sem-internet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  font: 700 14px/1 var(--fonte-texto);
+  color: var(--color-tinta);
+  white-space: nowrap;
+}
+.topo .sem-internet:empty {
+  position: absolute;
+}
+.topo .sem-internet .ico {
+  color: var(--color-alerta);
+}
 .topo .sair {
   display: inline-flex;
   align-items: center;
@@ -101,6 +117,9 @@
 }
 .topo .sair:hover {
   color: var(--color-tinta);
+}
+.topo .sair:disabled {
+  cursor: default;
 }
 
 /* Celular: o topo vira duas linhas (nome e sair; páginas e leitura). */
@@ -142,9 +161,14 @@
   .topo .botao::before {
     inset: -6px 0;
   }
-  .topo .botao .ico {
+  .topo .botao .ico,
+  .topo .sem-internet .ico {
     width: 16px;
     height: 16px;
+  }
+  .topo .sem-internet {
+    gap: 6px;
+    font-size: 13px;
   }
 }
 
@@ -159,6 +183,12 @@
   }
   .topo .nav a {
     padding: 0 8px;
+  }
+}
+/* Sem internet, a hora da leitura não cabe ao lado do aviso. */
+@media (max-width: 359px) {
+  .topo .leitura:has(.sem-internet:not(:empty)) .lido {
+    display: none;
   }
 }
 @media (max-width: 349px) {

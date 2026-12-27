@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useOffline } from "next/offline";
 
 /** Depois de quanto tempo uma leitura na tela é relida sozinha quando a tela reaparece. */
 const VALIDADE_MS = 10_000;
@@ -13,17 +14,27 @@ const VALIDADE_MS = 10_000;
  * nova no servidor. Sobram dois casos em que o navegador mostraria a tela
  * antiga sem pedir nada: o botão Voltar/Avançar e a aba que ficou aberta em
  * segundo plano. Aqui, quando a tela reaparece com uma leitura de mais de
- * 10 segundos, ela é relida.
+ * 10 segundos, ela é relida. Vale também para a tela de falha: o banco pode
+ * ter voltado enquanto ela estava guardada.
  *
- * Devolve também a ação do botão "Atualizar".
+ * Sem internet, a leitura pedida espera a conexão voltar (ver `useOffline` em
+ * next.config.ts) e a tela continua como estava.
  *
- * @param lidoEm instante da leitura que está na tela (ISO), vindo do servidor
+ * Devolve também a ação dos botões "Atualizar" e "Tentar de novo".
+ *
+ * @param lidoEm instante da leitura (ou da tentativa) que está na tela (ISO), vindo do servidor
  */
 export function useReleitura(lidoEm: string): { atualizando: boolean; atualizar: () => void } {
   const router = useRouter();
   const [atualizando, iniciar] = useTransition();
+  const semInternet = useOffline();
   // Quando ESTE navegador recebeu a leitura. Não depende do relógio do servidor.
   const recebido = useRef({ lidoEm: "", em: 0 });
+  // Já há uma leitura esperando a internet voltar: reabrir a tela outra vez não pode juntar mais uma à fila.
+  const naFila = useRef(false);
+  useEffect(() => {
+    naFila.current = atualizando && semInternet;
+  });
 
   const atualizar = useCallback(() => {
     iniciar(() => router.refresh());
@@ -32,7 +43,7 @@ export function useReleitura(lidoEm: string): { atualizando: boolean; atualizar:
   useEffect(() => {
     if (recebido.current.lidoEm !== lidoEm) recebido.current = { lidoEm, em: Date.now() };
     const conferir = () => {
-      if (document.visibilityState === "visible" && Date.now() - recebido.current.em > VALIDADE_MS) {
+      if (document.visibilityState === "visible" && !naFila.current && Date.now() - recebido.current.em > VALIDADE_MS) {
         recebido.current.em = Date.now(); // evita pedir duas vezes enquanto a resposta não chega
         atualizar();
       }

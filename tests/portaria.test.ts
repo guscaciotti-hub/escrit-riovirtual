@@ -155,6 +155,14 @@ describe("proxy: a portaria", () => {
     expect(passou(await pedir("/entrar", { metodo: "POST", cookie: comSessao() }))).toBe(true);
   });
 
+  it("com sessão, HEAD é respondido na portaria, sem montar a página nem ler o banco", async () => {
+    for (const caminho of ["/", "/salas", "/?_rsc=abc"]) {
+      const r = await pedir(caminho, { metodo: "HEAD", cookie: comSessao() });
+      expect(r.status, caminho).toBe(204);
+      expect(passou(r), caminho).toBe(false);
+    }
+  });
+
   it("cookie com lixo, vencido, de outra senha ou só com a marca de aparelho não abre nada", async () => {
     expect(destino(await pedir("/", { cookie: `${COOKIE_APARELHO_LOCAL}=${marca}; ${COOKIE_APARELHO_SEGURO}=${marca}` }))).toBe("/entrar");
     for (const valor of ["lixo", tokenVencido, tokenDeOutraSenha, tokenDeOutraChave, marca]) {

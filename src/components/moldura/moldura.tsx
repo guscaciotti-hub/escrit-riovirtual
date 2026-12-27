@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SemInternet } from "@/components/comum/sem-internet";
 import { BotaoSair } from "./botao-sair";
 
 const PAGINAS = [
@@ -31,7 +32,10 @@ export function Moldura({ secao, leitura, cheia = false, children }: { secao?: S
             </Link>
           ))}
         </nav>
-        <div className="leitura">{leitura}</div>
+        <div className="leitura">
+          {leitura}
+          <SemInternet />
+        </div>
         <BotaoSair />
       </header>
       {children}

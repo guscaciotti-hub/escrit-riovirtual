@@ -7,12 +7,9 @@
  * sorteio), então a rede não muda de lugar entre uma abertura e outra.
  */
 
-export type EstadoPonta = "vivo" | "parado" | "erro";
-
 export interface TabelaDaRede {
   chave: string;
   total: number | null;
-  estado: EstadoPonta;
 }
 
 export interface AreaDaRede {
@@ -42,7 +39,6 @@ interface Circulo {
 /** A ponta de um dendrito: uma tabela. */
 export interface Ponta {
   chave: string;
-  estado: EstadoPonta;
   x: number;
   y: number;
   /** Raio da ponta: cresce com a quantidade de dígitos do total. */
@@ -207,7 +203,7 @@ function dendritos(area: AreaDaRede, no: Circulo & { ang: number }, m: Medidas):
     const comp = m.L * (j % 2 === 0 ? 1 : 0.68) * (1 + desvio(t.chave, "comp") * 0.1);
     const rp = (2 + 0.82 * digitos(t.total ?? 0)) * m.kP;
     const dist = no.r + comp + rp;
-    return { chave: t.chave, estado: t.estado, ang, comp, rp, x: no.x + Math.cos(ang) * dist, y: no.y + Math.sin(ang) * dist, d: "" };
+    return { chave: t.chave, ang, comp, rp, x: no.x + Math.cos(ang) * dist, y: no.y + Math.sin(ang) * dist, d: "" };
   });
   // os dendritos saem em troncos de dois ou três e se abrem depois
   const troncos = Math.ceil(q / 3);
@@ -579,6 +575,21 @@ export function disporRede(areas: AreaDaRede[], W: number, alturaDaJanela: numbe
     geo = calcular(areas, W, H, caps, f, cheio.m.kD, true);
   }
   return { ...geo, rola: H > alturaDaJanela };
+}
+
+/**
+ * A mesma conta de `disporRede`, guardando a última. A tela pede a rede várias
+ * vezes ao abrir (o palco foi medido, a fonte carregou, a data de uma tabela
+ * chegou) e quase sempre com as mesmas medidas e os mesmos totais: refazer a
+ * conta à toa travava o celular deitado.
+ */
+export function memoriaDaRede(): typeof disporRede {
+  let ultima: { pedido: string; rede: GeometriaDaTela } | null = null;
+  return (areas, W, alturaDaJanela, caps) => {
+    const pedido = JSON.stringify([areas, W, alturaDaJanela, caps]);
+    if (ultima?.pedido !== pedido) ultima = { pedido, rede: disporRede(areas, W, alturaDaJanela, caps) };
+    return ultima.rede;
+  };
 }
 
 /** Como o impulso de uma área viva corre pelo axônio até o centro. */

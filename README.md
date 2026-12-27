@@ -44,7 +44,13 @@ Cinco senhas erradas seguidas bloqueiam novas tentativas daquele endereço por 1
 
 ## Quando algo não é lido
 
-Se o banco não devolver uma tabela, o Cérebro mostra o resto e avisa quantas ficaram de fora do total. Área sem nenhuma tabela lida aparece com um traço, nunca com zero. Se nada for lido em cerca de 12 segundos, aparece a tela de falha com o botão **Tentar de novo**.
+Se o banco não devolver uma tabela, o Cérebro mostra o resto e avisa quantas ficaram de fora do total. Área sem nenhuma tabela lida aparece com um traço, nunca com zero. Se nada for lido em cerca de 12 segundos, aparece a tela de falha com a hora da tentativa e o botão **Tentar de novo**. Quem volta a ela depois de um tempo não precisa tocar em nada: ela tenta de novo sozinha.
+
+## Sem internet
+
+Se a conexão cair com o escritório aberto, a tela fica como estava, com a última leitura, e o topo avisa **Sem internet**. O que for pedido nesse meio-tempo (outra página, uma leitura nova, entrar, sair) espera e acontece sozinho quando a conexão volta. Abrir ou recarregar a página sem internet continua dependendo do navegador, que mostra o aviso dele.
+
+Isso usa `useOffline`, uma opção experimental do Next, ligada em `next.config.ts`. Ao subir a versão do Next, rode `npm run test:e2e -- sem-internet sem-internet-caminhos` para confirmar que continua valendo.
 
 ## Acrescentar uma tabela ou uma área ao Cérebro
 
@@ -55,7 +61,7 @@ Edite `config/cerebro-areas.json`. Cada tabela é uma linha:
 ```
 
 - `tabela`: o nome da tabela no banco (letras minúsculas, números e sublinhado).
-- `nome`: o que aparece na tela.
+- `nome`: o que aparece na tela. No nome de uma área, prefira uma ou duas palavras: no celular, nome comprido quebra em linhas e a rede pode precisar rolar um pouco.
 - `data`: a coluna com a data do registro. Use `null` se a tabela não tiver.
 - `"grande": true` (opcional): para tabela muito grande. A contagem passa a ser a estimativa do banco, marcada com ≈ na tela.
 
@@ -85,7 +91,7 @@ npm run test:e2e
 ```
 
 - `npm test`: testes das regras (senha, sessão, leitura do banco, formato de data, desenho da rede).
-- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Também confere as falhas do banco e o desenho em janelas de celular e notebook. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes. Para rodar só uma parte: `npm run test:e2e -- janelas`.
+- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Também confere as falhas do banco, a queda da internet e o desenho em janelas de celular e notebook. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes. Para rodar só uma parte: `npm run test:e2e -- janelas`.
 
 ## Onde fica cada coisa
 

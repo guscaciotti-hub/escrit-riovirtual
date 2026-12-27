@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { acaso, calcular, disporRede, fatorDe, impulsoDe, type AreaDaRede, type Caixa, type Tamanho } from "../src/components/cerebro/geometria";
+import { acaso, calcular, disporRede, fatorDe, impulsoDe, memoriaDaRede, type AreaDaRede, type Caixa, type Tamanho } from "../src/components/cerebro/geometria";
 
 // A rede é montada com as áreas do arquivo de configuração de verdade; os números são exemplos ilustrativos.
 const config = JSON.parse(readFileSync(path.join(import.meta.dirname, "../config/cerebro-areas.json"), "utf8")) as {
@@ -14,7 +14,6 @@ const areas: AreaDaRede[] = config.areas.map((a, i) => ({
   tabelas: a.tabelas.map((_, j) => ({
     chave: `${a.id}:${j}`,
     total: j === 0 && i === 7 ? null : i === 5 ? 0 : (j + 1) * 41 * (i + 1),
-    estado: j === 0 && i === 7 ? ("erro" as const) : (i + j) % 3 === 0 ? ("vivo" as const) : ("parado" as const),
   })),
 }));
 
@@ -138,6 +137,32 @@ describe("disporRede", () => {
     expect(geo.nos).toHaveLength(1);
     expect(geo.nos[0]!.pontas).toEqual([]);
     expect(finitos(geo.nos[0]!.ax.linha)).toBe(true);
+  });
+});
+
+describe("memoriaDaRede", () => {
+  const caps = rotulos(7.4, 32);
+  const copia = () => structuredClone(areas);
+
+  it("com as mesmas medidas e os mesmos totais devolve a rede já calculada", () => {
+    const dispor = memoriaDaRede();
+    const primeira = dispor(areas, 390, 600, caps);
+    expect(primeira).toEqual(disporRede(areas, 390, 600, caps));
+    expect(dispor(copia(), 390, 600, structuredClone(caps))).toBe(primeira);
+  });
+
+  it("refaz a conta quando muda a janela, um rótulo ou o total de uma tabela", () => {
+    const outroTotal = copia();
+    outroTotal[0]!.tabelas[0]!.total = 123_456;
+    const outroRotulo = structuredClone(caps);
+    outroRotulo[3]!.w += 40;
+    for (const pedido of [[areas, 412, 600, caps], [areas, 390, 640, caps], [areas, 390, 600, outroRotulo], [outroTotal, 390, 600, caps]] as const) {
+      const dispor = memoriaDaRede();
+      const antes = dispor(areas, 390, 600, caps);
+      const depois = dispor(...(pedido as unknown as Parameters<typeof disporRede>));
+      expect(depois).not.toBe(antes);
+      expect(depois).toEqual(disporRede(...(pedido as unknown as Parameters<typeof disporRede>)));
+    }
   });
 });
 

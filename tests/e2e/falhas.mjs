@@ -71,6 +71,8 @@ export const falhaParcial = ({ navegador, placar, porta }) =>
     await pagina.locator(`[data-tabela="${semNada.id}:0"]`).waitFor();
     const painel = await pagina.locator(".painel").innerText();
     confere("o painel da área sem leitura diz que nenhuma tabela foi lida", painel.includes("Nenhuma tabela pôde ser lida") && (await pagina.locator(".pn-total .num").count()) === 0, painel.slice(0, 120));
+    const selos = (await pagina.locator(".pn-fatos").innerText()).replace(/\s+/g, " ");
+    confere("e não afirma que nenhuma está viva: elas não foram lidas", !selos.includes("viva") && selos.includes(`${semNada.tabelas.length} não lidas`), selos);
     confere("e cada tabela diz o que houve, em português", (await pagina.locator("[data-tabela] .t-erro").count()) === semNada.tabelas.length, painel);
     await dormir(400);
     await pagina.screenshot({ path: captura("6b-falha-parcial-painel") });

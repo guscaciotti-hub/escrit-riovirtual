@@ -47,7 +47,7 @@
   .rede.pronta .rede-svg,
   .rede.pronta .nos,
   .rede.pronta .centro {
-    animation: cerebro-surgir 0.4s ease both;
+    animation: ev-surgir 0.4s ease both;
   }
 
   /* a rede: tudo o que é traço */
@@ -216,6 +216,9 @@
     top: 0;
     display: flex;
     flex-direction: column;
+    align-items: center;
+    width: max-content; /* não depende da caixa da área, que muda depois que a rede mede o texto */
+    transform: translateX(-50%); /* `left` é o meio do rótulo */
     white-space: nowrap;
     pointer-events: none;
     text-align: center;
@@ -918,14 +921,18 @@
     }
   }
 
-  /* celular: textos da rede um ponto menores */
+  /* celular: textos da rede um ponto menores; nome comprido quebra em linhas, porque ao lado do centro não sobra largura */
   @media (max-width: 719px) {
     .centro {
       font-size: 13px;
     }
     .r-nome {
+      min-width: min-content; /* uma palavra maior que a medida não é partida */
+      max-width: 112px;
       font-size: 13px;
       line-height: 16px;
+      white-space: normal;
+      text-wrap: balance;
     }
     .r-total {
       font-size: 13px;
@@ -951,11 +958,6 @@
   }
 }
 
-@keyframes cerebro-surgir {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes cerebro-correr {
   from {
     stroke-dashoffset: var(--de);

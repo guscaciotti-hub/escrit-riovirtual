@@ -24,6 +24,14 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // Quando a internet cai, o Next segura o que foi pedido (leitura nova, outra
+    // página, entrar, sair) e refaz sozinho quando a conexão volta. Sem isto, a
+    // tela inteira dava lugar à página de erro do navegador.
+    // Cuidado ao criar uma ação que grava: se a conexão cair depois do envio e
+    // antes da resposta, ela é enviada de novo. Repetir não pode duplicar nada.
+    useOffline: true,
+  },
   turbopack: {
     rules: {
       "*.css": {

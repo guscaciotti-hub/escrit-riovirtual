@@ -41,7 +41,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (logado) return NextResponse.next();
+  if (logado) {
+    // HEAD só pergunta se o site responde: é como o Next descobre que a internet
+    // voltou (`useOffline` em next.config.ts). Montar a página para isso leria o
+    // banco inteiro e jogaria a resposta fora.
+    return request.method === "HEAD" ? new NextResponse(null, { status: 204 }) : NextResponse.next();
+  }
   if (leitura) return NextResponse.redirect(new URL(ENTRADA, request.url));
   // Envio de dados sem sessão: recusa sem redirecionar, para o pedido não ser repetido em outra rota.
   return new NextResponse(null, { status: 401 });

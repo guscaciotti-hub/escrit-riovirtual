@@ -6,7 +6,7 @@ import type { Retrato, RetratoArea } from "@/lib/tipos";
 import { cx } from "@/components/comum/classes";
 import { Numero } from "@/components/comum/numero";
 import { TELA_LARGA, areaFalada, estadoDaPonta } from "./estado";
-import { disporRede, impulsoDe, type AreaDaRede, type GeometriaDaTela, type NoDaRede } from "./geometria";
+import { impulsoDe, memoriaDaRede, type AreaDaRede, type GeometriaDaTela, type NoDaRede } from "./geometria";
 
 const d1 = (v: number) => Math.round(v * 10) / 10;
 const ORDEM_DOS_TRACOS = ["parado", "erro", "vivo"] as const;
@@ -45,11 +45,13 @@ export function Rede({
   aoRealcar: (id: string | null) => void;
 }) {
   const redeRef = useRef<HTMLDivElement>(null);
+  const [disporRede] = useState(memoriaDaRede);
   const [geo, setGeo] = useState<GeometriaDaTela | null>(null);
   const haloId = `halo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
+  // Só o que muda a posição das coisas. Se a tabela está viva ou parada muda apenas a cor, e é visto na hora de desenhar.
   const areasDaRede = useMemo<AreaDaRede[]>(
-    () => retrato.areas.map((a) => ({ id: a.id, total: a.total ?? 0, tabelas: a.tabelas.map((t) => ({ chave: t.chave, total: t.total, estado: estadoDaPonta(t) })) })),
+    () => retrato.areas.map((a) => ({ id: a.id, total: a.total ?? 0, tabelas: a.tabelas.map((t) => ({ chave: t.chave, total: t.total })) })),
     [retrato.areas],
   );
   const areasPorId = useMemo(() => new Map(retrato.areas.map((a) => [a.id, a])), [retrato.areas]);
@@ -69,7 +71,7 @@ export function Rede({
       if (W < 80 || H < 40) return;
       const rotulos = rede.querySelectorAll<HTMLElement>(".rotulo");
       if (rotulos.length !== areasDaRede.length) return;
-      const caps = Array.from(rotulos, (r) => ({ w: Math.ceil(r.offsetWidth), h: Math.ceil(r.offsetHeight) }));
+      const caps = Array.from(rotulos, (r) => ({ w: Math.ceil(larguraDoRotulo(r)), h: Math.ceil(r.offsetHeight) }));
       setGeo(disporRede(areasDaRede, W, H, caps));
     };
     const observador = new ResizeObserver(dispor);
@@ -82,7 +84,7 @@ export function Rede({
       observador.disconnect();
       largura.removeEventListener("change", dispor);
     };
-  }, [areasDaRede]);
+  }, [areasDaRede, disporRede]);
 
   // Em tela estreita a folha cobre a parte de baixo: a rede sobe ou desce
   // para a área escolhida ficar à vista acima dela.
@@ -144,7 +146,7 @@ export function Rede({
               onFocus={() => aoRealcar(a.id)}
               onBlur={() => aoRealcar(null)}
             >
-              <span className="rotulo" style={no ? { left: d1(no.rot.x - no.caixa.x), top: d1(no.rot.y - no.caixa.y) } : undefined}>
+              <span className="rotulo" style={no ? { left: d1(no.rot.x + no.rot.w / 2 - no.caixa.x), top: d1(no.rot.y - no.caixa.y) } : undefined}>
                 <span className="r-nome">{a.nome}</span>
                 <span className="r-total">
                   <Numero valor={a.total} aprox={a.aproximado} />
@@ -157,6 +159,15 @@ export function Rede({
       </div>
     </div>
   );
+}
+
+/** Largura do que se lê no rótulo. Do nome vale o texto, e não a caixa: quebrado em duas linhas, ele é mais estreito que ela. */
+function larguraDoRotulo(rotulo: HTMLElement): number {
+  const [nome, total] = rotulo.children;
+  if (!nome || !total) return rotulo.offsetWidth;
+  const texto = document.createRange();
+  texto.selectNodeContents(nome);
+  return Math.max(texto.getBoundingClientRect().width, total.getBoundingClientRect().width);
 }
 
 /** Tudo o que é traço: axônios, impulsos, dendritos, corpos e pontas. */
@@ -198,6 +209,8 @@ function Tracos({
 function Neuronio({ no, area, f, sel, realce, apontada, halo }: { no: NoDaRede; area: RetratoArea; f: number; sel: boolean; realce: boolean; apontada: string | null; halo: string }) {
   const viva = area.vivas > 0;
   const impulso = viva ? impulsoDe(no.id, no.ax.comprimento, area.vivas, f) : null;
+  const estados = new Map(area.tabelas.map((t) => [t.chave, estadoDaPonta(t)]));
+  const pontas = no.pontas.map((p) => ({ ...p, estado: estados.get(p.chave) ?? "parado" }));
   const X = d1(no.x);
   const Y = d1(no.y);
   return (
@@ -225,12 +238,12 @@ function Neuronio({ no, area, f, sel, realce, apontada, halo }: { no: NoDaRede; 
         r={d1(no.ax.rb)}
         style={impulso ? { animationName: `cerebro-faisca${impulso.faisca}`, animationDuration: `${impulso.duracao}s`, animationDelay: `${impulso.atrasoFaisca}s` } : undefined}
       />
-      {ORDEM_DOS_TRACOS.map((estado) => no.pontas.filter((p) => p.estado === estado).map((p) => <path key={p.chave} className={`dend ${estado}`} d={p.d} />))}
+      {ORDEM_DOS_TRACOS.map((estado) => pontas.filter((p) => p.estado === estado).map((p) => <path key={p.chave} className={`dend ${estado}`} d={p.d} />))}
       {viva && <circle className="halo" cx={X} cy={Y} r={d1(no.r * 2.3)} fill={halo} />}
       <circle className="anel-sel" cx={X} cy={Y} r={d1(no.r + 5.5)} />
       <circle className="soma" cx={X} cy={Y} r={d1(no.r)} />
       <circle className="nucleo" cx={X} cy={Y} r={d1(Math.max(2.6, no.r * 0.3))} />
-      {no.pontas.map((p) => (
+      {pontas.map((p) => (
         <Fragment key={p.chave}>
           {p.estado === "vivo" && <circle className="halo-p" cx={d1(p.x)} cy={d1(p.y)} r={d1(p.rp * 2.7)} fill={halo} />}
           <circle className={cx("ponta", p.estado, apontada === p.chave && "apontada")} cx={d1(p.x)} cy={d1(p.y)} r={d1(p.rp)} />

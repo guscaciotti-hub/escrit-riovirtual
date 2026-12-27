@@ -1,22 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
+import { fontes } from "./fontes";
 import "./globals.css";
-
-// Sora (títulos) e Manrope (texto), as fontes da marca Evoluze. Os arquivos
-// ficam no projeto para o build não depender de rede.
-const sora = localFont({
-  src: "./fontes/sora-latin.woff2",
-  variable: "--font-sora",
-  weight: "100 800",
-  display: "swap",
-});
-
-const manrope = localFont({
-  src: "./fontes/manrope-latin.woff2",
-  variable: "--font-manrope",
-  weight: "200 800",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -34,7 +18,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${sora.variable} ${manrope.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${fontes} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

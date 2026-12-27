@@ -1,7 +1,6 @@
 import type { RetratoArea, RetratoTabela } from "@/lib/tipos";
 import { formatarInteiro } from "@/lib/formato";
 import { plural } from "@/components/comum/classes";
-import type { EstadoPonta } from "./geometria";
 
 /**
  * Quando a tela tem as duas colunas (rede e painel lado a lado): computador,
@@ -21,6 +20,8 @@ export function estadoDaLinha(t: RetratoTabela): EstadoLinha {
   if (!t.temData || !t.ultimaData) return "semdata";
   return t.vivo ? "vivo" : "parado";
 }
+
+export type EstadoPonta = "vivo" | "parado" | "erro";
 
 /** Como a tabela aparece na rede: ponta cheia (viva), vazada (parada) ou com contorno de alerta (não lida). */
 export function estadoDaPonta(t: RetratoTabela): EstadoPonta {

@@ -90,6 +90,10 @@ export interface FalhaGeral {
   titulo: string;
   /** Explicação em português. Nunca contém chave, senha ou nome técnico de tabela. */
   detalhes: string[];
+  /** Momento da tentativa, em ISO 8601. */
+  tentadoEm: string;
+  /** Hora da tentativa em São Paulo: "08:07". */
+  tentadoEmHora: string;
 }
 
 /** Resultado da leitura do Cérebro. */

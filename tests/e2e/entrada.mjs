@@ -5,7 +5,7 @@ import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SENHA, comSitePronto, entrar } from "./apoio.mjs";
+import { SENHA, captura, comSitePronto, entrar } from "./apoio.mjs";
 
 export const entrada = ({ navegador, placar, porta }) =>
   comSitePronto({ porta }, async ({ BASE }) => {
@@ -17,6 +17,8 @@ export const entrada = ({ navegador, placar, porta }) =>
     const marca = (await contexto.cookies()).find((c) => c.name === "ev_aparelho")?.value ?? "";
     await contexto.close();
 
+    await errarDuasVezes({ navegador, placar, BASE });
+    await paginaDeVersaoAntiga({ navegador, placar, BASE });
     await freioPorEndereco({ navegador, placar, BASE });
     await freioGeral({ navegador, placar, BASE, marca });
   });
@@ -83,9 +85,46 @@ async function enviar(pagina, BASE, senha) {
   return (await pagina.locator('[role="alert"]').allInnerTexts()).join(" ");
 }
 
+async function errarDuasVezes({ navegador, placar, BASE }) {
+  placar.secao("2. Errar duas vezes seguidas: cada erro é um aviso novo");
+  const { contexto, pagina } = await abrir(navegador, BASE, "10.7.0.1");
+  await pagina.evaluate(() => {
+    window.avisosNovos = 0;
+    new MutationObserver((mudancas) => {
+      if (mudancas.some((m) => m.addedNodes.length > 0)) window.avisosNovos++;
+    }).observe(document.querySelector('[role="alert"]'), { childList: true, subtree: true });
+  });
+  for (const vez of ["primeira", "segunda"]) {
+    await pagina.evaluate(() => (window.avisosNovos = 0));
+    const aviso = await enviar(pagina, BASE, `senha errada na ${vez} vez`);
+    const cursorNoCampo = await pagina.waitForFunction(() => document.activeElement?.getAttribute("name") === "senha", null, { timeout: 3000 }).then(() => true, () => false);
+    const novos = await pagina.evaluate(() => window.avisosNovos);
+    placar.confere(`na ${vez} vez, o aviso entra de novo e o cursor volta para o campo`, aviso.includes("Senha incorreta") && novos === 1 && cursorNoCampo, `${aviso} | ${novos} avisos novos | cursor no campo: ${cursorNoCampo}`);
+  }
+  await contexto.close();
+}
+
+/** A tela de entrada ficou aberta enquanto o escritório era publicado de novo: o servidor não reconhece mais o envio dela. */
+async function paginaDeVersaoAntiga({ navegador, placar, BASE }) {
+  placar.secao("3. Tela de entrada aberta desde antes de uma publicação");
+  const { contexto, pagina } = await abrir(navegador, BASE, "10.7.0.2");
+  await pagina.route(BASE + "/entrar", (rota) => (rota.request().method() === "POST" ? rota.continue({ headers: { ...rota.request().headers(), "next-action": "0".repeat(42) } }) : rota.continue()));
+  await pagina.getByLabel("Senha", { exact: true }).fill(SENHA);
+  await pagina.getByRole("button", { name: "Entrar", exact: true }).click();
+  const recarregar = pagina.getByRole("button", { name: "Recarregar" });
+  await recarregar.waitFor();
+  placar.confere("a tela explica em português e oferece recarregar", (await pagina.locator('[role="alert"]').allInnerTexts()).join(" ").includes("Não deu para continuar"));
+  await pagina.screenshot({ path: captura("2b-entrada-de-versao-antiga") });
+  await pagina.unroute(BASE + "/entrar");
+  await recarregar.click();
+  await pagina.getByLabel("Senha", { exact: true }).waitFor();
+  placar.confere("recarregada, a entrada funciona", (await enviar(pagina, BASE, SENHA)) === "");
+  await contexto.close();
+}
+
 async function freioPorEndereco({ navegador, placar, BASE }) {
   const { confere } = placar;
-  placar.secao("2. Freio de tentativas por endereço");
+  placar.secao("4. Freio de tentativas por endereço");
   const { contexto, pagina } = await abrir(navegador, BASE, "10.8.0.1");
   const avisos = [];
   for (let i = 0; i < 6; i++) avisos.push(await enviar(pagina, BASE, `tentativa errada numero ${i}`));
@@ -98,7 +137,7 @@ async function freioPorEndereco({ navegador, placar, BASE }) {
 
 async function freioGeral({ navegador, placar, BASE, marca }) {
   const { confere } = placar;
-  placar.secao("3. Teto geral cheio por gente de fora: o aparelho conhecido ainda entra");
+  placar.secao("5. Teto geral cheio por gente de fora: o aparelho conhecido ainda entra");
   // Gente de fora, um endereço por tentativa, até o teto geral encher.
   const deFora = await abrir(navegador, BASE, "10.9.0.0");
   const avisos = [];
