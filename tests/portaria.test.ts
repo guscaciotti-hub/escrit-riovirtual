@@ -1,8 +1,18 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { gerarHashSenha, ITERACOES_MINIMAS } from "@/lib/senha";
-import { COOKIE_LOCAL, COOKIE_SEGURO, nomeDoCookieParaGravar, pedidoEhHttps, temSessao } from "@/lib/sessao-ambiente";
-import { DURACAO_SESSAO_S, derivarChaveSessao, emitirToken } from "@/lib/sessao-token";
+import {
+  COOKIE_APARELHO_LOCAL,
+  COOKIE_APARELHO_SEGURO,
+  COOKIE_LOCAL,
+  COOKIE_SEGURO,
+  aparelhoConhecido,
+  nomeDoCookieDeAparelho,
+  nomeDoCookieParaGravar,
+  pedidoEhHttps,
+  temSessao,
+} from "@/lib/sessao-ambiente";
+import { DURACAO_SESSAO_S, derivarChaveSessao, emitirMarcaDeAparelho, emitirToken } from "@/lib/sessao-token";
 import { config, proxy } from "@/proxy";
 import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
 
@@ -14,6 +24,8 @@ let token = "";
 let tokenVencido = "";
 let tokenDeOutraSenha = "";
 let tokenDeOutraChave = "";
+let marca = "";
+let chaveDoAmbiente: CryptoKey;
 
 const ambiente = () => ({ SUPABASE_URL: "https://projeto-de-teste.supabase.co", SUPABASE_SERVICE_ROLE_KEY: CHAVE_SECRETA_NOVA, ESCRITORIO_SENHA_HASH: hash });
 
@@ -21,6 +33,8 @@ beforeAll(async () => {
   hash = await gerarHashSenha("senha de teste bem comprida 42", ITERACOES_MINIMAS);
   outroHash = await gerarHashSenha("outra senha bem comprida 4242", ITERACOES_MINIMAS);
   const chave = await derivarChaveSessao(CHAVE_SECRETA_NOVA, hash);
+  chaveDoAmbiente = chave;
+  marca = await emitirMarcaDeAparelho(chave, AGORA);
   token = await emitirToken(chave, AGORA);
   tokenVencido = await emitirToken(chave, AGORA - DURACAO_SESSAO_S - 60);
   tokenDeOutraSenha = await emitirToken(await derivarChaveSessao(CHAVE_SECRETA_NOVA, outroHash), AGORA);
@@ -58,6 +72,27 @@ describe("temSessao: a regra única de quem entra", () => {
       expect(await temSessao({ ...ambiente(), [falta]: "" }, cookies({ [COOKIE_LOCAL]: token }), AGORA), falta).toBe(false);
     }
     expect(await temSessao({ ...ambiente(), ESCRITORIO_SENHA_HASH: "qualquer coisa" }, cookies({ [COOKIE_LOCAL]: token }), AGORA)).toBe(false);
+  });
+
+  it("a marca de aparelho conhecido, sozinha, não abre nada", async () => {
+    expect(await temSessao(ambiente(), cookies({ [COOKIE_APARELHO_LOCAL]: marca, [COOKIE_APARELHO_SEGURO]: marca }), AGORA)).toBe(false);
+    // Nem colocada à mão no lugar do cookie de sessão.
+    expect(await temSessao(ambiente(), cookies({ [COOKIE_LOCAL]: marca, [COOKIE_SEGURO]: marca }), AGORA)).toBe(false);
+  });
+
+  it("reconhece o aparelho pela marca, nos dois nomes de cookie, e só por ela", async () => {
+    const id = marca.split(".")[2];
+    expect(await aparelhoConhecido(chaveDoAmbiente, cookies({ [COOKIE_APARELHO_LOCAL]: marca }), AGORA)).toBe(id);
+    expect(await aparelhoConhecido(chaveDoAmbiente, cookies({ [COOKIE_APARELHO_SEGURO]: marca }), AGORA)).toBe(id);
+    expect(await aparelhoConhecido(chaveDoAmbiente, cookies({}), AGORA)).toBeNull();
+    expect(await aparelhoConhecido(chaveDoAmbiente, cookies({ [COOKIE_APARELHO_LOCAL]: "lixo" }), AGORA)).toBeNull();
+    // Uma sessão válida não faz o navegador contar como aparelho conhecido.
+    expect(await aparelhoConhecido(chaveDoAmbiente, cookies({ [COOKIE_APARELHO_LOCAL]: token, [COOKIE_LOCAL]: token }), AGORA)).toBeNull();
+    // Marca feita com a senha antiga deixa de valer quando a senha muda.
+    const chaveNova = await derivarChaveSessao(CHAVE_SECRETA_NOVA, outroHash);
+    expect(await aparelhoConhecido(chaveNova, cookies({ [COOKIE_APARELHO_LOCAL]: marca }), AGORA)).toBeNull();
+    expect(nomeDoCookieDeAparelho(true)).toBe(COOKIE_APARELHO_SEGURO);
+    expect(nomeDoCookieDeAparelho(false)).toBe(COOKIE_APARELHO_LOCAL);
   });
 
   it("grava o cookie de prefixo __Host- só quando o pedido chegou por https", () => {
@@ -120,8 +155,9 @@ describe("proxy: a portaria", () => {
     expect(passou(await pedir("/entrar", { metodo: "POST", cookie: comSessao() }))).toBe(true);
   });
 
-  it("cookie com lixo, vencido ou de outra senha não abre nada", async () => {
-    for (const valor of ["lixo", tokenVencido, tokenDeOutraSenha, tokenDeOutraChave]) {
+  it("cookie com lixo, vencido, de outra senha ou só com a marca de aparelho não abre nada", async () => {
+    expect(destino(await pedir("/", { cookie: `${COOKIE_APARELHO_LOCAL}=${marca}; ${COOKIE_APARELHO_SEGURO}=${marca}` }))).toBe("/entrar");
+    for (const valor of ["lixo", tokenVencido, tokenDeOutraSenha, tokenDeOutraChave, marca]) {
       expect(destino(await pedir("/", { cookie: `${COOKIE_LOCAL}=${valor}; ${COOKIE_SEGURO}=${valor}` }))).toBe("/entrar");
     }
   });

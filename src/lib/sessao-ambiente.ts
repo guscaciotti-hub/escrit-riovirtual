@@ -7,7 +7,7 @@
  * fica fechado até ser configurado.
  */
 import { interpretarAmbiente, type VariaveisDeAmbiente } from "./ambiente.ts";
-import { conferirToken, derivarChaveSessao } from "./sessao-token.ts";
+import { conferirMarcaDeAparelho, conferirToken, derivarChaveSessao } from "./sessao-token.ts";
 
 /** Com HTTPS o cookie usa o prefixo __Host-, que o navegador só aceita se for seguro e só deste endereço. */
 export const COOKIE_SEGURO = "__Host-ev_sessao";
@@ -16,6 +16,19 @@ export const COOKIES_DE_SESSAO = [COOKIE_SEGURO, COOKIE_LOCAL] as const;
 
 export function nomeDoCookieParaGravar(https: boolean): string {
   return https ? COOKIE_SEGURO : COOKIE_LOCAL;
+}
+
+/**
+ * Marca de aparelho conhecido: gravada quando a senha certa entra e mantida
+ * depois de sair. Não abre nada: só faz o freio de tentativas contar este
+ * navegador à parte dos desconhecidos (ver server/tentativas.ts).
+ */
+export const COOKIE_APARELHO_SEGURO = "__Host-ev_aparelho";
+export const COOKIE_APARELHO_LOCAL = "ev_aparelho";
+export const COOKIES_DE_APARELHO = [COOKIE_APARELHO_SEGURO, COOKIE_APARELHO_LOCAL] as const;
+
+export function nomeDoCookieDeAparelho(https: boolean): string {
+  return https ? COOKIE_APARELHO_SEGURO : COOKIE_APARELHO_LOCAL;
 }
 
 /** Lê o protocolo do cabeçalho x-forwarded-proto, que a hospedagem preenche. */
@@ -57,4 +70,18 @@ export async function temSessao(
     if (token && (await conferirToken(chave, token, agoraS))) return true;
   }
   return false;
+}
+
+/** Identificador do aparelho conhecido que fez o pedido, ou null quando o navegador não traz uma marca válida. */
+export async function aparelhoConhecido(
+  chave: CryptoKey,
+  lerCookie: (nome: string) => string | undefined,
+  agoraS: number,
+): Promise<string | null> {
+  for (const nome of COOKIES_DE_APARELHO) {
+    const marca = lerCookie(nome);
+    const id = marca ? await conferirMarcaDeAparelho(chave, marca, agoraS) : null;
+    if (id !== null) return id;
+  }
+  return null;
 }

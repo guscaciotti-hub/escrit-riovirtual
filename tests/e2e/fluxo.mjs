@@ -252,11 +252,14 @@ try {
     await pagina.waitForURL(BASE + "/");
     const cookies = await contexto.cookies();
     const sessao = cookies.find((c) => c.name === "ev_sessao");
-    confere("senha certa abre a sessão", sessao !== undefined && cookies.length === 1, cookies.map((c) => c.name).join(","));
+    const aparelho = cookies.find((c) => c.name === "ev_aparelho");
+    confere("senha certa abre a sessão", sessao !== undefined && cookies.length === 2, cookies.map((c) => c.name).join(","));
     confere("o cookie é httpOnly, SameSite=Lax, só deste endereço e dura 30 dias", sessao?.httpOnly === true && sessao?.sameSite === "Lax" && sessao?.path === "/" && Math.abs(sessao.expires - (Date.now() / 1000 + 30 * 86_400)) < 120);
+    confere("junto vai a marca de aparelho conhecido, também httpOnly, por 365 dias", aparelho?.httpOnly === true && aparelho?.sameSite === "Lax" && aparelho?.path === "/" && Math.abs(aparelho.expires - (Date.now() / 1000 + 365 * 86_400)) < 120 && aparelho.value.startsWith("a1."));
+    await paraEntrada("a marca de aparelho sozinha não abre nada", "/", { headers: { cookie: `ev_aparelho=${aparelho?.value}; ev_sessao=${aparelho?.value}` } });
     confere("a senha digitada não fica guardada na tela de entrada, que o navegador mantém escondida", await pagina.evaluate(() => [...document.querySelectorAll("input[type=password]")].every((campo) => campo.value === "")));
     const lidoPeloScript = await pagina.evaluate(() => document.cookie);
-    confere("o script da página não enxerga o cookie", !lidoPeloScript.includes("ev_sessao"), lidoPeloScript);
+    confere("o script da página não enxerga os cookies", !lidoPeloScript.includes("ev_sessao") && !lidoPeloScript.includes("ev_aparelho"), lidoPeloScript);
 
     // =====================================================================
     console.log("\n5. Cérebro lendo o banco");
@@ -436,7 +439,8 @@ try {
     // Sair termina com uma recarga completa da tela de entrada; espera essa recarga acabar.
     await pagina.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.endsWith("/entrar"), null, { timeout: 15_000 });
     await pagina.getByLabel("Senha", { exact: true }).waitFor();
-    confere("sair apaga o cookie", (await contexto.cookies()).length === 0);
+    const depoisDeSair = (await contexto.cookies()).map((c) => c.name);
+    confere("sair apaga o cookie de sessão; fica só a marca de aparelho conhecido", depoisDeSair.join(",") === "ev_aparelho", depoisDeSair.join(","));
     confere("sair recarrega a página inteira, sem sobra da tela anterior na memória", (await pagina.locator("[data-total-geral]").count()) === 0);
     await pagina.goto(BASE + "/");
     confere("depois de sair, a página inicial volta para a entrada", new URL(pagina.url()).pathname === "/entrar");
@@ -476,10 +480,13 @@ try {
       await paginaTls.locator("[data-total-geral]").first().waitFor();
       const cookiesTls = await contextoTls.cookies();
       const seguro = cookiesTls.find((c) => c.name === "__Host-ev_sessao");
-      confere("o cookie com HTTPS chama __Host-ev_sessao e é Secure e httpOnly", seguro?.secure === true && seguro?.httpOnly === true && cookiesTls.length === 1, cookiesTls.map((c) => `${c.name}:${c.secure}`).join(","));
+      const marcaSegura = cookiesTls.find((c) => c.name === "__Host-ev_aparelho");
+      confere("o cookie com HTTPS chama __Host-ev_sessao e é Secure e httpOnly", seguro?.secure === true && seguro?.httpOnly === true && cookiesTls.length === 2, cookiesTls.map((c) => `${c.name}:${c.secure}`).join(","));
+      confere("a marca de aparelho com HTTPS chama __Host-ev_aparelho e é Secure e httpOnly", marcaSegura?.secure === true && marcaSegura?.httpOnly === true);
       await paginaTls.getByRole("button", { name: "Sair" }).click();
       await paginaTls.waitForURL(BASE_TLS + "/entrar");
-      confere("sair apaga também o cookie __Host-", (await contextoTls.cookies()).length === 0, (await contextoTls.cookies()).map((c) => c.name).join(","));
+      const depoisDeSairTls = (await contextoTls.cookies()).map((c) => c.name).join(",");
+      confere("sair apaga também o cookie de sessão __Host-", depoisDeSairTls === "__Host-ev_aparelho", depoisDeSairTls);
       await contextoTls.close();
     } finally {
       await new Promise((pronto) => tls.close(pronto));
@@ -508,6 +515,59 @@ try {
       const comSenhaCerta = await tentar(SENHA);
       confere("durante a espera nem a senha certa entra", comSenhaCerta.includes("Muitas tentativas") && new URL(paginaFreio.url()).pathname === "/entrar" && (await contextoFreio.cookies()).length === 0, comSenhaCerta);
       await contextoFreio.close();
+    }
+
+    // =====================================================================
+    console.log("\n11b. Teto geral cheio por gente de fora: o aparelho conhecido ainda entra");
+    {
+      // Abre a tela de entrada vindo de um endereço (cabeçalho que a hospedagem preenche; aqui o teste escolhe).
+      const abrir = async (endereco, cookiesIniciais = []) => {
+        const ctx = await navegador.newContext({ extraHTTPHeaders: { "x-real-ip": endereco } });
+        if (cookiesIniciais.length > 0) await ctx.addCookies(cookiesIniciais);
+        const pg = await ctx.newPage();
+        await pg.goto(BASE + "/entrar");
+        return { ctx, pg };
+      };
+      // Envia a senha e devolve o aviso que voltou, ou "" se entrou.
+      const enviar = async (pg, senha) => {
+        await pg.getByLabel("Senha", { exact: true }).fill(senha);
+        await Promise.all([pg.waitForResponse((r) => r.request().method() === "POST"), pg.getByRole("button", { name: "Entrar", exact: true }).click()]);
+        await Promise.race([
+          pg.waitForURL(BASE + "/", { timeout: 10_000 }).catch(() => {}),
+          pg.getByRole("button", { name: "Entrar", exact: true }).and(pg.locator(":enabled")).waitFor({ timeout: 10_000 }).catch(() => {}),
+        ]);
+        if (new URL(pg.url()).pathname === "/") return "";
+        return (await pg.locator('[role="alert"]').allInnerTexts()).join(" ");
+      };
+
+      // Gente de fora, um endereço por tentativa, até o teto geral encher.
+      const deFora = await abrir("10.9.0.0");
+      const avisos = [];
+      for (let i = 0; i < 24 && !(avisos.at(-1) ?? "").includes("um minuto"); i++) {
+        await deFora.pg.setExtraHTTPHeaders({ "x-real-ip": `10.9.0.${i}` });
+        avisos.push(await enviar(deFora.pg, `senha errada de fora ${i}`));
+      }
+      const incorretas = avisos.filter((a) => a.includes("Senha incorreta")).length;
+      confere("endereços diferentes erram até o teto geral encher, e aí todos esperam um minuto", (avisos.at(-1) ?? "").includes("Aguarde um minuto") && incorretas === avisos.length - 1 && incorretas >= 5 && incorretas <= 20, `${incorretas} incorretas, último: ${avisos.at(-1)}`);
+      await deFora.ctx.close();
+
+      const novo = await abrir("10.9.1.1");
+      const avisoDoNovo = await enviar(novo.pg, SENHA);
+      confere("navegador desconhecido, de endereço limpo e com a senha certa, espera junto", avisoDoNovo.includes("Aguarde um minuto") && (await novo.ctx.cookies()).length === 0, avisoDoNovo || "entrou");
+      await novo.ctx.close();
+
+      const conhecido = await abrir("10.9.1.2", [{ name: "ev_aparelho", value: aparelho.value, url: BASE, httpOnly: true, sameSite: "Lax" }]);
+      const avisoErrado = await enviar(conhecido.pg, "senha errada no aparelho conhecido");
+      confere("o aparelho conhecido não espera: a senha errada dele é conferida", avisoErrado.includes("Senha incorreta"), avisoErrado || "entrou");
+      const avisoDoConhecido = await enviar(conhecido.pg, SENHA);
+      const cookiesDoConhecido = (await conhecido.ctx.cookies()).map((c) => c.name).sort().join(",");
+      confere("e com a senha certa ele entra", avisoDoConhecido === "" && cookiesDoConhecido === "ev_aparelho,ev_sessao", `${avisoDoConhecido} ${cookiesDoConhecido}`);
+      await conhecido.ctx.close();
+
+      const marcaFalsa = await abrir("10.9.1.3", [{ name: "ev_aparelho", value: aparelho.value.replace(/\.(.)([^.]*)$/, (_, primeiro, resto) => `.${primeiro === "A" ? "B" : "A"}${resto}`), url: BASE, httpOnly: true, sameSite: "Lax" }]);
+      const avisoDaFalsa = await enviar(marcaFalsa.pg, SENHA);
+      confere("marca de aparelho adulterada não vale: espera como qualquer desconhecido", avisoDaFalsa.includes("Aguarde um minuto"), avisoDaFalsa || "entrou");
+      await marcaFalsa.ctx.close();
     }
   } finally {
     await site.parar();
