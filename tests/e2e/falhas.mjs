@@ -135,13 +135,13 @@ export const bancoMudo = ({ navegador, placar, porta }) =>
     for (const t of Object.values(cenario.tabelas)) t.atrasoMs = 120_000;
     const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 } });
     const pagina = await contexto.newPage();
-    const inicio = Date.now();
     await entrar(pagina, cenario.BASE);
     await pagina.getByText("Lendo o banco").first().waitFor();
+    const inicio = Date.now(); // só a leitura do banco: o tempo de entrar não entra na conta
     confere("enquanto isso, avisa que está lendo", true);
     await pagina.locator(".falha .botao-principal").waitFor({ timeout: 40_000 });
     const segundos = (Date.now() - inicio) / 1000;
-    confere("a tela de falha chega em cerca de 12 segundos", segundos > 11 && segundos < 16, `${segundos.toFixed(1)} s`);
+    confere("a tela de falha chega em cerca de 12 segundos", segundos > 10 && segundos < 15, `${segundos.toFixed(1)} s`);
     confere("e diz que o banco demorou", (await pagina.locator(".falha").innerText()).includes("O banco demorou demais para responder."), await pagina.locator(".falha").innerText());
     placar.informa(`${segundos.toFixed(1)} s até a tela de falha, com ${comPontos(cenario.banco.pedidos.length)} consultas tentadas`);
     await contexto.close();
