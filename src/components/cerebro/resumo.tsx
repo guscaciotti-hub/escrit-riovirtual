@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { formatarInteiro } from "@/lib/formato";
 import type { Retrato } from "@/lib/tipos";
@@ -27,6 +27,8 @@ export function Resumo({
   const rotuloId = useId();
   const ref = useRef<HTMLElement>(null);
   const areas = retrato.areas.length;
+  // Largura da coluna dos totais: a do maior número da lista (em larguras de algarismo), mais o sinal de aproximado.
+  const maiorTotal = Math.max(0, ...retrato.areas.map((a) => formatarInteiro(a.total).length + (a.aproximado ? 2 : 0)));
 
   // Lista de áreas: linhas de 44 px que encolhem até 30 px antes de a coluna precisar rolar.
   useLayoutEffect(() => {
@@ -83,7 +85,7 @@ export function Resumo({
 
       <div className="res-areas-bloco">
         <h3 className="res-sub">Áreas</h3>
-        <ul>
+        <ul style={{ "--col-total": `${maiorTotal}ch` } as CSSProperties}>
           {retrato.areas.map((a) => (
             <li key={a.id}>
               <button

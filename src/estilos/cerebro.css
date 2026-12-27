@@ -372,7 +372,8 @@
   }
   .res-area {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 88px;
+    /* a coluna do total tem a largura do maior número da lista, para os pontinhos ficarem alinhados */
+    grid-template-columns: minmax(0, 1fr) auto max(88px, var(--col-total, 0px));
     align-items: center;
     gap: 12px;
     width: 100%;
@@ -421,6 +422,7 @@
     font: 600 15px/20px var(--fonte-titulo);
     letter-spacing: -0.03em;
     text-align: right;
+    white-space: nowrap;
     color: var(--color-tinta-suave);
   }
   .res-area.viva .ra-total {
@@ -712,9 +714,10 @@
     }
     .res-topo {
       display: flex;
+      flex-wrap: wrap; /* total muito comprido: os fatos descem para a linha de baixo */
       align-items: baseline;
       justify-content: space-between;
-      gap: 12px;
+      gap: 4px 12px;
       padding: 0;
     }
     .res-topo .sobre,
