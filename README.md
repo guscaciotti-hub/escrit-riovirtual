@@ -1,0 +1,93 @@
+# Escritório Virtual da Evoluze
+
+Sistema separado do painel, que lê o mesmo banco no Supabase e mostra a empresa inteira num lugar só. Tem duas páginas:
+
+- **Cérebro**: a rede de áreas da empresa, com o total de registros de cada uma. Tocar numa área abre as tabelas dela, com a contagem e a data do registro mais recente.
+- **Salas**: as frentes de trabalho. Nesta etapa é só a lista vinda do banco; o mapa e o conteúdo de cada sala entram nas próximas etapas.
+
+A pasta `_antigo/` guarda o escritório anterior, que foi descartado. Nada de lá é usado.
+
+## O que o sistema faz e não faz com o banco
+
+- Só **lê** as tabelas que já existiam. Não altera nem apaga nada.
+- Só **escreve** nas três tabelas criadas para ele: `cerebro_salas`, `cerebro_itens` e `cerebro_registros`. Na etapa atual ainda não escreve em nenhuma.
+- Toda leitura acontece no servidor. A chave do banco fica em variável de ambiente e nunca vai para o navegador nem para este repositório.
+- Sem entrar com a senha, nenhuma página e nenhum dado aparece.
+
+## Variáveis de ambiente (na Vercel)
+
+Em **Settings → Environment Variables**, para Production e Preview:
+
+| Nome | O que é |
+|---|---|
+| `SUPABASE_URL` | Endereço do projeto no Supabase (Project Settings → Data API). |
+| `SUPABASE_SERVICE_ROLE_KEY` | Chave de servidor do Supabase (Project Settings → API Keys). Marque como **Sensitive**. Nunca cole essa chave em conversa, e-mail ou arquivo do repositório. |
+| `ESCRITORIO_SENHA_HASH` | Código gerado pela tela de primeira configuração. Não é a senha: é um código do qual não dá para voltar à senha. |
+
+Depois de criar ou mudar uma variável, é preciso publicar de novo (**Deployments → Redeploy**). Variável nova só vale em publicação feita depois dela.
+
+Enquanto faltar alguma, o site fica fechado e a tela de entrada diz, só pelo nome, o que falta.
+
+### Criar a senha
+
+1. Abra o endereço do site. Sem `ESCRITORIO_SENHA_HASH`, aparece a tela **Crie a senha do escritório**.
+2. Digite a senha (mínimo de 12 caracteres) e clique em **Gerar código**. A senha é transformada em código no seu aparelho e não é enviada.
+3. Copie o código, cole na variável `ESCRITORIO_SENHA_HASH` na Vercel e publique de novo.
+
+### Trocar a senha
+
+Apague a variável `ESCRITORIO_SENHA_HASH` na Vercel e publique de novo. O site volta para a tela de criar senha. Trocar a senha encerra todas as sessões abertas.
+
+## Acrescentar uma tabela ou uma área ao Cérebro
+
+Edite `config/cerebro-areas.json`. Cada tabela é uma linha:
+
+```json
+{ "tabela": "nome_tecnico_da_tabela", "nome": "Nome em português", "data": "created_at" }
+```
+
+- `tabela`: o nome da tabela no banco (letras minúsculas, números e sublinhado).
+- `nome`: o que aparece na tela.
+- `data`: a coluna com a data do registro. Use `null` se a tabela não tiver.
+- `"grande": true` (opcional): para tabela muito grande. A contagem passa a ser a estimativa do banco, marcada com ≈ na tela.
+
+Para criar uma área, acrescente um bloco com `id`, `nome` e a lista `tabelas`. O número de dias que define "vivo" é `vivoAteDias`, no topo do arquivo.
+
+Se o arquivo ficar com erro, o Cérebro mostra uma mensagem dizendo qual linha corrigir, em vez de quebrar.
+
+## Rodar na sua máquina
+
+Precisa do Node 22.
+
+```bash
+npm install
+npm run dev
+```
+
+Crie um arquivo `.env.local` com as três variáveis acima (esse arquivo não vai para o repositório).
+
+## Conferir antes de publicar
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:e2e
+```
+
+- `npm test`: testes das regras (senha, sessão, leitura do banco, formato de data, desenho da rede).
+- `npm run test:e2e`: abre o site já compilado num navegador de verdade, contra um banco de mentira, e percorre o caminho inteiro: criar senha, portaria, entrar, Cérebro, Salas, atualizar e sair. Precisa do Playwright com Chromium instalado na máquina e de `npm run build` antes.
+
+## Onde fica cada coisa
+
+| Pasta | Conteúdo |
+|---|---|
+| `config/cerebro-areas.json` | Áreas e tabelas do Cérebro. |
+| `src/proxy.ts` | Portaria: sem sessão, tudo vai para a tela de entrada. |
+| `src/server/` | O que só roda no servidor: variáveis, sessão, leitura do banco. |
+| `src/lib/` | Regras sem tela: senha, token da sessão, consulta ao banco, datas. |
+| `src/app/` | As páginas. |
+| `src/components/` | As peças das telas. |
+| `src/estilos/` | Estilos das telas, com as cores e fontes da marca. |
+| `tests/` | Testes. |
