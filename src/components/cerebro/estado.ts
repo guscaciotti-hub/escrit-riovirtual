@@ -3,8 +3,12 @@ import { formatarInteiro } from "@/lib/formato";
 import { plural } from "@/components/comum/classes";
 import type { EstadoPonta } from "./geometria";
 
-/** A partir de quantos pixels de largura a tela tem as duas colunas (rede e painel lado a lado). */
-export const TELA_LARGA = "(min-width: 1024px)";
+/**
+ * Quando a tela tem as duas colunas (rede e painel lado a lado): computador,
+ * tablet deitado e celular deitado. Fora disso o painel sobe como folha.
+ * As mesmas condições estão em estilos/cerebro.css.
+ */
+export const TELA_LARGA = "(min-width: 1024px), (min-width: 640px) and (max-height: 480px)";
 
 /** O que a linha de uma tabela mostra no painel. */
 export type EstadoLinha = "erro" | "lendo" | "errodata" | "vazia" | "semdata" | "vivo" | "parado";

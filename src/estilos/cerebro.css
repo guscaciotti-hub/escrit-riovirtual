@@ -607,8 +607,8 @@
     gap: 8px 16px;
   }
 
-  /* computador com pouca altura: a coluna aperta o topo para a lista caber */
-  @media (min-width: 1024px) and (max-height: 799px) {
+  /* duas colunas com pouca altura (janela baixa ou celular deitado): a coluna aperta o topo para a lista caber */
+  @media (min-width: 1024px) and (max-height: 799px), (min-width: 640px) and (max-height: 480px) {
     .res-topo {
       padding: 20px 28px 16px;
     }
@@ -641,7 +641,7 @@
     }
   }
 
-  @media (min-width: 1024px) and (max-height: 659px) {
+  @media (min-width: 1024px) and (max-height: 659px), (min-width: 640px) and (max-height: 480px) {
     .res-heroi .num {
       font-size: 34px;
       line-height: 38px;
@@ -655,8 +655,29 @@
     }
   }
 
+  /* celular deitado: continuam as duas colunas, com a lateral mais estreita e a legenda na coluna */
+  @media (min-width: 640px) and (max-width: 1023px) and (max-height: 480px) {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 38vw, 344px);
+
+    .legenda-palco {
+      display: none;
+    }
+    .resumo > .legenda {
+      display: flex;
+      padding: 0 28px 16px;
+      font-size: 12px;
+      line-height: 16px;
+      gap: 4px 16px;
+    }
+    .so-largo,
+    .legenda li.so-largo {
+      display: none;
+    }
+  }
+
   /* ---------------------------------------------- telas estreitas: folha */
-  @media (max-width: 1023px) {
+  /* (as mesmas condições estão em TELA_LARGA, em components/cerebro/estado.ts) */
+  @media (max-width: 1023px) and (min-height: 481px), (max-width: 639px) {
     display: flex;
     flex-direction: column;
 
@@ -842,7 +863,7 @@
   }
 
   /* tablet: a folha é mais estreita que a tela, então a barra de resumo sai de cena enquanto ela está aberta */
-  @media (min-width: 641px) and (max-width: 1023px) {
+  @media (min-width: 641px) and (max-width: 1023px) and (min-height: 481px) {
     .resumo {
       transition:
         opacity 0.2s ease,
