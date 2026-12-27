@@ -120,6 +120,8 @@ export interface GeometriaDaTela extends Geometria {
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Comprimento de um vetor. `Math.hypot` faz a mesma conta, mas é muito mais lenta, e a busca de lugar para os rótulos passa por aqui dezenas de milhares de vezes. */
+const distancia = (dx: number, dy: number) => Math.sqrt(dx * dx + dy * dy);
 const d1 = (v: number) => Math.round(v * 10) / 10;
 const pt = (p: Pt) => `${d1(p[0])} ${d1(p[1])}`;
 
@@ -150,13 +152,13 @@ function elipse(rx: number, ry: number) {
     const t = -Math.PI / 2 + (i / M) * TAU;
     xs.push(rx * Math.cos(t));
     ys.push(ry * Math.sin(t));
-    if (i) ac.push(ac[i - 1]! + Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!));
+    if (i) ac.push(ac[i - 1]! + distancia(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!));
   }
   const P = ac[M]!;
   return {
     P,
-    em(distancia: number): Pt {
-      const s = ((distancia % P) + P) % P;
+    em(percorrido: number): Pt {
+      const s = ((percorrido % P) + P) % P;
       let lo = 0;
       let hi = M;
       while (hi - lo > 1) {
@@ -188,7 +190,7 @@ function fita(p0: Pt, p1: Pt, p2: Pt, p3: Pt, w0: number, w1: number, N = 30): s
     const p = bezier(p0, p1, p2, p3, t);
     const dx = 3 * u * u * (p1[0] - p0[0]) + 6 * u * t * (p2[0] - p1[0]) + 3 * t * t * (p3[0] - p2[0]);
     const dy = 3 * u * u * (p1[1] - p0[1]) + 6 * u * t * (p2[1] - p1[1]) + 3 * t * t * (p3[1] - p2[1]);
-    const modulo = Math.hypot(dx, dy) || 1;
+    const modulo = distancia(dx, dy) || 1;
     const w = (w1 + (w0 - w1) * Math.pow(u, 2.4)) / 2;
     esq.push([p[0] - (dy / modulo) * w, p[1] + (dx / modulo) * w]);
     dir.push([p[0] + (dy / modulo) * w, p[1] - (dx / modulo) * w]);
@@ -231,7 +233,7 @@ function axonio(id: string, no: Circulo & { ang: number }, m: Medidas, cx: numbe
   const S: Pt = [no.x + Math.cos(entra) * no.r, no.y + Math.sin(entra) * no.r];
   const B: Pt = [cx + Math.cos(chega) * (m.Rc + fenda + rb), cy + Math.sin(chega) * (m.Rc + fenda + rb)];
   const E: Pt = [cx + Math.cos(chega) * (m.Rc + fenda + rb * 2 - 0.6), cy + Math.sin(chega) * (m.Rc + fenda + rb * 2 - 0.6)];
-  const len = Math.hypot(E[0] - S[0], E[1] - S[1]);
+  const len = distancia(E[0] - S[0], E[1] - S[1]);
   const c1: Pt = [S[0] + Math.cos(entra) * len * 0.42, S[1] + Math.sin(entra) * len * 0.42];
   const c2: Pt = [E[0] + Math.cos(chega) * len * 0.42, E[1] + Math.sin(chega) * len * 0.42];
   const pts: Pt[] = [];
@@ -241,7 +243,7 @@ function axonio(id: string, no: Circulo & { ang: number }, m: Medidas, cx: numbe
   let anterior = S;
   for (let i = 1; i <= 48; i++) {
     const p = bezier(S, c1, c2, E, i / 48);
-    comprimento += Math.hypot(p[0] - anterior[0], p[1] - anterior[1]);
+    comprimento += distancia(p[0] - anterior[0], p[1] - anterior[1]);
     anterior = p;
   }
   return {
@@ -257,7 +259,7 @@ function axonio(id: string, no: Circulo & { ang: number }, m: Medidas, cx: numbe
 const tocaCaixa = (a: Caixa, b: Caixa, folga: number) => a.x < b.x + b.w + folga && b.x < a.x + a.w + folga && a.y < b.y + b.h + folga && b.y < a.y + a.h + folga;
 
 /** Vão entre um círculo e uma caixa. */
-const folgaCaixa = (c: Circulo, b: Caixa) => Math.hypot(c.x - clamp(c.x, b.x, b.x + b.w), c.y - clamp(c.y, b.y, b.y + b.h)) - c.r;
+const folgaCaixa = (c: Circulo, b: Caixa) => distancia(c.x - clamp(c.x, b.x, b.x + b.w), c.y - clamp(c.y, b.y, b.y + b.h)) - c.r;
 
 /**
  * Rótulo: fora do neurônio e centrado nele; acima na metade de cima da rede,
@@ -277,7 +279,7 @@ function porRotulos(nos: NoDaRede[], m: Medidas, W: number, cx: number, cy: numb
   const escolher = (no: NoDaRede, k: number): Caixa => {
     const { w, h } = no.cap;
     const alcance = no.r + 120 + w / 2 + h;
-    const perto = (c: Circulo) => Math.hypot(c.x - no.x, c.y - no.y) - c.r < alcance;
+    const perto = (c: Circulo) => distancia(c.x - no.x, c.y - no.y) - c.r < alcance;
     const vizCorpo: Circulo[] = [];
     const vizFio: Circulo[] = [];
     const vizRot: Caixa[] = [];
@@ -377,10 +379,10 @@ export const fatorDe = (W: number, H: number) => clamp((Math.min(W, H * 1.3) - 3
  * Monta a rede para um palco de W por H.
  *
  * @param caps tamanho medido do rótulo de cada área, na mesma ordem
- * @param kFixo só entra quando o palco ganhou altura para rolar: os neurônios
- *   mantêm o tamanho que teriam na janela real e a elipse pode ficar mais alta
+ * @param kFixo tamanho dos neurônios já decidido (1 = cheio); sem ele, sai da densidade
+ * @param alto o palco ganhou altura para rolar: a elipse pode ficar mais alta
  */
-export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanho[], f: number, kFixo?: number): Geometria {
+export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanho[], f: number, kFixo?: number, alto = false): Geometria {
   const n = areas.length;
   const estreito = W < 700;
   const m: Medidas = {
@@ -432,7 +434,7 @@ export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanh
       const k = 1 + desvio(a.id, "raio") * 0.045;
       const x = cx + p[0] * k;
       const y = cy + p[1] * k;
-      const dist = Math.hypot(x - cx, y - cy) || 1;
+      const dist = distancia(x - cx, y - cy) || 1;
       return { x, y, r: raios[i]!, fora: [(x - cx) / dist, (y - cy) / dist] as Pt, ang: Math.atan2(y - cy, x - cx) };
     });
     const vazia: Caixa = { x: 0, y: 0, w: 0, h: 0 };
@@ -496,7 +498,7 @@ export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanh
     nrx = Math.max(minimo, nrx);
     nry = Math.max(minimo, nry);
     nrx = Math.min(nrx, nry * 1.6);
-    nry = Math.min(nry, nrx * (kFixo ? 3.4 : 2.1));
+    nry = Math.min(nry, nrx * (alto ? 3.4 : 2.1));
     if (Math.abs(nrx - rx) < 1 && Math.abs(nry - ry) < 1) {
       rx = nrx;
       ry = nry;
@@ -545,7 +547,7 @@ export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanh
     for (let j = i + 1; ok && j < n; j++) {
       for (const a of circulos[i]!) {
         for (const b of circulos[j]!) {
-          if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + 2) ok = false;
+          if (distancia(a.x - b.x, a.y - b.y) < a.r + b.r + 2) ok = false;
         }
       }
     }
@@ -553,18 +555,28 @@ export function calcular(areas: AreaDaRede[], W: number, H: number, caps: Tamanh
   return { W, H, m, cx, cy, rx, ry, nos, ok };
 }
 
+/** Raio mínimo, em px, do maior neurônio possível quando a rede encolhe para caber: o de um celular pequeno. */
+const MENOR_NEURONIO_GRANDE = 15.5;
+
 /**
- * A rede para a tela: tenta caber na altura que existe e, se não couber
- * legível, deixa o palco mais alto (ele passa a rolar).
+ * A rede para a tela. Tenta caber na altura que existe; se não couber, encolhe
+ * um pouco os neurônios (é o caso do notebook e do iPhone, com as barras do
+ * navegador comendo altura). Só quando nem assim cabe legível o palco fica
+ * mais alto e passa a rolar.
  */
 export function disporRede(areas: AreaDaRede[], W: number, alturaDaJanela: number, caps: Tamanho[]): GeometriaDaTela {
   const f = fatorDe(W, alturaDaJanela);
   let H = alturaDaJanela;
   let geo = calcular(areas, W, H, caps, f);
-  const kD = geo.m.kD;
+  const cheio = geo;
+  const menor = (MENOR_NEURONIO_GRANDE / (cheio.m.sMax || 1)) * cheio.m.kD;
+  const passo = cheio.m.estreito ? 0.035 : 0.05; // no celular sobra pouco para encolher: passos mais finos acham o ponto em que cabe
+  for (let k = cheio.m.kD - passo; !geo.ok && k >= menor; k -= passo) {
+    geo = calcular(areas, W, H, caps, f, k);
+  }
   for (let t = 0; !geo.ok && t < 16; t++) {
     H = Math.round(H + Math.max(24, H * 0.06));
-    geo = calcular(areas, W, H, caps, f, kD);
+    geo = calcular(areas, W, H, caps, f, cheio.m.kD, true);
   }
   return { ...geo, rola: H > alturaDaJanela };
 }

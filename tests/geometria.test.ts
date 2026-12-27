@@ -96,6 +96,37 @@ describe("disporRede", () => {
     });
   }
 
+  // Tamanho que sobra para a rede em janelas de verdade, já sem as barras do navegador, o topo e a legenda (ou a folha, no celular).
+  it.each([
+    { nome: "notebook 1366×768 com barra de favoritos", W: 966, H: 501, caps: rotulos(8.4, 38) },
+    { nome: "notebook 1366×768", W: 966, H: 544, caps: rotulos(8.4, 38) },
+    { nome: "notebook 1280×720", W: 880, H: 487, caps: rotulos(8.4, 38) },
+    { nome: "notebook 1536×864", W: 1136, H: 624, caps: rotulos(8.4, 38) },
+    { nome: "monitor 1920×1080", W: 1520, H: 831, caps: rotulos(8.4, 38) },
+    { nome: "iPhone no Safari", W: 390, H: 475, caps: rotulos(7.4, 32) },
+    { nome: "Android no Chrome", W: 412, H: 596, caps: rotulos(7.4, 32) },
+  ])("cabe inteira, sem rolar: $nome", ({ W, H, caps }) => {
+    const geo = disporRede(areas, W, H, caps);
+    expect(geo.ok).toBe(true);
+    expect(geo.rola).toBe(false);
+    expect(geo.H).toBe(H);
+    for (const no of geo.nos) expect(dentro(no.rot, W, H), no.id).toBe(true);
+  });
+
+  it("encolhe só quando precisa: com altura de sobra, os neurônios ficam cheios", () => {
+    const caps = rotulos(8.4, 38);
+    expect(disporRede(areas, 966, 662, caps).m.kD).toBe(1);
+    const baixa = disporRede(areas, 966, 501, caps).m;
+    expect(baixa.kD).toBeLessThan(1);
+    expect(baixa.sMax).toBeGreaterThanOrEqual(15.5);
+  });
+
+  it("quando nem encolhendo cabe, o palco fica mais alto e rola, sem espremer ninguém", () => {
+    const geo = disporRede(areas, 465, 284, rotulos(7.4, 32));
+    expect(geo).toMatchObject({ ok: true, rola: true });
+    expect(geo.H).toBeGreaterThan(284);
+  });
+
   it("aguenta uma rede sem áreas", () => {
     const geo = disporRede([], 800, 600, []);
     expect(geo.nos).toEqual([]);
