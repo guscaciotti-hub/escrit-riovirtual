@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { areaFalada, datasQueFaltam, estadoDaLinha } from "../src/components/cerebro/estado";
 import { codigoDoErro } from "../src/components/comum/codigo-do-erro";
+import { esperaParaRepetir } from "../src/components/comum/use-releitura";
 import type { RetratoArea, RetratoTabela } from "../src/lib/tipos";
 
 // Todos os números daqui são exemplos ilustrativos.
@@ -60,6 +61,12 @@ describe("o que se diz de uma área", () => {
 
   it("a linha da tabela diz o mesmo: lendo, data não lida ou parada", () => {
     expect([pendente, falhada, tabela()].map(estadoDaLinha)).toEqual(["lendo", "errodata", "parado"]);
+  });
+});
+
+describe("repetição de uma leitura cortada", () => {
+  it("é na hora da primeira vez e depois espera cada vez mais, até 5 minutos", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 40].map(esperaParaRepetir)).toEqual([0, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000, 300_000]);
   });
 });
 

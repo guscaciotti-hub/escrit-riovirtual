@@ -9,7 +9,7 @@ export const maxDuration = 30;
  * Páginas protegidas (Cérebro e Salas).
  *
  * Este arquivo não mostra dado nenhum e não confere a sessão: quem barra o
- * acesso é o proxy, e cada página confere de novo antes de ler o banco. A
+ * acesso é o proxy, e cada leitura do banco confere de novo antes de começar. A
  * faixa do topo é montada por cada tela (components/moldura), porque leva a
  * hora da leitura, que só existe depois que o banco responde.
  */

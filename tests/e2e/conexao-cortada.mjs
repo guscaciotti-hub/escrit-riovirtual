@@ -38,6 +38,13 @@ const vigiar = (pagina, seletor) =>
   }, seletor);
 const sumicos = (pagina) => pagina.evaluate(() => window.sumicos);
 
+/** Faz a página achar que a aba foi escondida ou reaberta. */
+const mostrarAba = (pagina, aVista) =>
+  pagina.evaluate((estado) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => estado });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, aVista ? "visible" : "hidden");
+
 /** O corte com o escritório aberto: em vários instantes, duas vezes seguidas, na data que vem depois e na ida a Salas. */
 export const corteNaLeitura = ({ navegador, placar, porta }) =>
   comPonte(porta, async (cenario, ponte) => {
@@ -62,7 +69,7 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
       confere(`corte aos ${quando} ms: a leitura chega sozinha e a tela não some`, (await sumicos(pagina)) === 0 && (await linhaDaGrande.isVisible()), `${await sumicos(pagina)} quadros sem a tela`);
       await dormir(300);
       confere("com uma leitura a mais, e só", banco.pedidos.length - antes <= 2 * POR_LEITURA, `${banco.pedidos.length - antes} pedidos, uma leitura são ${POR_LEITURA}`);
-      await adiantar(pagina, 11_000); // a repetição seguinte também sai na hora
+      await adiantar(pagina, 31_000); // o corte seguinte é outro, e a repetição dele também sai na hora
     }
 
     placar.secao("2. Cortada duas vezes seguidas");
@@ -78,8 +85,24 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     await esperarTotal(pagina, cenario.totalEsperado());
     confere("e depois da espera se atualiza, sem a tela ter sumido", (await sumicos(pagina)) === 0);
 
-    placar.secao("3. Cortada antes de a data da tabela grande chegar");
-    await adiantar(pagina, 11_000);
+    placar.secao("3. Cortada com a aba escondida");
+    await dormir(300);
+    await adiantar(pagina, 31_000);
+    tabelas[primeira].linhas += 1000;
+    antes = banco.pedidos.length;
+    await botaoAtualizar(pagina).click();
+    await dormir(200);
+    await mostrarAba(pagina, false);
+    ponte.cortar();
+    await dormir(1500);
+    confere("escondida, não pede nada", banco.pedidos.length - antes <= POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+    await mostrarAba(pagina, true);
+    await esperarTotal(pagina, cenario.totalEsperado());
+    await dormir(300);
+    confere("reaberta, a leitura que faltou chega, uma vez só", banco.pedidos.length - antes <= 2 * POR_LEITURA && (await sumicos(pagina)) === 0, `${banco.pedidos.length - antes} pedidos`);
+
+    placar.secao("4. Cortada antes de a data da tabela grande chegar");
+    await adiantar(pagina, 31_000);
     atrasarTudo(cenario, 0);
     tabelas[grande].atrasoDataMs = 4000;
     tabelas[primeira].linhas += 1000;
@@ -95,8 +118,8 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     await linhaDaGrande.getByText(/hoje|ontem|há \d+/).first().waitFor();
     confere("a data chega numa leitura nova, sem passar por erro", !(await pagina.evaluate(() => window.dataFalhou)) && (await sumicos(pagina)) === 0);
 
-    placar.secao("4. Cortada na primeira ida a Salas");
-    await adiantar(pagina, 11_000);
+    placar.secao("5. Cortada na primeira ida a Salas");
+    await adiantar(pagina, 31_000);
     await pagina.evaluate(() => cancelAnimationFrame(window.vigia));
     tabelas.cerebro_salas.atrasoMs = 700;
     await pagina.getByRole("link", { name: "Salas" }).click();
@@ -106,8 +129,8 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     await pagina.locator("[data-sala]:visible").first().waitFor();
     confere("as salas aparecem sozinhas", (await pagina.locator("[data-sala]:visible").count()) === 6 && (await pagina.locator(".falha:visible").count()) === 0);
 
-    placar.secao("5. A conexão cai de vez no meio de Atualizar, em Salas");
-    await adiantar(pagina, 11_000);
+    placar.secao("6. A conexão cai de vez no meio de Atualizar, em Salas");
+    await adiantar(pagina, 31_000);
     await vigiar(pagina, "[data-sala]");
     await botaoAtualizar(pagina).click();
     await dormir(250);
@@ -238,7 +261,7 @@ export const wifiSemInternet = ({ navegador, placar, porta }) =>
     }
   });
 
-/** O corte bem no começo da resposta, antes de a tela saber que há uma leitura: a tela de erro, que tenta de novo sozinha. */
+/** O que se perde da resposta não é a leitura, e sim um pedaço da página: as telas de erro, que tentam de novo sozinhas. */
 export const telaDeErro = ({ navegador, placar, porta }) =>
   comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
     const { confere } = placar;
@@ -246,61 +269,95 @@ export const telaDeErro = ({ navegador, placar, porta }) =>
     const pagina = await abrirCerebro(navegador, cenario);
     await dormir(800);
 
-    // A resposta de Atualizar chega até a linha que monta a tela, e dali em diante é trocada por `resto`.
-    let resto = null;
+    // A resposta de Atualizar passa por `estragar`, que a devolve cortada ou trocada. As páginas que o Next busca com antecedência passam inteiras.
+    let estragar = null;
     let estragadas = 0;
     await pagina.route(
       (url) => url.pathname === "/" && url.searchParams.has("_rsc"),
       async (rota) => {
-        if (resto === null) return rota.continue();
+        const troca = estragar;
+        if (troca === null || (await rota.request().headerValue("next-router-prefetch")) !== null) return rota.continue();
         const resposta = await rota.fetch();
-        const corpo = await resposta.text();
-        const inicio = corpo.lastIndexOf("\n", corpo.indexOf('"enviada"')) + 1;
-        if (inicio === 0) return rota.fulfill({ response: resposta, body: corpo });
         estragadas++;
-        await rota.fulfill({ response: resposta, body: corpo.slice(0, inicio) + resto(corpo.slice(inicio, corpo.indexOf(":", inicio))) });
+        await rota.fulfill({ response: resposta, body: troca(await resposta.text()) });
       },
     );
+    const umaVez = (troca) => (corpo) => ((estragar = null), troca(corpo));
+    /** Só chega o que diz qual é a página; o resto se perde. */
+    const soOComeco = (corpo) => corpo.slice(0, corpo.indexOf("\n", corpo.indexOf("\n0:{") + 1) + 1);
+    /** Chega tudo, menos a peça que mostra a leitura. */
+    const semATela = (corpo) => corpo.replace(/"\$L[0-9a-f]+"(?=,null,\{"enviada")/, '"$Lffff"');
+    /** No lugar da leitura vem um erro do servidor. */
+    const erroDoServidor = (corpo) => {
+      const linha = corpo.match(/"enviada":"\$@([0-9a-f]+)"/)[1];
+      return corpo.replace(new RegExp(`(?<=\n)${linha}:.*`), `${linha}:E{"digest":"4242"}`);
+    };
     const falha = pagina.locator(".falha:visible");
     const botao = pagina.locator(".falha .botao-principal:visible");
+    /** Aperta Atualizar com a próxima resposta estragada e conta os quadros em que o texto de erro apareceu. */
+    async function atualizarCom(troca) {
+      await adiantar(pagina, 61_000);
+      estragadas = 0;
+      estragar = troca;
+      await pagina.evaluate(() => {
+        cancelAnimationFrame(window.vigia);
+        window.comErro = 0;
+        const olhar = () => {
+          if ([...document.querySelectorAll(".falha")].some((e) => e.getClientRects().length > 0)) window.comErro++;
+          window.vigia = requestAnimationFrame(olhar);
+        };
+        olhar();
+      });
+      cenario.tabelas[primeira].linhas += 1000;
+      await botaoAtualizar(pagina).click();
+    }
+    const comErro = () => pagina.evaluate(() => window.comErro);
 
-    placar.secao("1. A resposta é cortada antes de a tela ser montada, uma vez");
-    resto = () => ((resto = null), "");
-    await botaoAtualizar(pagina).click();
-    await pagina.waitForFunction(() => document.querySelector(".falha") !== null);
-    await esperarTotal(pagina, cenario.totalEsperado());
-    confere("a tela de erro tenta de novo sozinha e o Cérebro volta", estragadas === 1 && (await falha.count()) === 0, `${estragadas} respostas cortadas`);
+    placar.secao("1. Um pedaço se perde uma vez");
+    for (const [oQue, troca] of [["quase tudo", soOComeco], ["a peça que mostra a leitura", semATela]]) {
+      await atualizarCom(umaVez(troca));
+      await esperarTotal(pagina, cenario.totalEsperado());
+      await dormir(300);
+      confere(`${oQue}: a página se refaz sozinha, sem mostrar erro`, estragadas === 1 && (await comErro()) === 0, `${estragadas} respostas estragadas, ${await comErro()} quadros com erro`);
+    }
 
-    placar.secao("2. Continua sendo cortada");
-    await adiantar(pagina, 11_000);
-    estragadas = 0;
-    resto = () => "";
-    await botaoAtualizar(pagina).click();
+    placar.secao("2. A peça que mostra a leitura nunca chega");
+    await atualizarCom(semATela);
     await falha.waitFor();
-    while (estragadas < 2) await dormir(50);
     await dormir(2500);
-    const texto = await falha.innerText();
-    confere("depois de uma tentativa sozinha ela para e espera", estragadas === 2, `${estragadas} respostas cortadas`);
+    let texto = await falha.innerText();
+    confere("depois de uma tentativa sozinha ela para e espera", estragadas === 2, `${estragadas} respostas estragadas`);
     confere("o texto fala da conexão, sem código nenhum", texto.includes("Não foi possível montar esta tela") && texto.includes("A conexão pode ter caído") && !texto.includes("código"), texto);
     await pagina.screenshot({ path: captura("10b-tela-de-erro") });
-    resto = null;
+    estragar = null;
     cenario.tabelas[primeira].atrasoMs = 700;
     await botao.click();
-    await pagina.locator('.falha .botao-principal[aria-busy="true"]:visible').waitFor();
-    confere("Tentar de novo mostra que está tentando", (await botao.innerText()).trim() === "Tentando de novo…");
+    await pagina.locator(".carregando:visible").getByText("Lendo o banco").waitFor();
+    confere("Tentar de novo mostra a espera", (await falha.count()) === 0);
     await esperarTotal(pagina, cenario.totalEsperado());
     confere("e traz o Cérebro de volta", (await falha.count()) === 0);
     cenario.tabelas[primeira].atrasoMs = 0;
 
-    placar.secao("3. Erro que veio do servidor");
-    await adiantar(pagina, 11_000);
-    resto = (linha) => `${linha}:E{"digest":"4242"}\n`;
-    await botaoAtualizar(pagina).click();
+    placar.secao("3. Quase tudo se perde, sempre");
+    await atualizarCom(soOComeco);
+    await falha.waitFor();
+    await dormir(2500);
+    texto = await falha.innerText();
+    confere("a tela geral também tenta uma vez e para", estragadas === 2 && texto.includes("Não foi possível abrir o escritório"), `${estragadas} respostas estragadas; ${texto}`);
+    await pagina.screenshot({ path: captura("10c-tela-de-erro-geral") });
+    estragar = null;
+    await botao.click();
+    await esperarTotal(pagina, cenario.totalEsperado());
+    confere("Recarregar abre o Cérebro", new URL(pagina.url()).href === BASE + "/" && (await falha.count()) === 0);
+    await dormir(500);
+
+    placar.secao("4. Erro que veio do servidor");
+    await atualizarCom(erroDoServidor);
     await falha.waitFor();
     const antes = banco.pedidos.length;
     await dormir(1500);
-    confere("mostra o código e não fica tentando sozinha", (await falha.innerText()).includes("4242") && banco.pedidos.length === antes, `${banco.pedidos.length - antes} pedidos`);
-    resto = null;
+    confere("mostra o código e não fica tentando sozinha", (await falha.innerText()).includes("4242") && estragadas === 1 && banco.pedidos.length === antes, `${estragadas} respostas estragadas, ${banco.pedidos.length - antes} pedidos`);
+    estragar = null;
     await botao.click();
     await esperarTotal(pagina, cenario.totalEsperado());
     confere("Tentar de novo continua funcionando", new URL(pagina.url()).href === BASE + "/" && (await falha.count()) === 0);

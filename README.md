@@ -50,7 +50,7 @@ Se o banco não devolver uma tabela, o Cérebro mostra o resto e avisa quantas f
 
 Se a conexão cair com o escritório aberto, a tela fica como estava, com a última leitura, e o topo avisa **Sem internet**. O que for pedido nesse meio-tempo (outra página, uma leitura nova, entrar, sair) espera e acontece sozinho quando a conexão volta.
 
-- **A conexão cai no meio de uma leitura:** os últimos números continuam na tela e a leitura é pedida de novo, sozinha.
+- **A conexão cai no meio de uma leitura:** os últimos números continuam na tela e a leitura é pedida de novo, sozinha. Se cair outra vez, a espera entre um pedido e outro vai aumentando, até 5 minutos. Com a aba escondida, nada é pedido.
 - **Wi-Fi ligado, mas sem internet:** o aviso aparece quando um pedido falha ou quando a resposta passa de 15 segundos, e fica até ela chegar.
 - **A conexão cai enquanto a página abre:** depois de 8 segundos aparece o botão **Recarregar**. Quem não tocar em nada também é atendido: aos 15 segundos a página tenta de novo.
 - **Sair:** só acontece quando a internet volta, e só se a página continuar aberta. A tela avisa. Fechar antes deixa a sessão aberta naquele aparelho.

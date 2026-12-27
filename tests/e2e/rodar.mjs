@@ -2,7 +2,8 @@
 //
 // Sobe o site já compilado contra um banco de mentira e percorre o caminho
 // inteiro com navegador de verdade. As partes são independentes (cada uma tem
-// o próprio site e o próprio banco) e rodam ao mesmo tempo.
+// o próprio site e o próprio banco) e rodam ao mesmo tempo, até o limite de
+// SIMULTANEAS: com mais, a máquina fica lenta a ponto de mudar o que se mede.
 // Nenhum dado real é usado: todos os números daqui são exemplos ilustrativos.
 //
 // Uso:  npm run build && npm run test:e2e
@@ -10,6 +11,7 @@
 // Precisa do Playwright com Chromium instalado na máquina.
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { CAPTURAS, RAIZ, criarPlacar } from "./apoio.mjs";
 import { principal } from "./principal.mjs";
@@ -41,6 +43,7 @@ const PARTES = {
   "tela-de-erro": telaDeErro,
 };
 const PRIMEIRA_PORTA = 4310;
+const SIMULTANEAS = availableParallelism() * 2;
 
 const pedidas = process.argv.slice(2);
 const desconhecidas = pedidas.filter((nome) => !(nome in PARTES));
@@ -56,21 +59,24 @@ if (!existsSync(path.join(RAIZ, ".next/BUILD_ID"))) {
 const { chromium } = createRequire(import.meta.url)("playwright");
 const navegador = await chromium.launch();
 const inicio = Date.now();
-const placares = await Promise.all(
-  Object.entries(PARTES)
-    .filter(([nome]) => pedidas.length === 0 || pedidas.includes(nome))
-    .map(async ([nome, rodar], i) => {
-      const placar = criarPlacar(nome);
-      const comecou = Date.now();
-      try {
-        await rodar({ chromium, navegador, placar, porta: PRIMEIRA_PORTA + i * 2 }); // duas portas por parte: http e https
-      } catch (erro) {
-        placar.interrompe(erro);
-      }
-      console.log(`\n=== ${nome} (${((Date.now() - comecou) / 1000).toFixed(1)} s)${placar.texto()}`);
-      return placar;
-    }),
-);
+const fila = Object.entries(PARTES)
+  .filter(([nome]) => pedidas.length === 0 || pedidas.includes(nome))
+  .map(([nome, rodar], i) => ({ nome, rodar, porta: PRIMEIRA_PORTA + i * 2 })); // duas portas por parte: http e https
+const placares = [];
+async function esvaziarFila() {
+  for (let parte = fila.shift(); parte; parte = fila.shift()) {
+    const placar = criarPlacar(parte.nome);
+    const comecou = Date.now();
+    try {
+      await parte.rodar({ chromium, navegador, placar, porta: parte.porta });
+    } catch (erro) {
+      placar.interrompe(erro);
+    }
+    console.log(`\n=== ${parte.nome} (${((Date.now() - comecou) / 1000).toFixed(1)} s)${placar.texto()}`);
+    placares.push(placar);
+  }
+}
+await Promise.all(Array.from({ length: SIMULTANEAS }, esvaziarFila));
 await navegador.close();
 
 const falhas = placares.flatMap((p) => p.falhas());

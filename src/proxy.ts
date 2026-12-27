@@ -5,8 +5,8 @@
  * os arquivos de /_next/static (CSS, JavaScript e fontes, que a tela de
  * entrada precisa carregar) e o ícone do site.
  *
- * Esta é a primeira barreira, não a única: cada página e cada leitura do banco
- * confere a sessão de novo no servidor.
+ * Esta é a primeira barreira, não a única: cada leitura do banco confere a
+ * sessão de novo antes de começar.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { temSessao } from "./lib/sessao-ambiente.ts";

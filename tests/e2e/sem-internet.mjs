@@ -15,6 +15,13 @@ async function comRede(pagina) {
   await pagina.context().setOffline(false);
 }
 
+/** Os arquivos de JavaScript que uma página usa e a outra não. */
+async function arquivosSoDe(caminho, outro, BASE, pagina) {
+  const cookie = (await pagina.context().cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
+  const [de, doOutro] = await Promise.all([caminho, outro].map(async (c) => new Set((await (await fetch(BASE + c, { headers: { cookie, rsc: "1" } })).text()).match(/static\/chunks\/[\w.-]+\.js/g))));
+  return [...de].filter((arquivo) => !doOutro.has(arquivo));
+}
+
 /** O Cérebro aberto: o aviso, a tela que fica, a leitura que espera e a leitura única na volta. */
 export const semInternet = ({ navegador, placar, porta }) =>
   comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
@@ -104,15 +111,29 @@ export const semInternetCaminhos = ({ navegador, placar, porta }) =>
     let pagina = await abrirCerebro(navegador, cenario);
 
     placar.secao("1. Ir para Salas sem internet");
-    await semRede(pagina);
-    await aviso(pagina).getByText("Sem internet").waitFor();
-    await pagina.getByRole("link", { name: "Salas" }).click();
-    await pagina.getByText("Esperando a internet voltar").waitFor();
-    confere("a moldura abre e diz que está esperando a internet", await aviso(pagina).getByText("Sem internet").isVisible());
-    await pagina.screenshot({ path: captura("9b-salas-sem-internet") });
-    await comRede(pagina);
-    await pagina.locator("[data-sala]:visible").first().waitFor();
-    confere("na volta as salas aparecem", pagina.url() === BASE + "/salas" && (await pagina.locator("[data-sala]:visible").count()) === 6);
+    const soDeSalas = await arquivosSoDe("/salas", "/", BASE, pagina);
+    const eDeSalas = (url) => soDeSalas.some((arquivo) => url.pathname.endsWith(arquivo));
+    // Numa segunda aba, a internet cai antes de chegarem os arquivos que só Salas usa.
+    const semArquivo = await (await navegador.newContext({ storageState: await pagina.context().storageState(), viewport: { width: 390, height: 664 } })).newPage();
+    let barrados = 0;
+    let liberado = false;
+    await semArquivo.route(eDeSalas, (rota) => (liberado ? rota.continue() : (barrados++, rota.abort())));
+    await semArquivo.goto(BASE + "/");
+    while (barrados === 0) await dormir(50);
+    await pagina.waitForFunction((arquivos) => performance.getEntriesByType("resource").some((r) => arquivos.some((arquivo) => r.name.endsWith(arquivo))), soDeSalas);
+    for (const [aba, caso] of [[pagina, "com tudo pronto"], [semArquivo, "sem os arquivos dela"]]) {
+      await semRede(aba);
+      await aviso(aba).getByText("Sem internet").waitFor();
+      await aba.getByRole("link", { name: "Salas" }).click();
+      await aba.getByText("Esperando a internet voltar").waitFor();
+      confere(`${caso}, a moldura abre e diz que está esperando a internet`, await aviso(aba).getByText("Sem internet").isVisible());
+      await aba.screenshot({ path: captura(aba === pagina ? "9b-salas-sem-internet" : "9b-salas-sem-arquivos") });
+      liberado = true;
+      await comRede(aba);
+      await aba.locator("[data-sala]:visible").first().waitFor();
+      confere("na volta as salas aparecem", aba.url() === BASE + "/salas" && (await aba.locator("[data-sala]:visible").count()) === 6);
+    }
+    await semArquivo.context().close();
 
     placar.secao("2. Sair sem internet");
     await semRede(pagina);

@@ -15,7 +15,7 @@ export type Secao = (typeof PAGINAS)[number]["secao"];
  * páginas, a hora da leitura e o botão de sair) e, abaixo, a página.
  *
  * Não mostra dado nenhum e não confere a sessão: quem barra o acesso é o
- * proxy, e cada página confere de novo antes de ler o banco. Cada tela monta
+ * proxy, e cada leitura do banco confere de novo antes de começar. Cada tela monta
  * a sua moldura, porque a hora da leitura só existe depois que o banco responde.
  *
  * @param cheia a página ocupa exatamente a janela e não rola (Cérebro)

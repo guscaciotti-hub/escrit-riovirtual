@@ -159,7 +159,10 @@ export async function entrar(pagina, BASE) {
 export const esperarTotal = (pagina, numero) =>
   pagina.waitForFunction((esperado) => [...document.querySelectorAll("[data-total-geral]")].some((e) => e.getClientRects().length > 0 && e.textContent?.includes(esperado)), comPontos(numero), { timeout: 15_000 });
 
-/** Espera a tela de entrada aparecer por uma recarga completa da página, e não por cima da tela anterior. */
+/**
+ * Espera a tela de entrada aparecer por uma recarga completa da página, e não por cima da tela anterior.
+ * Não use `waitForURL` aqui: duas recargas para o mesmo endereço podem se cruzar, e ele reclama da que foi cancelada.
+ */
 export async function esperarRecargaNaEntrada(pagina) {
   await pagina.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.endsWith("/entrar"), null, { timeout: 15_000 });
   await pagina.getByLabel("Senha", { exact: true }).waitFor();

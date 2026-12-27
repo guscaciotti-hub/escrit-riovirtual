@@ -1,43 +1,22 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
-import { IconAlertTriangle, IconCircleDashed } from "@tabler/icons-react";
-import { useOffline } from "next/offline";
-import { codigoDoErro } from "@/components/comum/codigo-do-erro";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import { useNovaTentativa } from "@/components/comum/use-nova-tentativa";
+import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
 import { Moldura } from "@/components/moldura/moldura";
 
-/** Entre uma tentativa automática e outra: um erro que não passa não pode virar uma leitura do banco atrás da outra. */
-const ENTRE_TENTATIVAS_MS = 10_000;
-// Fora do componente: a cada novo erro a tela é montada de novo e não se lembraria.
-let tentadaEm = 0;
-
 /**
- * Erro inesperado numa página protegida.
+ * Erro inesperado numa página protegida. Enquanto tenta de novo, ou espera a
+ * internet voltar para tentar, mostra a mesma espera de quando a página abre.
  *
  * O detalhe do erro do servidor fica só no registro dele; aqui aparece o código
- * para achá-lo. Sem código, o erro nasceu no navegador, e o mais provável é a
- * conexão ter caído bem no começo da resposta: a tela tenta de novo sozinha ao
- * aparecer, ao ser reaberta e quando a internet volta.
+ * para achá-lo.
  */
 export default function ErroInesperado({ error, retry }: { error: unknown; retry: () => void }) {
-  const codigo = codigoDoErro(error);
-  const [tentando, iniciar] = useTransition();
-  const semInternet = useOffline();
-
-  useEffect(() => {
-    if (codigo || semInternet) return;
-    const tentar = () => {
-      if (document.visibilityState !== "visible" || Date.now() - tentadaEm < ENTRE_TENTATIVAS_MS) return;
-      tentadaEm = Date.now();
-      iniciar(() => retry());
-    };
-    tentar();
-    document.addEventListener("visibilitychange", tentar);
-    return () => document.removeEventListener("visibilitychange", tentar);
-  }, [codigo, semInternet, retry]);
-
+  const { codigo, esperando, tentar } = useNovaTentativa(error, retry);
+  if (esperando) return <EsperaDaLeitura />;
   return (
-    <Moldura leitura={{ esperando: tentando }}>
+    <Moldura>
       <main className="falha">
         <IconAlertTriangle className="ico" aria-hidden="true" />
         <div role="alert">
@@ -51,9 +30,8 @@ export default function ErroInesperado({ error, retry }: { error: unknown; retry
             <p>A conexão pode ter caído no meio do caminho. Tente de novo ou recarregue a página.</p>
           )}
         </div>
-        <button type="button" className="botao-principal" aria-busy={tentando} onClick={tentando ? undefined : () => iniciar(() => retry())}>
-          {tentando && <IconCircleDashed className="ico gira-lento" aria-hidden="true" />}
-          {tentando ? "Tentando de novo…" : "Tentar de novo"}
+        <button type="button" className="botao-principal" onClick={tentar}>
+          Tentar de novo
         </button>
       </main>
     </Moldura>

@@ -53,7 +53,7 @@ async function comHttps({ navegador, placar, porta }) {
     confere("o cookie com HTTPS chama __Host-ev_sessao e é Secure e httpOnly", sessao?.secure === true && sessao?.httpOnly === true && cookies.length === 2, cookies.map((c) => `${c.name}:${c.secure}`).join(","));
     confere("a marca de aparelho com HTTPS chama __Host-ev_aparelho e é Secure e httpOnly", marca?.secure === true && marca?.httpOnly === true);
     await pagina.getByRole("button", { name: "Sair" }).click();
-    await pagina.waitForURL(BASE_TLS + "/entrar");
+    await esperarRecargaNaEntrada(pagina);
     const depoisDeSair = (await contexto.cookies()).map((c) => c.name).join(",");
     confere("sair apaga também o cookie de sessão __Host-", depoisDeSair === "__Host-ev_aparelho", depoisDeSair);
     await contexto.close();

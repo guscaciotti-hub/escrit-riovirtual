@@ -22,8 +22,8 @@ export async function haSessao(): Promise<boolean> {
 /**
  * Confere a sessão e manda para a tela de entrada quem não tem.
  *
- * É a primeira linha de toda página protegida, de toda leitura do banco e de
- * toda ação. Tem de ficar fora de try/catch, porque o redirecionamento é
+ * É a primeira linha de toda leitura do banco e de toda ação que não seja
+ * entrar ou sair. Tem de ficar fora de try/catch, porque o redirecionamento é
  * feito lançando uma exceção.
  *
  * O `await io()` garante que nada daqui para baixo roda quando o Next

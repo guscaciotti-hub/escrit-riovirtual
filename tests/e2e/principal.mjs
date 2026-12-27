@@ -335,7 +335,6 @@ async function sessaoQueAcaba({ placar, cenario, contexto, pagina }) {
   const cookiesDaSessao = await contexto.cookies();
   await contexto.clearCookies();
   await pagina.getByRole("button", { name: /Atualizar/ }).click();
-  await pagina.waitForURL(BASE + "/entrar", { timeout: 15_000 });
   // A tela de entrada recarrega a página inteira quando chega por cima de outra.
   await esperarRecargaNaEntrada(pagina);
   confere("sem sessão, Atualizar leva à tela de entrada", new URL(pagina.url()).pathname === "/entrar");
@@ -350,7 +349,6 @@ async function sair({ placar, cenario, contexto, pagina, tokenDaSessao }) {
   const { BASE } = cenario;
   placar.secao("8. Sair");
   await pagina.getByRole("button", { name: "Sair" }).click();
-  await pagina.waitForURL(BASE + "/entrar");
   await esperarRecargaNaEntrada(pagina);
   const depoisDeSair = (await contexto.cookies()).map((c) => c.name);
   confere("sair apaga o cookie de sessão; fica só a marca de aparelho conhecido", depoisDeSair.join(",") === "ev_aparelho", depoisDeSair.join(","));
