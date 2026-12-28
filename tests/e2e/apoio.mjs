@@ -342,7 +342,7 @@ function arteDeTeste() {
     Object.entries(arquivos).map(([nome, [caminho, w, h, cor]]) => [
       `escritorio-arte/${nome}`,
       real && existsSync(path.resolve(real, caminho)) ? readFileSync(path.resolve(real, caminho)) : pngLiso(w, h, cor),
-    ]).concat([["escritorio-arte/james.mp4", video]]),
+    ]).concat([["escritorio-arte/james/james.mp4", video]]),
   );
 }
 

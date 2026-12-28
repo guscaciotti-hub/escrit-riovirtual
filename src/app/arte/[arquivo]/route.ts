@@ -23,17 +23,23 @@ export async function GET(pedido: Request, contexto: RouteContext<"/arte/[arquiv
 
   const video = arquivo.endsWith(".mp4");
   const faixa = pedido.headers.get("range");
-  let resposta: Response;
-  try {
-    resposta = await fetch(`${ambiente.supabaseUrl}/storage/v1/object/${PASTA}/${arquivo}`, {
-      headers: { ...cabecalhosDaChave(ambiente.supabaseChave), ...(video && faixa && PEDACO.test(faixa) ? { range: faixa } : {}) },
-      redirect: "error",
-      signal: AbortSignal.timeout(video ? 30_000 : 10_000),
-      cache: "no-store",
-    });
-  } catch {
-    return new Response(null, { status: 504 });
+  // o arquivo pode estar na raiz da pasta ou numa subpasta com o nome dele (james/james.mp4)
+  const caminhos = [arquivo, `${arquivo.replace(/\.(png|mp4)$/, "")}/${arquivo}`];
+  let resposta: Response | null = null;
+  for (const caminho of caminhos) {
+    try {
+      resposta = await fetch(`${ambiente.supabaseUrl}/storage/v1/object/${PASTA}/${caminho}`, {
+        headers: { ...cabecalhosDaChave(ambiente.supabaseChave), ...(video && faixa && PEDACO.test(faixa) ? { range: faixa } : {}) },
+        redirect: "error",
+        signal: AbortSignal.timeout(video ? 30_000 : 10_000),
+        cache: "no-store",
+      });
+    } catch {
+      return new Response(null, { status: 504 });
+    }
+    if (resposta.ok || (resposta.status !== 400 && resposta.status !== 404)) break;
   }
+  if (!resposta) return new Response(null, { status: 404 });
   if (!resposta.ok || !resposta.body) return new Response(null, { status: resposta.status === 400 || resposta.status === 404 ? 404 : 502 });
   const repassar = video ? Object.fromEntries(["content-length", "content-range", "accept-ranges"].flatMap((k) => (resposta.headers.get(k) ? [[k, resposta.headers.get(k)!]] : []))) : {};
   return new Response(resposta.body, {
