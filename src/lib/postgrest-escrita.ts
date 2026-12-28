@@ -13,7 +13,7 @@ import type { AcessoBanco } from "./postgrest.ts";
 /** O que cada tabela aceita: colunas que podem ser gravadas e operações permitidas. */
 const PERMISSOES = {
   cerebro_itens: { colunas: ["sala_id", "tipo", "texto", "ordem", "resolvido", "updated_at"], inserir: true, alterar: true, apagar: true },
-  cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto"], inserir: true, alterar: false, apagar: false },
+  cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto", "bloco"], inserir: true, alterar: false, apagar: false },
   cerebro_salas: { colunas: ["estado", "etapa", "updated_at"], inserir: false, alterar: true, apagar: false },
   cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
   cerebro_participantes: {
@@ -23,6 +23,7 @@ const PERMISSOES = {
     apagar: true,
   },
   // o site só grava o link da conversa com o James; retratos e promessas são do próprio James
+  cerebro_reunioes: { colunas: ["pauta", "participantes", "transcricao", "consideracoes", "conclusao", "status", "custo_usd"], inserir: true, alterar: true, apagar: false },
   cerebro_james_config: { colunas: ["link_conversa", "atualizado_em"], inserir: true, alterar: true, apagar: false },
 } as const;
 
@@ -46,10 +47,11 @@ function exigirId(id: number): void {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Id inválido.");
 }
 
-async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", tabela: TabelaGravavel, filtroId: number | null, corpo: unknown): Promise<Escrita> {
+async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", tabela: TabelaGravavel, filtroId: number | null, corpo: unknown, devolver = false): Promise<Escrita & { id?: number }> {
   const endereco = new URL(`/rest/v1/${tabela}`, acesso.url);
   if (filtroId !== null) endereco.searchParams.set("id", `eq.${filtroId}`);
-  const cabecalhos: Record<string, string> = { ...cabecalhosDaChave(acesso.chave), Prefer: "return=minimal" };
+  if (devolver) endereco.searchParams.set("select", "id");
+  const cabecalhos: Record<string, string> = { ...cabecalhosDaChave(acesso.chave), Prefer: devolver ? "return=representation" : "return=minimal" };
   if (corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
   let resposta: Response;
   try {
@@ -66,6 +68,11 @@ async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", 
     const nome = erro instanceof Error ? erro.name : "";
     return { ok: false, mensagem: nome === "TimeoutError" || nome === "AbortError" ? "O banco demorou demais para responder." : "Não foi possível falar com o banco." };
   }
+  if (resposta.ok && devolver) {
+    const linhas: unknown = await resposta.json().catch(() => null);
+    const id = Array.isArray(linhas) ? (linhas[0] as { id?: unknown } | undefined)?.id : undefined;
+    return typeof id === "number" ? { ok: true, id } : { ok: false, mensagem: "O banco deu uma resposta inesperada." };
+  }
   if (resposta.ok) return { ok: true };
   if (resposta.status === 401 || resposta.status === 403) return { ok: false, mensagem: "O banco recusou a chave configurada." };
   if (resposta.status === 409 || resposta.status === 400) return { ok: false, mensagem: "O banco não aceitou esse valor." };
@@ -76,6 +83,13 @@ async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", 
 export function inserir(acesso: AcessoBanco, tabela: TabelaGravavel, linha: Record<string, unknown>): Promise<Escrita> {
   exigirPermissao(tabela, "inserir", linha);
   return enviar(acesso, "POST", tabela, null, linha);
+}
+
+/** Insere uma linha e devolve o id dela. */
+export async function inserirComId(acesso: AcessoBanco, tabela: TabelaGravavel, linha: Record<string, unknown>): Promise<{ ok: true; id: number } | { ok: false; mensagem: string }> {
+  exigirPermissao(tabela, "inserir", linha);
+  const r = await enviar(acesso, "POST", tabela, null, linha, true);
+  return r.ok && typeof r.id === "number" ? { ok: true, id: r.id } : { ok: false, mensagem: r.ok ? "O banco deu uma resposta inesperada." : r.mensagem };
 }
 
 /** Altera um registro, pelo id. */

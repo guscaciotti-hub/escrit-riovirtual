@@ -17,7 +17,7 @@ describe("planta: só há mesa para quem existe", () => {
     const p = montarPlanta({ CEO: 1, Direção: 1, Financeiro: 1, Clientes: 6, Aquisição: 3, Conteúdo: 4, Incubadora: 8, Tecnologia: 2 });
     const porSala = (s: string) => p.lugares.filter((l) => l.sala === s).length;
     expect([porSala("CEO"), porSala("Direção"), porSala("Clientes"), porSala("Incubadora"), porSala("Tecnologia")]).toEqual([1, 1, 6, 8, 2]);
-    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Tecnologia", "Clientes", "Incubadora", "Conteúdo"]);
+    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Tecnologia", "Clientes", "Incubadora", "Conteúdo", "Reunião"]);
     expect(p.salas.find((s) => s.sala === "Incubadora")!.largura).toBe(larguraDaSala(8) * 32);
     expect(larguraDaSala(8)).toBe(15);
     expect(larguraDaSala(0)).toBe(10);

@@ -24,6 +24,7 @@ import { aberturaCortada, corteNaLeitura, telaDeErro, wifiSemInternet } from "./
 import { cerebroConteudo, escritorio, salas } from "./etapa2.mjs";
 import { reator } from "./reator.mjs";
 import { james } from "./james.mjs";
+import { reuniao } from "./reuniao.mjs";
 
 const PARTES = {
   principal,
@@ -49,6 +50,7 @@ const PARTES = {
   escritorio,
   reator,
   james,
+  reuniao,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

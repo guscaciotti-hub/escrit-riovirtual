@@ -192,7 +192,24 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra }: { sala: Planta["s
  * bolinha de cada um, as placas das salas com a cor da saúde e as linhas
  * pontilhadas entre salas que conversam. Dá para aproximar, afastar e arrastar.
  */
-export function Mapa({ bonecos, ligacoes, placas = [], aoTocar, escolhido = null }: { bonecos: Boneco[]; ligacoes: LigacaoEntreSalas[]; placas?: PlacaDaSala[]; aoTocar: (b: Boneco) => void; escolhido?: number | null }) {
+export function Mapa({
+  bonecos,
+  ligacoes,
+  placas = [],
+  aoTocar,
+  escolhido = null,
+  naReuniao = [],
+  aoTocarMesa,
+}: {
+  bonecos: Boneco[];
+  ligacoes: LigacaoEntreSalas[];
+  placas?: PlacaDaSala[];
+  aoTocar: (b: Boneco) => void;
+  escolhido?: number | null;
+  /** Ids de quem está sentado na mesa da Reunião agora (a moderadora primeiro). */
+  naReuniao?: number[];
+  aoTocarMesa?: () => void;
+}) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
   const [estado, setEstado] = useState<"lendo" | "pronto" | "sem-arte" | "sem-bonecos">("lendo");
@@ -203,7 +220,18 @@ export function Mapa({ bonecos, ligacoes, placas = [], aoTocar, escolhido = null
   const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>), [contagem]);
   const LARGURA = planta.colunas * T;
   const ALTURA = planta.linhas * T;
-  const { sentados, semMesa } = useMemo(() => sentarBonecos(bonecos, linhasDaFolha, planta.lugares), [bonecos, linhasDaFolha, planta]);
+  const chaveDaReuniao = naReuniao.join(",");
+  const { sentados, semMesa } = useMemo(() => {
+    const r = sentarBonecos(bonecos, linhasDaFolha, planta.lugares);
+    // durante uma reunião, os convocados saem da mesa deles e sentam em volta da mesa grande
+    const ids = chaveDaReuniao ? chaveDaReuniao.split(",").map(Number) : [];
+    const sentados = r.sentados.map((s) => {
+      const k = ids.indexOf(s.boneco.id);
+      const lugar = k >= 0 ? planta.reuniao.lugares[k] : undefined;
+      return lugar ? { ...s, lugar, olhaParaCima: lugar.olhaParaCima } : s;
+    });
+    return { sentados, semMesa: r.semMesa };
+  }, [bonecos, linhasDaFolha, planta, chaveDaReuniao]);
 
   useEffect(() => {
     let vivo = true;
@@ -234,6 +262,19 @@ export function Mapa({ bonecos, ligacoes, placas = [], aoTocar, escolhido = null
   useLayoutEffect(() => {
     if (zoom === null) ajustar();
   });
+
+  // quando uma reunião começa, o mapa rola até a mesa grande para ver quem está sentado
+  useEffect(() => {
+    const el = rolagem.current;
+    if (!chaveDaReuniao || !el) return;
+    const t = setTimeout(() => {
+      const zz = zoom ?? 1;
+      const m = planta.reuniao.mesa;
+      el.scrollTo({ left: Math.max(0, (m.x + m.largura / 2) * zz - el.clientWidth / 2), top: Math.max(0, (m.y + m.altura / 2) * zz - el.clientHeight / 2), behavior: "smooth" });
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDaReuniao]);
 
   // arrastar para mover (mouse ou dedo); toque sem arraste continua sendo clique
   const arraste = useRef<{ x: number; y: number; esq: number; topo: number; moveu: boolean } | null>(null);
@@ -344,6 +385,17 @@ export function Mapa({ bonecos, ligacoes, placas = [], aoTocar, escolhido = null
                   return <line key={`${l.de}-${l.para}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} data-ligacao={`${l.de}→${l.para}`} />;
                 })}
               </svg>
+              {aoTocarMesa && (
+                <button
+                  type="button"
+                  className="mesa-reuniao"
+                  data-mesa-reuniao
+                  aria-label="Mesa de reunião: convocar reunião"
+                  title="Convocar reunião"
+                  onClick={(e) => (e.stopPropagation(), aoTocarMesa())}
+                  style={{ left: pct(planta.reuniao.mesa.x, LARGURA), top: pct(planta.reuniao.mesa.y, ALTURA), width: pct(planta.reuniao.mesa.largura, LARGURA), height: pct(planta.reuniao.mesa.altura, ALTURA) }}
+                />
+              )}
               {planta.salas.map((s) => (
                 <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} />
               ))}

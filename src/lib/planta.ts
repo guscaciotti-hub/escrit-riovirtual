@@ -50,7 +50,12 @@ export interface Planta {
   camadas: Record<NomeDaCamada, number[]>;
   lugares: Lugar[];
   salas: SalaNaPlanta[];
+  /** A sala de Reunião: a mesa grande (para tocar) e os lugares em volta, ocupados só durante uma reunião. */
+  reuniao: { mesa: { x: number; y: number; largura: number; altura: number }; lugares: Lugar[] };
 }
+
+/** Largura da sala de Reunião, em peças. */
+export const LARGURA_DA_REUNIAO = 13;
 
 const c = (col: number, lin: number) => FOLHAS[0]!.firstgid + lin * 16 + col; // construtor
 const m = (col: number, lin: number) => FOLHAS[1]!.firstgid + lin * 16 + col; // móveis
@@ -96,7 +101,7 @@ const DIRECAO_X = [16, 18, 20];
 export function montarPlanta(quantos: Record<string, number>): Planta {
   const n = (sala: string) => Math.max(0, Math.floor(quantos[sala] ?? 0));
   const larguraDeCima = 12 + 13 + DE_CIMA.reduce((s, r) => s + larguraDaSala(n(r.sala)), 0);
-  const larguraDeBaixo = DE_BAIXO.reduce((s, r) => s + larguraDaSala(n(r.sala)), 0);
+  const larguraDeBaixo = DE_BAIXO.reduce((s, r) => s + larguraDaSala(n(r.sala)), 0) + LARGURA_DA_REUNIAO;
   const W = Math.max(larguraDeCima, larguraDeBaixo);
   const camadas = Object.fromEntries(NOMES_DAS_CAMADAS.map((k) => [k, new Array<number>(W * LINHAS).fill(0)])) as Record<NomeDaCamada, number[]>;
   const lugares: Lugar[] = [];
@@ -198,8 +203,24 @@ export function montarPlanta(quantos: Record<string, number>): Planta {
   x = 0;
   for (const r of DE_BAIXO) x += comum(r, x, FILEIRA_DE_BAIXO);
 
+  // ---- Reunião: uma mesa grande e ninguém sentado; os convocados aparecem em volta durante a reunião
+  const y0 = FILEIRA_DE_BAIXO;
+  caixa("Reunião", x, y0, LARGURA_DA_REUNIAO, [0, 5], [13, 5]);
+  bloco("sobre", x + 2, y0, 9, 10, 2, 2);
+  bloco("sobre", x + 8, y0, 9, 12, 2, 2);
+  bloco("moveis", x + 1, y0 + 2, 6, 8, 1, 2);
+  bloco("moveis", x + LARGURA_DA_REUNIAO - 2, y0 + 2, 6, 10, 1, 2);
+  for (const dx of [2, 5, 8]) bloco("sobre", x + dx, y0 + 5, 10, 28, 3, 2);
+  const lugaresDaReuniao: Lugar[] = [];
+  // um em cima, um embaixo, alternando, para os nomes não se encostarem
+  for (const dx of [2, 4, 6, 8, 10]) {
+    lugaresDaReuniao.push({ sala: "Reunião", x: (x + dx) * T, y: (y0 + 3) * T + 10, olhaParaCima: false });
+    lugaresDaReuniao.push({ sala: "Reunião", x: (x + dx + 1) * T, y: (y0 + 7) * T - 34, olhaParaCima: true });
+  }
+  const mesa = { x: (x + 2) * T, y: (y0 + 5) * T, largura: 9 * T, altura: 2 * T };
+
   // ---- corredores
   for (const y of CORREDORES) for (let cx = 0; cx < W; cx++) por("chao", cx, y, c(10 + (cx % 3), 7 + (y % 2)));
 
-  return { colunas: W, linhas: LINHAS, camadas, lugares, salas };
+  return { colunas: W, linhas: LINHAS, camadas, lugares, salas, reuniao: { mesa, lugares: lugaresDaReuniao } };
 }

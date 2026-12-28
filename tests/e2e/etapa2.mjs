@@ -189,7 +189,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
       confere(`a página não rola de lado; o mapa rola na própria caixa (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       const bonecos = pagina.locator(".boneco");
       confere(`um boneco por participante (${largura}px)`, (await bonecos.count()) === 6, String(await bonecos.count()));
-      confere(`as 8 placas das salas, sem Clientes 2 nem Incubadora 2 (${largura}px)`, (await pagina.locator(".placa").count()) === 8);
+      confere(`as 9 placas (8 salas e a Reunião), sem Clientes 2 nem Incubadora 2 (${largura}px)`, (await pagina.locator(".placa").count()) === 9);
       if (largura > 1000) {
         const sinais = await bonecos.evaluateAll((els) => els.map((e) => `${e.dataset.boneco}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz")?.dataset.sinal ?? ""}`));
         confere(

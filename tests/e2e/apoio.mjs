@@ -152,6 +152,7 @@ function tabelasDeExemplo(atrasoDataMs) {
     ],
   };
   tabelas.cerebro_james_config = { linhas: 0, registros: [], gravavel: true };
+  tabelas.cerebro_reunioes = { linhas: 0, registros: [], gravavel: true };
   // E2E_DADOS: um .json com tabelas cerebro_* copiadas do banco, guardado fora do repositório, para conferir com dado real.
   if (process.env.E2E_DADOS)
     for (const [tabela, registros] of Object.entries(JSON.parse(readFileSync(process.env.E2E_DADOS, "utf8")))) tabelas[tabela] = { linhas: registros.length, registros, gravavel: true };
@@ -220,7 +221,7 @@ let codigoPronto;
 export async function comSitePronto(opcoes, testar) {
   const cenario = await criarCenario(opcoes);
   try {
-    const site = await cenario.subirSite(cenario.ambiente(await (codigoPronto ??= gerarHashSenha(SENHA))));
+    const site = await cenario.subirSite({ ...cenario.ambiente(await (codigoPronto ??= gerarHashSenha(SENHA))), ...(opcoes.env ?? {}) });
     try {
       await testar(cenario);
     } finally {

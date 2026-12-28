@@ -174,8 +174,10 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       if (pedido.method === "POST") {
         const corpo = registro.corpo as Record<string, unknown>;
         const id = Math.max(0, ...dados.registros.map((r) => Number(r.id) || 0)) + 1;
-        dados.registros.push({ id, created_at: new Date().toISOString(), ...corpo });
+        const nova = { id, created_at: new Date().toISOString(), ...corpo };
+        dados.registros.push(nova);
         dados.linhas = dados.registros.length;
+        if ((registro.prefer ?? "").includes("return=representation")) return json(201, [{ id }]);
         return new Response(null, { status: 201 });
       }
       const alvos = dados.registros.filter((r) => passa(r, consulta));
