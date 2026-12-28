@@ -519,3 +519,24 @@
   font-size: 13px;
   color: #ffb4ab;
 }
+.jm-voz {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+.jm-voz label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.jm-voz select {
+  padding: 10px 12px;
+  border: 1px solid rgb(169 199 255 / 25%);
+  border-radius: 10px;
+  background: var(--jm-onix);
+  color: inherit;
+  font: inherit;
+}
+.jm-voz .jm-copiar {
+  justify-self: start;
+}

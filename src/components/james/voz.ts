@@ -2,12 +2,31 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** A voz em português do Brasil do próprio navegador, ou null quando não há. */
+const lingua = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-").toLowerCase();
+/** Nomes de vozes masculinas em português nos aparelhos mais comuns (iPhone, Mac, Windows, Android). */
+const MASCULINAS = /felipe|daniel|antonio|ant[oô]nio|ricardo|reed|eddy|rocko|grandpa|vov[oô]|thiago|fabio|f[aá]bio|humberto|julio|j[uú]lio|donato|nicolau|valerio|male|masculin/i;
+/** Vozes de melhor qualidade (as "aprimoradas" do iPhone, as neurais do Windows e as do Google). */
+const BOAS = /premium|enhanced|aprimorad|natural|neural|online|google/i;
+export const CHAVE_DA_VOZ = "james-voz";
+
+/** As vozes em português deste aparelho, as melhores e masculinas primeiro. */
+export function vozesEmPortugues(): SpeechSynthesisVoice[] {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  const nota = (v: SpeechSynthesisVoice) => (lingua(v) === "pt-br" ? 4 : 0) + (MASCULINAS.test(v.name) ? 2 : 0) + (BOAS.test(`${v.name} ${v.voiceURI}`) ? 1 : 0);
+  return window.speechSynthesis
+    .getVoices()
+    .filter((v) => lingua(v).startsWith("pt"))
+    .sort((x, y) => nota(y) - nota(x));
+}
+
+/** A voz do James: a escolhida neste aparelho, senão a melhor em português. */
 function vozEmPortugues(): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const vozes = window.speechSynthesis.getVoices();
-  const lingua = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-").toLowerCase();
-  return vozes.find((v) => lingua(v) === "pt-br" && v.localService) ?? vozes.find((v) => lingua(v) === "pt-br") ?? vozes.find((v) => lingua(v).startsWith("pt")) ?? null;
+  const vozes = vozesEmPortugues();
+  let escolhida: string | null = null;
+  try {
+    escolhida = window.localStorage.getItem(CHAVE_DA_VOZ);
+  } catch {}
+  return vozes.find((v) => v.voiceURI === escolhida) ?? vozes[0] ?? null;
 }
 
 /**
@@ -47,24 +66,27 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
       // no celular (iPhone e Android) a fala só sai se começar dentro do próprio toque:
       // nada de esperar, e cancelar só se já houver algo tocando
       if (fala.speaking || fala.pending) fala.cancel();
+      // iPhone: sem isto o som da página segue a chave do modo silencioso (e o vídeo mudo deixa tudo calado)
+      const sessao = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (sessao) sessao.type = "playback";
       setErro(null);
-      const celular = window.matchMedia?.("(pointer: coarse)").matches ?? false;
       // o Chrome corta falas longas: uma frase de cada vez, em fila
       const partes = texto.match(/[^.!?]+[.!?]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [texto];
       const montar = (comVoz: boolean) =>
         partes.map((parte, i) => {
           const frase = new SpeechSynthesisUtterance(parte);
-          // no celular, só a língua: escolher a voz à mão às vezes deixa o Android e o iPhone mudos
-          const v = comVoz && !celular ? (vozEmPortugues() ?? voz) : null;
+          const v = comVoz ? (vozEmPortugues() ?? voz) : null;
           if (v) frase.voice = v;
           frase.lang = v?.lang ?? "pt-BR";
-          frase.pitch = 0.8; // um pouco mais grave
-          frase.rate = 0.92; // ritmo calmo
+          // tom e ritmo naturais: mexer neles deixa a voz robótica, sobretudo no iPhone
+          frase.pitch = 1;
+          frase.rate = 1;
           if (i === 0) frase.onstart = () => setFalando(true);
           frase.onboundary = (e) => {
             if (e.name === "word" || e.name === undefined) palavra.current();
           };
           if (i === partes.length - 1) frase.onend = () => setFalando(false);
+          else frase.onend = () => fala.resume();
           return frase;
         });
       const tocar = (lista: SpeechSynthesisUtterance[], tentarSemVoz: boolean) => {
@@ -81,7 +103,7 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
         });
         fala.resume(); // o Chrome às vezes fica pausado e não toca nada
       };
-      tocar(montar(true), !celular);
+      tocar(montar(true), true);
     },
     [voz],
   );
@@ -93,5 +115,13 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
   }, []);
 
   // no celular a lista de vozes às vezes chega vazia, mas a fala em pt-BR funciona assim mesmo
-  return { disponivel: voz !== null || temFala, falando, falar, parar, erro };
+  /** Troca a voz neste aparelho e guarda a escolha. */
+  const escolher = useCallback((uri: string) => {
+    try {
+      window.localStorage.setItem(CHAVE_DA_VOZ, uri);
+    } catch {}
+    setVoz(vozEmPortugues());
+  }, []);
+
+  return { disponivel: voz !== null || temFala, voz, falando, falar, parar, erro, escolher };
 }

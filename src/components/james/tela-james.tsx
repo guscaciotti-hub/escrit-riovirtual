@@ -9,7 +9,7 @@ import { Moldura } from "@/components/moldura/moldura";
 import { formatarDinheiro, formatarInteiro } from "@/lib/formato";
 import { METRICAS, NOME_DA_PARTE, PARTES, type LeituraJames, type RetratoJames } from "@/lib/james";
 import { salvarLinkDoJames } from "@/server/james-acoes";
-import { useVozDoNavegador } from "./voz";
+import { useVozDoNavegador, vozesEmPortugues } from "./voz";
 
 /** O que o James fala ao tocar em "Ouvir o James". */
 export function textoParaOuvir(r: RetratoJames): string {
@@ -68,7 +68,33 @@ function GraficoDaNota({ retratos, escolhido, aoEscolher }: { retratos: RetratoJ
   );
 }
 
-function ConfigurarJames({ instrucoes, link }: { instrucoes: string; link: string | null }) {
+type Voz = ReturnType<typeof useVozDoNavegador>;
+
+/** Escolha da voz, guardada só neste aparelho: cada celular e computador tem as suas. */
+function VozDoJames({ voz }: { voz: Voz }) {
+  const [vozes, setVozes] = useState<{ uri: string; nome: string }[] | null>(null);
+  const carregar = () => setVozes(vozesEmPortugues().map((v) => ({ uri: v.voiceURI, nome: `${v.name} (${v.lang})` })));
+  return (
+    <div className="jm-voz" onPointerEnter={carregar} onFocus={carregar}>
+      <label>
+        Voz do James neste aparelho
+        <select value={voz.voz?.voiceURI ?? ""} onChange={(e) => voz.escolher(e.target.value)} onPointerDown={carregar}>
+          {(vozes ?? (voz.voz ? [{ uri: voz.voz.voiceURI, nome: `${voz.voz.name} (${voz.voz.lang})` }] : [])).map((v) => (
+            <option key={v.uri} value={v.uri}>
+              {v.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="jm-copiar" onClick={() => voz.falar("Olá, Gustavo. Eu sou o James. Esta é a minha voz.")}>
+        <IconVolume size={16} aria-hidden="true" /> Testar voz
+      </button>
+      <p className="jm-dica">No iPhone, vozes melhores (as “aprimoradas”) se baixam em Ajustes → Acessibilidade → Conteúdo Falado → Vozes → Português (Brasil). Depois de baixar, recarregue esta página e escolha aqui.</p>
+    </div>
+  );
+}
+
+function ConfigurarJames({ instrucoes, link, voz }: { instrucoes: string; link: string | null; voz: Voz }) {
   const [copiado, setCopiado] = useState(false);
   const [valor, setValor] = useState(link ?? "");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -99,6 +125,7 @@ function ConfigurarJames({ instrucoes, link }: { instrucoes: string; link: strin
           </span>
         )}
       </form>
+      <VozDoJames voz={voz} />
       <p className="jm-dica">Cole as instruções abaixo no projeto James no Claude (Instruções do projeto).</p>
       <button
         type="button"
@@ -313,7 +340,7 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
           </details>
         )}
 
-        <ConfigurarJames instrucoes={leitura.instrucoes} link={link} />
+        <ConfigurarJames instrucoes={leitura.instrucoes} link={link} voz={voz} />
       </main>
     </Moldura>
   );
