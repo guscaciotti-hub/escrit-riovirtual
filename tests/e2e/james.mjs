@@ -33,7 +33,12 @@ export const james = ({ navegador, placar, porta }) =>
       const promessas = await pagina.locator(".jm-promessas li").allInnerTexts();
       confere(`só as promessas abertas, com prazo (${largura}px)`, promessas.length === 2 && promessas.some((p) => /até|venceu/.test(p)) && !promessas.join().includes("Já cumprida"), promessas.join(" | "));
       confere(`sem link ainda, a tela pede para colar (${largura}px)`, (await pagina.getByText(/Cole o link do projeto James/).count()) === 1);
-      confere(`o vídeo fica no topo, sem som e em loop (${largura}px)`, await pagina.locator("video.jm-video").evaluate((v) => v.muted && v.loop && v.autoplay));
+      // com um vídeo de verdade (JAMES_VIDEO) ele toca; com o falso, que não abre, aparece o J no lugar
+      if (process.env.JAMES_VIDEO) confere(`o vídeo fica no topo, sem som e em loop (${largura}px)`, await pagina.locator("video.jm-video").evaluate((v) => v.muted && v.loop && v.autoplay));
+      else {
+        await pagina.locator("[data-sem-video]").waitFor();
+        confere(`sem vídeo que abra, o palco mostra o J e diz o que falta (${largura}px)`, (await pagina.locator("[data-sem-video]").innerText()).includes("james.mp4"));
+      }
       await pagina.screenshot({ path: captura(nome), fullPage: largura > 1000 });
       if (largura > 1000) {
         await pagina.locator(".jm-historico button").last().click();

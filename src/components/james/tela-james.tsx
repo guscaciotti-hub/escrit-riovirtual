@@ -126,6 +126,7 @@ function ConfigurarJames({ instrucoes, link }: { instrucoes: string; link: strin
 export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
   const { leitura, atualizando, atualizar } = useLeitura(enviada);
   const [escolhidoId, setEscolhidoId] = useState<number | null>(null);
+  const [semVideo, setSemVideo] = useState(false);
   const brilho = useRef<HTMLDivElement>(null);
   const pulsar = () =>
     brilho.current?.animate(
@@ -156,7 +157,14 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
     <Moldura secao="james" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className="james">
         <section className="jm-palco" aria-label="James">
-          <video className="jm-video" src="/arte/james.mp4" autoPlay loop muted playsInline preload="auto" aria-hidden="true" />
+          {semVideo ? (
+            <div className="jm-sem-video" data-sem-video aria-hidden="true">
+              <span className="jm-monograma">J</span>
+              <small>O vídeo do James ainda não está no bucket escritorio-arte (arquivo james.mp4).</small>
+            </div>
+          ) : (
+            <video className="jm-video" src="/arte/james.mp4" autoPlay loop muted playsInline preload="auto" aria-hidden="true" onError={() => setSemVideo(true)} ref={(v) => void (v?.error && queueMicrotask(() => setSemVideo(true)))} />
+          )}
           <div ref={brilho} className="jm-brilho" data-falando={voz.falando || undefined} aria-hidden="true" />
           <div className="jm-sobre">
             <p className="jm-rotulo">Inteligência geral</p>
