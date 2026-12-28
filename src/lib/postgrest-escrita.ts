@@ -22,6 +22,8 @@ const PERMISSOES = {
     alterar: true,
     apagar: true,
   },
+  // o site só grava o link da conversa com o James; retratos e promessas são do próprio James
+  cerebro_james_config: { colunas: ["link_conversa", "atualizado_em"], inserir: true, alterar: true, apagar: false },
 } as const;
 
 export type TabelaGravavel = keyof typeof PERMISSOES;

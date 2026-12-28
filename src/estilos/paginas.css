@@ -774,7 +774,7 @@
   min-height: 320px;
   border: 1px solid var(--color-linha);
   border-radius: 10px;
-  background: #07080c;
+  background: #0a0b0f;
   cursor: grab;
   touch-action: pan-x pan-y;
   overscroll-behavior: contain;
@@ -875,10 +875,87 @@
   text-align: center;
 }
 
+/* Cores de status: só em selos, bolinhas e na luz de cada sala. */
+.mapa,
+.escritorio-legenda {
+  --saude-verde: #43c88a;
+  --saude-amarelo: #e7b733;
+  --saude-vermelho: #ff6b5f;
+}
+[data-saude="verde"] {
+  --saude: var(--saude-verde);
+}
+[data-saude="amarelo"] {
+  --saude: var(--saude-amarelo);
+}
+[data-saude="vermelho"] {
+  --saude: var(--saude-vermelho);
+}
+
+/* A luz da sala: borda e brilho na cor da saúde dela. */
+.sala-luz {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  border: 2px solid var(--saude, transparent);
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 14px -4px var(--saude, transparent),
+    0 0 10px -2px var(--saude, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* O nome de cada boneco, sempre à mostra, com a bolinha dele. */
+.mapa-rotulos {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  pointer-events: none;
+}
+.boneco-rotulo {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 5.6cqw;
+  translate: -50% calc(-100% + 0.6cqw);
+  padding: 0.15em 0.45em;
+  border-radius: 4px;
+  background: rgb(10 11 15 / 86%);
+  color: #f4f6fa;
+  font: 600 clamp(7px, 0.56cqw, 12px) / 1.25 var(--fonte-texto);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.boneco-rotulo i,
+.placa-luz,
+.bolinha {
+  flex: none;
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--saude);
+  box-shadow: 0 0 4px var(--saude);
+}
+.bolinha {
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+}
+.bolinha:first-child {
+  margin-left: 0;
+}
+
 /* Placa com o nome de cada sala, presa na parede do fundo. */
 .placa {
   position: absolute;
-  z-index: 6;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
   padding: 0.15em 0.55em;
   border: 1px solid rgb(169 199 255 / 45%);
   border-radius: 4px;
@@ -892,6 +969,74 @@
 .placa small {
   color: #e7b733;
   font-weight: 500;
+}
+.placa-info {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a9c7ff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.placa-info svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.placa-regra {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  gap: 0.45em;
+  width: max(16cqw, 220px);
+  padding: 0.8em 0.9em;
+  border: 1px solid rgb(169 199 255 / 30%);
+  border-radius: 8px;
+  background: #0f1b3d;
+  color: #c9cfd8;
+  font: 400 clamp(10px, 0.7cqw, 13px) / 1.4 var(--fonte-texto);
+  letter-spacing: 0;
+  white-space: normal;
+  pointer-events: auto;
+}
+.placa-regra strong {
+  color: #f4f6fa;
+  font-family: var(--fonte-titulo);
+}
+.placa-motivos {
+  display: grid;
+  gap: 0.2em;
+  padding-left: 0.6em;
+  border-left: 2px solid var(--saude);
+  color: #f4f6fa;
+}
+/* Placa de números na porta: no corredor, logo abaixo da porta. */
+.placa-porta {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.15em 0.8em;
+  width: max-content;
+  max-width: 15cqw;
+  translate: -50% 0.25cqw;
+  padding: 0.3em 0.7em;
+  border: 1px solid rgb(169 199 255 / 30%);
+  border-top: 2px solid var(--saude);
+  border-radius: 0 0 6px 6px;
+  background: rgb(15 27 61 / 92%);
+  color: #c9cfd8;
+  font: 400 clamp(7px, 0.55cqw, 12px) / 1.3 var(--fonte-texto);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.placa-porta b {
+  color: #f4f6fa;
+  font: 700 1.05em var(--fonte-titulo);
 }
 
 /* Cada boneco: um pedaço da folha de bonecos, respirando de leve. */
@@ -927,14 +1072,14 @@
 }
 .boneco:hover .boneco-corpo,
 .boneco:focus-visible .boneco-corpo {
-  filter: drop-shadow(0 0 3px #a9c7ff) drop-shadow(0 0 1px #fff);
+  filter: drop-shadow(0 0 3px #a9c7ff) drop-shadow(0 0 1px rgb(169 199 255 / 0.8));
 }
 .boneco:focus-visible {
   outline: none;
 }
 /* O boneco do painel aberto: um anel no chão e o nome sempre à mostra. */
 .boneco[data-escolhido] .boneco-corpo {
-  filter: drop-shadow(0 0 3px #a9c7ff) drop-shadow(0 0 1px #fff);
+  filter: drop-shadow(0 0 3px #a9c7ff) drop-shadow(0 0 1px rgb(169 199 255 / 0.8));
 }
 .boneco[data-escolhido]::before {
   content: "";
@@ -946,42 +1091,6 @@
   border: 2px solid #2a5bff;
   border-radius: 50%;
   box-shadow: 0 0 8px #2a5bff;
-}
-.boneco[data-escolhido] .boneco-nome {
-  display: none;
-}
-.boneco-etiqueta {
-  position: absolute;
-  z-index: 7;
-  translate: -50% calc(-100% - 4px);
-  padding: 2px 8px;
-  border: 1px solid #2a5bff;
-  border-radius: 4px;
-  background: rgb(10 11 15 / 92%);
-  color: #f4f6fa;
-  font: 600 clamp(10px, 0.75cqw, 14px) / 1.2 var(--fonte-texto);
-  white-space: nowrap;
-  pointer-events: none;
-}
-.boneco-nome {
-  position: absolute;
-  z-index: 8;
-  left: 50%;
-  bottom: 100%;
-  translate: -50% -2px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgb(10 11 15 / 90%);
-  color: #f4f6fa;
-  font: 600 clamp(10px, 0.7cqw, 13px) / 1.2 var(--fonte-texto);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s;
-}
-.boneco:hover .boneco-nome,
-.boneco:focus-visible .boneco-nome {
-  opacity: 1;
 }
 .boneco[data-desempenho="ruim"] .boneco-corpo {
   filter: drop-shadow(0 0 2px #c9524a);
@@ -1535,4 +1644,42 @@
   border-color: var(--color-alerta);
   background: var(--color-alerta);
   color: #fff;
+}
+
+/* Quadro 2027: o conteúdo das salas antigas no painel do boneco. */
+.pq-de {
+  margin: -2px 0 10px;
+  font-size: 12px;
+  color: var(--color-tinta-suave);
+}
+.pq-grupo + .pq-grupo {
+  margin-top: 12px;
+}
+.pq-grupo h4 {
+  margin: 0 0 4px;
+  font: 600 13px/1.3 var(--fonte-titulo);
+  color: #f4f6fa;
+}
+.pq-grupo ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-tinta-suave);
+}
+.pq-grupo li::marker {
+  color: #2a5bff;
+}
+.pq-grupo li[data-resolvido] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.pq-grupo small {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.pq-grupo a {
+  color: #a9c7ff;
 }

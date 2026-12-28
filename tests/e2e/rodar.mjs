@@ -23,6 +23,7 @@ import { semInternet, semInternetCaminhos, semInternetLarguras } from "./sem-int
 import { aberturaCortada, corteNaLeitura, telaDeErro, wifiSemInternet } from "./conexao-cortada.mjs";
 import { cerebroConteudo, escritorio, salas } from "./etapa2.mjs";
 import { reator } from "./reator.mjs";
+import { james } from "./james.mjs";
 
 const PARTES = {
   principal,
@@ -47,6 +48,7 @@ const PARTES = {
   "cerebro-conteudo": cerebroConteudo,
   escritorio,
   reator,
+  james,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

@@ -827,7 +827,7 @@
       max-height: max(200px, min(70dvh, calc(100dvh - 192px)));
       border-top: 1px solid var(--color-linha);
       border-radius: 20px 20px 0 0;
-      box-shadow: 0 -16px 40px rgb(3 14 17 / 0.5);
+      box-shadow: 0 -16px 40px rgb(10 11 15 / 0.5);
       opacity: 1;
       transform: translateY(104%);
       transition:
@@ -1270,11 +1270,11 @@ a.bc-miolo:hover .bc-principal {
    Space Grotesk nos títulos e Inter no texto. */
 .cerebro.cerebro-reator {
   grid-template-columns: minmax(0, 1fr);
-  background: #07080c;
+  background: #0a0b0f;
   --fonte-titulo: var(--font-space-grotesk), "Segoe UI", system-ui, sans-serif;
   --fonte-texto: var(--font-inter), "Segoe UI", system-ui, sans-serif;
   --color-fundo-suave: #0f1b3d;
-  --color-linha: #1e2c55;
+  --color-linha: rgb(169 199 255 / 0.16);
   --color-petroleo: #2a5bff;
   --color-sobre-petroleo: #f4f6fa;
   --color-petroleo-texto: #a9c7ff;
@@ -1290,7 +1290,7 @@ a.bc-miolo:hover .bc-principal {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #07080c;
+  background: #0a0b0f;
 }
 .reator-palco {
   position: absolute;
@@ -1514,7 +1514,7 @@ a.bc-miolo:hover .bc-principal {
 .grafo-nome small {
   display: none;
   font: 400 10px/1.25 var(--fonte-texto);
-  color: #8b94a6;
+  color: rgb(201 207 216 / 0.7);
 }
 .grafo-nome.principal {
   z-index: 1;

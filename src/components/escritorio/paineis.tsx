@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { IconExternalLink, IconX } from "@tabler/icons-react";
-import { DESEMPENHOS, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type RegistroCurto } from "@/lib/escritorio";
+import { DESEMPENHOS, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
@@ -11,6 +11,70 @@ import { textoDoSinal } from "./mapa";
 
 export const NOME_STATUS: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
 export const NOME_DESEMPENHO: Record<Desempenho, string> = { bom: "bom", atencao: "atenção", ruim: "ruim" };
+
+/** O conteúdo das salas antigas ligadas a este boneco: itens, decisões e links. */
+function QuadroDoBoneco({ quadro }: { quadro: Quadro2027 }) {
+  const lista = (titulo: string, itens: string[], tipo: string) =>
+    itens.length > 0 && (
+      <div className="pq-grupo" data-quadro={tipo}>
+        <h4>{titulo}</h4>
+        <ul>
+          {itens.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  const vazio = !quadro.dentro.length && !quadro.definido.length && !quadro.falta.length && !quadro.decisoes.length && !quadro.links.length;
+  return (
+    <section className="pb-secao pb-quadro" aria-label="Quadro 2027">
+      <h3>Quadro 2027</h3>
+      <p className="pq-de">Da sala {quadro.salas.join(" e ")}</p>
+      {vazio && <p className="pb-vazio">Nada nesta sala ainda.</p>}
+      {lista("Dentro", quadro.dentro, "dentro")}
+      {lista("Definido", quadro.definido, "definido")}
+      {quadro.falta.length > 0 && (
+        <div className="pq-grupo" data-quadro="falta">
+          <h4>Falta</h4>
+          <ul>
+            {quadro.falta.map((f, i) => (
+              <li key={i} data-resolvido={f.resolvido || undefined}>
+                {f.texto}
+                {f.resolvido && <small> (resolvido)</small>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {quadro.decisoes.length > 0 && (
+        <div className="pq-grupo" data-quadro="decisoes">
+          <h4>Decisões</h4>
+          <ul>
+            {quadro.decisoes.map((d) => (
+              <li key={d.id}>
+                {d.texto} <small>{d.quando}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {quadro.links.length > 0 && (
+        <div className="pq-grupo" data-quadro="links">
+          <h4>Links</h4>
+          <ul>
+            {quadro.links.map((l) => (
+              <li key={l.url}>
+                <a href={l.url} target="_blank" rel="noopener noreferrer">
+                  {l.titulo}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Registros({ titulo, lista, vazio }: { titulo: string; lista: RegistroCurto[]; vazio: string }) {
   return (
@@ -249,6 +313,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar }: { boneco:
         </div>
       </form>
 
+      {boneco.quadro && <QuadroDoBoneco quadro={boneco.quadro} />}
       <Registros titulo="Pendências" lista={boneco.pendencias} vazio="Nenhuma pendência." />
       <Registros titulo="Últimos registros" lista={boneco.ultimos} vazio="Nenhum registro ainda." />
       <p className="pb-origens">

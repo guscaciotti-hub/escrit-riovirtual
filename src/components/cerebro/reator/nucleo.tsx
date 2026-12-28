@@ -5,11 +5,10 @@ import { inicioDoCampo, medidasDoAnel, RAZAO_BOLA, RAZAO_ROTULO } from "./anel";
 import { posicionarGrafo, NOME_DO_TIPO, type Grafo } from "./grafo";
 
 // Cores do manual da marca pessoal: ônix no fundo, safira e gelo na energia.
-const ONIX = 0x07080c;
+const ONIX = 0x0a0b0f;
 const MEIA_NOITE = 0x0f1b3d;
 const SAFIRA = 0x2a5bff;
 const GELO = 0xa9c7ff;
-const BRANCO = 0xf4f6fa;
 
 /** Raio de fora do anel, em unidades da cena. */
 const RAIO_ANEL = 3;
@@ -36,7 +35,7 @@ function texturaDeBrilho(THREE: typeof import("three")) {
   const ctx = tela.getContext("2d");
   if (ctx) {
     const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0, "rgba(169,199,255,1)");
     g.addColorStop(0.3, "rgba(169,199,255,0.6)");
     g.addColorStop(1, "rgba(42,91,255,0)");
     ctx.fillStyle = g;
@@ -127,11 +126,11 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
       pmrem.dispose();
 
       // luzes: o núcleo ilumina por dentro, uma luz fria de cima à esquerda
-      cena.add(new THREE.AmbientLight(0x9fb6ff, 0.35));
+      cena.add(new THREE.AmbientLight(GELO, 0.35));
       const luzDoNucleo = new THREE.PointLight(GELO, 14, 12, 1.6);
       luzDoNucleo.position.set(0, 0, 0.9);
       cena.add(luzDoNucleo);
-      const luzDeCima = new THREE.DirectionalLight(0xdfe8ff, 0.45);
+      const luzDeCima = new THREE.DirectionalLight(GELO, 0.45);
       luzDeCima.position.set(-3, 4, 6);
       cena.add(luzDeCima);
 
@@ -222,7 +221,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
         arcos.push({ m, v });
         return m;
       };
-      const arcosDeDentro = [arcoBrilhante(1, 80, 0.018, 0.3, 0.5, GELO, 0.95), arcoBrilhante(1, 45, 0.018, 0.3, 0.5, BRANCO, 0.8), arcoBrilhante(0.93, 120, 0.008, 0.28, -0.3, SAFIRA, 0.9)];
+      const arcosDeDentro = [arcoBrilhante(1, 80, 0.018, 0.3, 0.5, GELO, 0.95), arcoBrilhante(1, 45, 0.018, 0.3, 0.5, GELO, 0.8), arcoBrilhante(0.93, 120, 0.008, 0.28, -0.3, SAFIRA, 0.9)];
       arcoBrilhante(RAIO_ANEL * 1.1, 60, 0.02, 0.1, -0.12, GELO, 0.9);
       arcoBrilhante(RAIO_ANEL * 1.1, 25, 0.02, 0.1, -0.12, GELO, 0.9).rotation.z += 2.5;
       // cunhas translúcidas atrás do anel, girando devagar
@@ -248,7 +247,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
       nucleo.position.z = -0.1;
       cena.add(nucleo);
       const lacos: { g: import("three").Object3D; eixo: import("three").Vector3; v: number }[] = [];
-      const cores = [GELO, SAFIRA, SAFIRA, GELO, SAFIRA, BRANCO];
+      const cores = [GELO, SAFIRA, SAFIRA, GELO, SAFIRA, GELO];
       for (let i = 0; i < 12; i++) {
         const k = 2 + (i % 3);
         const fase = (i / 12) * Math.PI * 2;
@@ -303,7 +302,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
         vizinhos[a]?.add(b);
         vizinhos[b]?.add(a);
       }
-      const ESTILO = { bloco: [BRANCO, 0.34], sala: [SAFIRA, 0.24], local: [GELO, 0.2], chat: [GELO, 0.13] } as const;
+      const ESTILO = { bloco: [GELO, 0.34], sala: [SAFIRA, 0.24], local: [GELO, 0.2], chat: [GELO, 0.13] } as const;
       const pontos = nosDoMapa.map((no) => {
         const [cor, tam] = ESTILO[no.tipo];
         const mat = guardar(new THREE.SpriteMaterial({ map: brilho, color: cor, opacity: 0.9, ...aditivo }));
@@ -340,7 +339,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
       let focoNoMapa: number | null = null;
 
       // feixe do núcleo até o campo aberto e a onda de cada toque
-      const matFeixe = guardar(new THREE.MeshBasicMaterial({ color: BRANCO, opacity: 0, ...aditivo }));
+      const matFeixe = guardar(new THREE.MeshBasicMaterial({ color: GELO, opacity: 0, ...aditivo }));
       const feixe = new THREE.Mesh(guardar(new THREE.PlaneGeometry(1, 0.035)), matFeixe);
       feixe.position.z = 0.15;
       cena.add(feixe);

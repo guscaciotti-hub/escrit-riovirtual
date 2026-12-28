@@ -2,7 +2,7 @@
 // 4G, o elevador, o Wi-Fi ligado que não leva a lugar nenhum. Aqui o navegador
 // não avisa que a internet caiu. A tela tem de ficar como estava, e o que
 // faltou chegar tem de ser pedido de novo sem ninguém tocar em nada.
-import { abrirDetalhes, SENHA, abrirCerebro, adiantar, avisoSemInternet, botaoAtualizar, captura, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
+import { abrirDetalhes, SENHA, abrirCerebro, adiantar, avisoSemInternet, botaoAtualizar, captura, comSitePronto, config, dormir, entrar, esperarTotal, irParaSalas } from "./apoio.mjs";
 import { criarPonte } from "./ponte.mjs";
 
 const primeira = config.areas[0].tabelas[0].tabela;
@@ -123,7 +123,7 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     await adiantar(pagina, 31_000);
     await pagina.evaluate(() => cancelAnimationFrame(window.vigia));
     tabelas.cerebro_salas.atrasoMs = 700;
-    await pagina.getByRole("link", { name: "Salas" }).click();
+    await irParaSalas(pagina);
     await pagina.getByText("Lendo o banco").waitFor();
     await dormir(250);
     ponte.cortar();

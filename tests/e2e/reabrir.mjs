@@ -1,6 +1,6 @@
 // A tela lê o banco a cada abertura, e uma vez só. Estas partes esperam mais
 // de 10 segundos de propósito: é o tempo em que uma leitura na tela vence.
-import { pedidosDoRetrato, abrirDetalhes, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
+import { pedidosDoRetrato, abrirDetalhes, comSitePronto, config, dormir, entrar, esperarTotal, irParaSalas } from "./apoio.mjs";
 
 const PASSA_DA_VALIDADE_MS = 11_000;
 const SOBRA_PARA_UMA_SEGUNDA_LEITURA_MS = 2500;
@@ -13,7 +13,7 @@ async function esperarEmSalas(navegador, cenario) {
   const pagina = await contexto.newPage();
   await entrar(pagina, cenario.BASE);
   await esperarTotal(pagina, cenario.totalEsperado());
-  await pagina.getByRole("link", { name: "Salas" }).click();
+  await irParaSalas(pagina);
   await pagina.waitForURL(cenario.BASE + "/salas");
   await pagina.locator("[data-sala]").first().waitFor();
   await dormir(PASSA_DA_VALIDADE_MS);

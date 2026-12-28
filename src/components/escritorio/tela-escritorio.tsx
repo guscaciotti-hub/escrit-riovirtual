@@ -29,12 +29,13 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
   return (
     <Moldura secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className="escritorio">
-        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral.</p>
-        <Mapa bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} aoTocar={tocar} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral. O “i” ao lado do nome da sala explica a cor dela.</p>
+        <Mapa bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         <p className="escritorio-legenda">
-          <span className="luz" data-sinal="ok" /> registro nos últimos 7 dias
-          <span className="zzz-amostra" data-sinal="atencao">zzz</span> 7 a 13 dias parado
-          <span className="zzz-amostra" data-sinal="parado">zzz</span> 14 dias ou mais
+          <span className="bolinha" data-saude="verde" /> registro nos últimos 7 dias
+          <span className="bolinha" data-saude="amarelo" /> 7 a 13 dias parado
+          <span className="bolinha" data-saude="vermelho" /> 14 dias ou mais, ou nunca gravou
+          <span className="zzz-amostra" data-sinal="parado">zzz</span> dormindo
           <span className="ligacao-amostra" aria-hidden="true" /> salas que se citam
         </p>
         <p className="escritorio-credito">

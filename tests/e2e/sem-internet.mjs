@@ -2,8 +2,7 @@
 // à página de erro do navegador, e o que foi pedido acontece quando ela volta.
 import { pedidosDoRetrato, abrirDetalhes,
   SENHA, abrirCerebro, adiantar, avisoSemInternet as aviso, botaoAtualizar, captura, comSitePronto, config, dormir,
-  esperarRecargaNaEntrada, esperarTotal, ouvirErros, reabrirAba,
-} from "./apoio.mjs";
+  esperarRecargaNaEntrada, esperarTotal, ouvirErros, reabrirAba, irParaSalas } from "./apoio.mjs";
 
 const primeira = config.areas[0].tabelas[0].tabela;
 const outraArea = config.areas.at(-2);
@@ -80,7 +79,7 @@ export const semInternet = ({ navegador, placar, porta }) =>
 
     placar.secao("4. Trocar de página sem internet, com a leitura vencida");
     await pagina.keyboard.press("Escape");
-    await pagina.getByRole("link", { name: "Salas" }).click();
+    await irParaSalas(pagina);
     await pagina.locator("[data-sala]:visible").first().waitFor();
     await pagina.getByRole("link", { name: "Cérebro" }).click();
     await esperarTotal(pagina, cenario.totalEsperado());
@@ -91,7 +90,7 @@ export const semInternet = ({ navegador, placar, porta }) =>
     await adiantar(pagina, 11_000);
     await reabrirAba(pagina);
     await dormir(300);
-    await pagina.getByRole("link", { name: "Salas" }).click();
+    await irParaSalas(pagina);
     await pagina.getByText("Esperando a internet voltar").waitFor({ timeout: 3000 });
     confere("Salas abre na hora e diz que está esperando a internet", pagina.url() === BASE + "/salas");
     await pagina.goBack();
@@ -111,8 +110,8 @@ export const semInternetCaminhos = ({ navegador, placar, porta }) =>
     const { BASE, banco, tabelas } = cenario;
     let pagina = await abrirCerebro(navegador, cenario);
 
-    placar.secao("1. Ir para Salas sem internet");
-    const soDeSalas = await arquivosSoDe("/salas", "/", BASE, pagina);
+    placar.secao("1. Ir para o Escritório sem internet (pelo menu)");
+    const soDeSalas = await arquivosSoDe("/escritorio", "/", BASE, pagina);
     const eDeSalas = (url) => soDeSalas.some((arquivo) => url.pathname.endsWith(arquivo));
     // Numa segunda aba, a internet cai antes de chegarem os arquivos que só Salas usa.
     const semArquivo = await (await navegador.newContext({ storageState: await pagina.context().storageState(), viewport: { width: 390, height: 664 } })).newPage();
@@ -125,14 +124,14 @@ export const semInternetCaminhos = ({ navegador, placar, porta }) =>
     for (const [aba, caso] of [[pagina, "com tudo pronto"], [semArquivo, "sem os arquivos dela"]]) {
       await semRede(aba);
       await aviso(aba).getByText("Sem internet").waitFor();
-      await aba.getByRole("link", { name: "Salas" }).click();
+      await aba.getByRole("link", { name: "Escritório" }).first().click();
       await aba.getByText("Esperando a internet voltar").waitFor();
       confere(`${caso}, a moldura abre e diz que está esperando a internet`, await aviso(aba).getByText("Sem internet").isVisible());
-      await aba.screenshot({ path: captura(aba === pagina ? "9b-salas-sem-internet" : "9b-salas-sem-arquivos") });
+      await aba.screenshot({ path: captura(aba === pagina ? "9b-escritorio-sem-internet" : "9b-escritorio-sem-arquivos") });
       liberado = true;
       await comRede(aba);
-      await aba.locator("[data-sala]:visible").first().waitFor();
-      confere("na volta as salas aparecem", aba.url() === BASE + "/salas" && (await aba.locator("[data-sala]:visible").count()) === 6);
+      await aba.locator('[data-mapa="pronto"]:visible').waitFor();
+      confere("na volta o escritório aparece", aba.url() === BASE + "/escritorio" && (await aba.locator(".boneco:visible").count()) > 0);
     }
     await semArquivo.context().close();
 

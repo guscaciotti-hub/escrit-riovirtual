@@ -118,7 +118,7 @@ npm run test:e2e
 
 ## Escritório em pixel art (Etapa 3, em andamento)
 
-- O mapa fica em `src/mapa/escritorio.json`, no formato do Tiled, com as camadas `chao`, `paredes`, `moveis` e `sobre`. Ele é gerado por `python3 mapa/gerar.py`, e a prévia sai com `python3 mapa/gerar.py PASTA_DO_ZIP`.
-- Para editar no Tiled, ponha `Room_Builder_Office_32x32.png` e `Modern_Office_32x32.png` (do pacote Modern Office da LimeZu) na pasta `src/mapa/` e abra o `escritorio.json`. As imagens não vão para o repositório: o `.gitignore` barra arquivos `.png`.
-- Os bonecos vêm do Modern Interiors (pacote pago da LimeZu). A folha `Bonecos_32x32.png` tem um boneco por linha (você na primeira, depois um por sala, na ordem da página Salas), parado olhando para baixo e para cima. Os lugares onde eles sentam ficam na camada de objetos `lugares` do mapa. A licença pede crédito, que aparece embaixo do mapa.
+- A planta é montada na hora por `src/lib/planta.ts`, com as peças de `Room_Builder_Office_32x32.png` e `Modern_Office_32x32.png` (pacote Modern Office da LimeZu): só existe mesa para quem existe, e cada sala cresce com o número de bonecos. As imagens não vão para o repositório: o `.gitignore` barra arquivos `.png`.
+- Cada sala tem a luz da saúde (verde, amarela ou vermelha) e, em Financeiro, Clientes, Aquisição, Incubadora e Conteúdo, uma placa na porta com números reais do banco. O "i" ao lado do nome da sala explica a regra.
+- Os bonecos vêm do Modern Interiors (pacote pago da LimeZu). A folha `Bonecos_32x32.png` tem um boneco por linha (você na primeira, depois um por sala, na ordem da página Salas), parado olhando para baixo e para cima. Cada boneco tem o nome sempre à mostra, com a bolinha de dias sem registro. A licença pede crédito, que aparece embaixo do mapa.
 - A arte é comprada e a licença não deixa distribuir os arquivos. Por isso ela fica na pasta privada `escritorio-arte` do Supabase (Storage) e o site a entrega por `/arte/<arquivo>`, só para quem entrou.

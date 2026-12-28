@@ -138,7 +138,7 @@
   inset: -4px 0;
 }
 .botao:hover {
-  background: #1b4d56;
+  background: rgb(42 91 255 / 0.82);
 }
 .botao:disabled {
   cursor: default;

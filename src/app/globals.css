@@ -3,6 +3,7 @@
 @import "../estilos/moldura.css" layer(components);
 @import "../estilos/cerebro.css" layer(components);
 @import "../estilos/paginas.css" layer(components);
+@import "../estilos/james.css" layer(components);
 
 /*
  * Identidade da marca pessoal do Gustavo (ônix, safira e gelo), tema escuro.
@@ -12,15 +13,15 @@
 @theme static {
   --color-fundo: #0a0b0f;
   --color-fundo-suave: #0f1b3d;
-  --color-ciano-claro: #14255a;
-  --color-linha: #1e2c55;
+  --color-ciano-claro: rgb(42 91 255 / 0.22);
+  --color-linha: rgb(169 199 255 / 0.16);
   --color-tinta: #f4f6fa;
   --color-tinta-suave: #c9cfd8;
   --color-ciano: #a9c7ff;
   --color-petroleo: #2a5bff;
   --color-petroleo-texto: #a9c7ff;
   --color-sobre-petroleo: #f4f6fa;
-  --color-superficie-escura: #07080c;
+  --color-superficie-escura: #0a0b0f;
   --color-alerta: #c9524a;
 
   --radius-selo: 6px;

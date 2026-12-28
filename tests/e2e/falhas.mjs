@@ -1,5 +1,5 @@
 // O que aparece quando o banco falha: em parte, por inteiro, ou sem responder.
-import { abrirDetalhes, captura, comPontos, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
+import { abrirDetalhes, captura, comPontos, comSitePronto, config, dormir, entrar, esperarTotal, irParaSalas } from "./apoio.mjs";
 
 const TAMANHOS = [
   ["celular pequeno", 320, 568],
@@ -119,7 +119,7 @@ export const falhaTotal = ({ navegador, placar, porta }) =>
     confere("quando o banco volta, Tentar de novo abre o Cérebro", (await pagina.locator(".falha").count()) === 0);
 
     tabelas.cerebro_salas.erroStatus = 500;
-    await pagina.getByRole("link", { name: "Salas" }).click();
+    await irParaSalas(pagina);
     await pagina.waitForURL(BASE + "/salas");
     await pagina.locator(".falha .botao-principal:visible").waitFor();
     confere("Salas também tem tela de falha", (await pagina.locator("[data-sala]").count()) === 0);

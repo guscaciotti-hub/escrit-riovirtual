@@ -1,44 +1,17 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
-import { IconArrowsMinimize, IconMinus, IconPlus } from "@tabler/icons-react";
-import mapa from "@/mapa/escritorio.json";
-import type { Boneco, LigacaoEntreSalas } from "@/lib/escritorio";
+import { IconArrowsMinimize, IconInfoCircle, IconMinus, IconPlus } from "@tabler/icons-react";
+import type { Boneco, LigacaoEntreSalas, PlacaDaSala } from "@/lib/escritorio";
+import { FOLHAS, montarPlanta, T, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
 
 /** Folha com um boneco por linha (você na primeira): parado olhando para baixo e para cima. */
 const BONECOS = "Bonecos_32x32.png";
 
-interface Conjunto {
-  firstgid: number;
-  image: string;
-  columns: number;
-}
-interface Propriedade {
-  name: string;
-  value: unknown;
-}
-interface Objeto {
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  properties?: Propriedade[];
-}
-type Camada = { type: "tilelayer"; name: string; data: number[] } | { type: "objectgroup"; name: string; objects: Objeto[] };
-
-const camadas = mapa.layers as Camada[];
-const objetos = (nome: string) => camadas.flatMap((c) => (c.type === "objectgroup" && c.name === nome ? c.objects : []));
-const propriedade = (o: Objeto, nome: string) => o.properties?.find((p) => p.name === nome)?.value;
-const LUGARES = objetos("lugares");
-const SALAS = objetos("salas");
-const { width: COLUNAS, height: LINHAS, tilewidth: T } = mapa;
-const LARGURA = COLUNAS * T;
-const ALTURA = LINHAS * T;
 const pct = (v: number, total: number) => `${((v / total) * 100).toFixed(4)}%`;
 
 /** Ordem de desenho: quem olha para baixo fica atrás de "sobre"; quem olha para cima, atrás de "frente". */
-const GRUPOS_DE_CAMADAS = [["chao", "paredes", "moveis"], ["sobre"], ["frente"]] as const;
+const GRUPOS_DE_CAMADAS: readonly (readonly NomeDaCamada[])[] = [["chao", "paredes", "moveis"], ["sobre"], ["frente"]];
 
 function carregar(nome: string): Promise<HTMLImageElement> {
   return new Promise((pronto, falhou) => {
@@ -57,28 +30,35 @@ export function textoDoSinal(b: Boneco): string {
 
 export interface Sentado {
   boneco: Boneco;
-  lugar: Objeto;
+  lugar: Lugar;
   olhaParaCima: boolean;
   /** Linha da folha de bonecos (a aparência). */
   linha: number;
 }
 
+/** Quantos bonecos há em cada sala: é o que a planta usa para pôr uma mesa para cada um. */
+export function contarPorSala(bonecos: Boneco[]): Record<string, number> {
+  const quantos: Record<string, number> = {};
+  for (const b of bonecos) quantos[b.sala] = (quantos[b.sala] ?? 0) + 1;
+  return quantos;
+}
+
 /** Cada participante na próxima mesa livre da sala dele, na ordem do banco. Quem não cabe fica de fora do mapa. */
-export function sentarBonecos(bonecos: Boneco[], linhasDaFolha: number): { sentados: Sentado[]; semMesa: Map<string, number> } {
+export function sentarBonecos(bonecos: Boneco[], linhasDaFolha: number, lugares: Lugar[]): { sentados: Sentado[]; semMesa: Map<string, number> } {
   const porSala = new Map<string, Boneco[]>();
   for (const b of bonecos) porSala.set(b.sala, [...(porSala.get(b.sala) ?? []), b]);
   const usados = new Map<string, number>();
   const sentados: Sentado[] = [];
   let outros = 0;
-  for (const lugar of LUGARES) {
-    const sala = String(propriedade(lugar, "sala") ?? "");
+  for (const lugar of lugares) {
+    const sala = lugar.sala;
     const k = usados.get(sala) ?? 0;
     const boneco = porSala.get(sala)?.[k];
     usados.set(sala, k + 1);
     if (!boneco) continue;
     // você (CEO) é a primeira linha da folha; os outros se revezam nas demais, vizinhos nunca iguais
     const linha = sala === "CEO" || linhasDaFolha < 2 ? 0 : 1 + (outros++ % (linhasDaFolha - 1));
-    sentados.push({ boneco, lugar, olhaParaCima: propriedade(lugar, "olha") === "cima", linha });
+    sentados.push({ boneco, lugar, olhaParaCima: lugar.olhaParaCima, linha });
   }
   const semMesa = new Map<string, number>();
   for (const [sala, lista] of porSala) {
@@ -88,14 +68,14 @@ export function sentarBonecos(bonecos: Boneco[], linhasDaFolha: number): { senta
   return { sentados, semMesa };
 }
 
-function BonecoNoMapa({ s, linhas, aoTocar, escolhido }: { s: Sentado; linhas: number; aoTocar: (b: Boneco) => void; escolhido: boolean }) {
+function BonecoNoMapa({ s, linhas, aoTocar, escolhido, largura, altura }: { s: Sentado; linhas: number; aoTocar: (b: Boneco) => void; escolhido: boolean; largura: number; altura: number }) {
   const { boneco, lugar } = s;
   const eu = boneco.sala === "CEO";
   const estilo = {
-    left: pct(lugar.x, LARGURA),
-    top: pct(lugar.y, ALTURA),
-    width: pct(T, LARGURA),
-    height: pct(2 * T, ALTURA),
+    left: pct(lugar.x, largura),
+    top: pct(lugar.y, altura),
+    width: pct(T, largura),
+    height: pct(2 * T, altura),
     "--linha": s.linha,
     "--linhas": Math.max(linhas, 1),
     "--coluna": s.olhaParaCima ? 1 : 0,
@@ -107,6 +87,7 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido }: { s: Sentado; linhas: n
       className="boneco"
       data-boneco={boneco.id}
       data-sinal={boneco.sinal ?? undefined}
+      data-saude={boneco.saude}
       data-desempenho={boneco.desempenho ?? undefined}
       data-escolhido={escolhido || undefined}
       style={estilo}
@@ -117,9 +98,6 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido }: { s: Sentado; linhas: n
       aria-label={eu ? `${boneco.nome}, minha mesa: abrir o painel geral` : `${boneco.nome}, ${boneco.sala}${boneco.mesa ? `, mesa ${boneco.mesa}` : ""}: ${textoDoSinal(boneco)}`}
     >
       <span className="boneco-corpo" aria-hidden="true" />
-      <span className="boneco-nome" aria-hidden="true">
-        {eu ? "Minha mesa" : boneco.nome}
-      </span>
       {(boneco.sinal === "atencao" || boneco.sinal === "parado") && (
         <span className="zzz" data-sinal={boneco.sinal} aria-hidden="true">
           z<span>z</span>
@@ -130,44 +108,109 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido }: { s: Sentado; linhas: n
   );
 }
 
+/** Desenha as camadas da planta nos três canvas, a partir das folhas já carregadas. */
+function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: HTMLImageElement[]) {
+  const conjuntos = FOLHAS.map((f, k) => ({ ...f, imagem: imagens[k] })).sort((a, b) => b.firstgid - a.firstgid);
+  const largura = planta.colunas * T;
+  const altura = planta.linhas * T;
+  GRUPOS_DE_CAMADAS.forEach((grupo, g) => {
+    const ctx = telas[g]?.getContext("2d");
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, largura, altura);
+    for (const nome of grupo)
+      planta.camadas[nome].forEach((gid, i) => {
+        if (!gid) return;
+        const conjunto = conjuntos.find((c) => gid >= c.firstgid);
+        if (!conjunto?.imagem) return;
+        const n = gid - conjunto.firstgid;
+        ctx.drawImage(conjunto.imagem, (n % conjunto.columns) * T, Math.floor(n / conjunto.columns) * T, T, T, (i % planta.colunas) * T, Math.floor(i / planta.colunas) * T, T, T);
+      });
+  });
+}
+
+/** O nome sempre à mostra em cima do boneco, com a bolinha da cor dele. */
+function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
+  const { boneco, lugar } = s;
+  return (
+    <span className="boneco-rotulo" data-rotulo={boneco.id} data-saude={boneco.saude} title={boneco.nome} style={{ left: pct(lugar.x + T / 2, largura), top: pct(lugar.y, altura) }}>
+      <i aria-hidden="true" />
+      {boneco.nome}
+    </span>
+  );
+}
+
+const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
+
+/** O nome da sala, com o "i" que explica a cor, e a placa de números na porta. */
+function PlacasDaSala({ sala, placa, largura, altura, sobra }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number }) {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <>
+      <span className="sala-luz" data-sala-luz={sala.sala} data-saude={placa?.saude} aria-hidden="true" style={{ left: pct(sala.x, largura), top: pct(sala.y, altura), width: pct(sala.largura, largura), height: pct(sala.altura, altura) }} />
+      <span className="placa" data-sala={sala.sala} data-saude={placa?.saude} style={{ left: pct(sala.x + T * 0.6, largura), top: pct(sala.y + T * 0.15, altura) }}>
+        <i className="placa-luz" aria-hidden="true" />
+        {sala.sala}
+        {sobra ? <small> +{sobra} sem mesa</small> : null}
+        {placa && (
+          <button type="button" className="placa-info" aria-expanded={aberta} aria-label={`Por que a sala ${sala.sala} está ${NOME_DA_SAUDE[placa.saude]}`} onClick={(e) => (e.stopPropagation(), setAberta(!aberta))}>
+            <IconInfoCircle size={13} aria-hidden="true" />
+          </button>
+        )}
+        {placa && aberta && (
+          <span className="placa-regra" role="note" onClick={(e) => e.stopPropagation()}>
+            <strong>Sala {NOME_DA_SAUDE[placa.saude]}</strong>
+            {placa.motivos.length > 0 && (
+              <span className="placa-motivos">
+                {placa.motivos.map((m) => (
+                  <span key={m}>{m}</span>
+                ))}
+              </span>
+            )}
+            {placa.regra.map((r) => (
+              <span key={r}>{r}</span>
+            ))}
+          </span>
+        )}
+      </span>
+      {placa && placa.numeros.length > 0 && (
+        <span className="placa-porta" data-placa-porta={sala.sala} data-saude={placa.saude} style={{ left: pct(sala.portaX, largura), top: pct(sala.portaY, altura) }}>
+          {placa.numeros.map((n) => (
+            <span key={n.rotulo} data-numero={n.rotulo}>
+              <b>{n.valor}</b> {n.rotulo}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
+
 /**
- * O mapa do escritório: as camadas do arquivo do Tiled (src/mapa/escritorio.json)
- * desenhadas em três canvas, com os bonecos entre elas, as placas das salas e
- * as linhas pontilhadas entre salas que conversam. Dá para aproximar, afastar
- * e arrastar.
+ * O mapa do escritório: a planta (src/lib/planta.ts, montada com uma mesa
+ * por boneco) desenhada em três canvas, com os bonecos entre eles, o nome e a
+ * bolinha de cada um, as placas das salas com a cor da saúde e as linhas
+ * pontilhadas entre salas que conversam. Dá para aproximar, afastar e arrastar.
  */
-export function Mapa({ bonecos, ligacoes, aoTocar, escolhido = null }: { bonecos: Boneco[]; ligacoes: LigacaoEntreSalas[]; aoTocar: (b: Boneco) => void; escolhido?: number | null }) {
+export function Mapa({ bonecos, ligacoes, placas = [], aoTocar, escolhido = null }: { bonecos: Boneco[]; ligacoes: LigacaoEntreSalas[]; placas?: PlacaDaSala[]; aoTocar: (b: Boneco) => void; escolhido?: number | null }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
   const [estado, setEstado] = useState<"lendo" | "pronto" | "sem-arte" | "sem-bonecos">("lendo");
+  const [imagens, setImagens] = useState<HTMLImageElement[] | null>(null);
   const [linhasDaFolha, setLinhasDaFolha] = useState(1);
   const [zoom, setZoom] = useState<number | null>(null);
-  const { sentados, semMesa } = useMemo(() => sentarBonecos(bonecos, linhasDaFolha), [bonecos, linhasDaFolha]);
+  const contagem = JSON.stringify(contarPorSala(bonecos));
+  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>), [contagem]);
+  const LARGURA = planta.colunas * T;
+  const ALTURA = planta.linhas * T;
+  const { sentados, semMesa } = useMemo(() => sentarBonecos(bonecos, linhasDaFolha, planta.lugares), [bonecos, linhasDaFolha, planta]);
 
   useEffect(() => {
     let vivo = true;
-    const conjuntos = [...(mapa.tilesets as Conjunto[])].sort((a, b) => b.firstgid - a.firstgid);
-    Promise.all([Promise.all(conjuntos.map((c) => carregar(c.image))), carregar(BONECOS).catch(() => null)]).then(
-      ([imagens, folha]) => {
+    Promise.all([Promise.all(FOLHAS.map((f) => carregar(f.image))), carregar(BONECOS).catch(() => null)]).then(
+      ([folhas, folha]) => {
         if (!vivo) return;
-        GRUPOS_DE_CAMADAS.forEach((grupo, g) => {
-          const ctx = telas.current[g]?.getContext("2d");
-          if (!ctx) return;
-          ctx.imageSmoothingEnabled = false;
-          ctx.clearRect(0, 0, LARGURA, ALTURA);
-          for (const camada of camadas) {
-            if (camada.type !== "tilelayer" || !(grupo as readonly string[]).includes(camada.name)) continue;
-            camada.data.forEach((gid, i) => {
-              if (!gid) return;
-              const k = conjuntos.findIndex((c) => gid >= c.firstgid);
-              const conjunto = conjuntos[k];
-              const imagem = imagens[k];
-              if (!conjunto || !imagem) return;
-              const n = gid - conjunto.firstgid;
-              ctx.drawImage(imagem, (n % conjunto.columns) * T, Math.floor(n / conjunto.columns) * T, T, T, (i % COLUNAS) * T, Math.floor(i / COLUNAS) * T, T, T);
-            });
-          }
-        });
+        setImagens(folhas);
         if (folha) setLinhasDaFolha(Math.max(1, Math.floor(folha.naturalHeight / (2 * T))));
         setEstado(folha ? "pronto" : "sem-bonecos");
       },
@@ -177,6 +220,11 @@ export function Mapa({ bonecos, ligacoes, aoTocar, escolhido = null }: { bonecos
       vivo = false;
     };
   }, []);
+
+  // redesenha quando a planta muda (um boneco entrou, saiu ou mudou de sala)
+  useLayoutEffect(() => {
+    if (imagens) desenhar(telas.current, planta, imagens);
+  }, [imagens, planta]);
 
   // zoom inicial: o mapa inteiro na largura da tela, sem ficar pequeno demais no celular
   const ajustar = () => {
@@ -237,8 +285,8 @@ export function Mapa({ bonecos, ligacoes, aoTocar, escolhido = null }: { bonecos
   };
 
   const centroDaSala = (nome: string) => {
-    const s = SALAS.find((o) => propriedade(o, "sala") === nome);
-    return s ? { x: s.x + s.width / 2, y: s.y + s.height / 2 } : null;
+    const s = planta.salas.find((o) => o.sala === nome);
+    return s ? { x: s.x + s.largura / 2, y: s.y + s.altura / 2 } : null;
   };
   const desenhado = estado === "pronto" || estado === "sem-bonecos";
   const z = zoom ?? 1;
@@ -274,10 +322,15 @@ export function Mapa({ bonecos, ligacoes, aoTocar, escolhido = null }: { bonecos
           {estado === "pronto" && (
             <>
               <div className="mapa-bonecos mapa-bonecos-baixo">
-                {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} />)}
+                {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
               </div>
               <div className="mapa-bonecos mapa-bonecos-cima">
-                {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} />)}
+                {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
+              </div>
+              <div className="mapa-rotulos" aria-hidden="true">
+                {sentados.map((s) => (
+                  <NomeDoBoneco key={s.boneco.id} s={s} largura={LARGURA} altura={ALTURA} />
+                ))}
               </div>
             </>
           )}
@@ -291,27 +344,11 @@ export function Mapa({ bonecos, ligacoes, aoTocar, escolhido = null }: { bonecos
                   return <line key={`${l.de}-${l.para}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} data-ligacao={`${l.de}→${l.para}`} />;
                 })}
               </svg>
-              {SALAS.map((s) => {
-                const sala = String(propriedade(s, "sala") ?? "");
-                const primeira = SALAS.find((o) => propriedade(o, "sala") === sala) === s;
-                const sobra = primeira ? semMesa.get(sala) : undefined;
-                return (
-                  <span key={s.name} className="placa" data-sala={s.name} style={{ left: pct(s.x + T * 0.6, LARGURA), top: pct(s.y + T * 0.15, ALTURA) }}>
-                    {s.name}
-                    {sobra ? <small> +{sobra} sem mesa</small> : null}
-                  </span>
-                );
-              })}
+              {planta.salas.map((s) => (
+                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} />
+              ))}
             </>
           )}
-          {estado === "pronto" &&
-            sentados
-              .filter((s) => s.boneco.id === escolhido)
-              .map((s) => (
-                <span key="etiqueta" className="boneco-etiqueta" aria-hidden="true" style={{ left: pct(s.lugar.x + T / 2, LARGURA), top: pct(s.lugar.y, ALTURA) }}>
-                  {s.boneco.sala === "CEO" ? "Minha mesa" : s.boneco.nome}
-                </span>
-              ))}
           {estado === "sem-arte" && (
             <p className="mapa-aviso" role="alert">
               A arte do escritório ainda não está na pasta privada <strong>escritorio-arte</strong> do Supabase.

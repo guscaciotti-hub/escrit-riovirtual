@@ -4,9 +4,11 @@ import { BotaoSair } from "./botao-sair";
 import { Leitura, type LeituraDaTela } from "./leitura";
 
 const PAGINAS = [
-  { secao: "cerebro", href: "/", nome: "Cérebro" },
-  { secao: "salas", href: "/salas", nome: "Salas" },
-  { secao: "escritorio", href: "/escritorio", nome: "Escritório" },
+  { secao: "cerebro", href: "/", nome: "Cérebro", menu: true },
+  // as páginas /salas continuam existindo, só sem link no menu: o conteúdo delas aparece no painel de cada boneco
+  { secao: "salas", href: "/salas", nome: "Salas", menu: false },
+  { secao: "escritorio", href: "/escritorio", nome: "Escritório", menu: true },
+  { secao: "james", href: "/james", nome: "James", menu: true },
 ] as const;
 
 export type Secao = (typeof PAGINAS)[number]["secao"];
@@ -27,7 +29,7 @@ export function Moldura({ secao, leitura, cheia = false, children }: { secao?: S
       <header className="topo">
         <div className="marca">Escritório Virtual</div>
         <nav className="nav" aria-label="Páginas">
-          {PAGINAS.map((pagina) => (
+          {PAGINAS.filter((pagina) => pagina.menu).map((pagina) => (
             <Link key={pagina.href} href={pagina.href} aria-current={pagina.secao === secao ? "page" : undefined}>
               {pagina.nome}
             </Link>

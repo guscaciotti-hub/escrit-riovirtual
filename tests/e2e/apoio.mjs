@@ -134,6 +134,24 @@ function tabelasDeExemplo(atrasoDataMs) {
     ],
   };
   tabelas.leads = { ...tabelas.leads, registros: [{ id: "l1", created_at: new Date(agora).toISOString() }, { id: "l2", created_at: new Date(agora).toISOString() }] };
+  // James: dois retratos (exemplos ilustrativos), promessas e o link da conversa.
+  const diaAtras = (n) => new Date(agora - n * 86_400_000).toISOString();
+  tabelas.cerebro_james_retratos = {
+    linhas: 2,
+    registros: [
+      { id: 1, criado_em: diaAtras(7), nota: 48, partes: { caixa: 10, retencao: 12, aquisicao: 8, execucao: 9, foco: 9 }, metricas: { mensalidade_ativa: 3200, leads_30d: 20 }, resumo: "Primeiro retrato.", previsao: "Sem previsão.", pergunta_semana: "Qual frente você fecha?", resposta_pergunta: "Fecho o teste de exemplo." },
+      { id: 2, criado_em: diaAtras(1), nota: 55, partes: { caixa: 12, retencao: 13, aquisicao: 10, execucao: 11, foco: 9 }, metricas: { mensalidade_ativa: 3700, leads_30d: 26 }, resumo: "Caixa subiu e aquisição melhorou.", previsao: "No ritmo atual, a meta fica para depois.", pergunta_semana: "O que você corta esta semana?", resposta_pergunta: null },
+    ],
+  };
+  tabelas.cerebro_james_promessas = {
+    linhas: 3,
+    registros: [
+      { id: 1, criado_em: diaAtras(5), texto: "Ligar para dois clientes", prazo: hoje.slice(0, 8) + "01", status: "aberta" },
+      { id: 2, criado_em: diaAtras(2), texto: "Fechar uma frente", prazo: null, status: "aberta" },
+      { id: 3, criado_em: diaAtras(9), texto: "Já cumprida", prazo: null, status: "cumprida" },
+    ],
+  };
+  tabelas.cerebro_james_config = { linhas: 0, registros: [], gravavel: true };
   // E2E_DADOS: um .json com tabelas cerebro_* copiadas do banco, guardado fora do repositório, para conferir com dado real.
   if (process.env.E2E_DADOS)
     for (const [tabela, registros] of Object.entries(JSON.parse(readFileSync(process.env.E2E_DADOS, "utf8")))) tabelas[tabela] = { linhas: registros.length, registros, gravavel: true };
@@ -317,10 +335,15 @@ function arteDeTeste() {
     // a folha de bonecos é montada a partir do Modern Interiors e fica em mapa/ (fora do repositório)
     "Bonecos_32x32.png": [path.join(RAIZ, "mapa/Bonecos_32x32.png"), 64, 448, [40, 60, 90, 255]],
   };
+  // o vídeo do James: com JAMES_VIDEO, o de verdade (para capturar a tela); sem ele, um arquivo vazio
+  const video = process.env.JAMES_VIDEO && existsSync(process.env.JAMES_VIDEO) ? readFileSync(process.env.JAMES_VIDEO) : Buffer.alloc(0);
   return Object.fromEntries(
     Object.entries(arquivos).map(([nome, [caminho, w, h, cor]]) => [
       `escritorio-arte/${nome}`,
       real && existsSync(path.resolve(real, caminho)) ? readFileSync(path.resolve(real, caminho)) : pngLiso(w, h, cor),
-    ]),
+    ]).concat([["escritorio-arte/james.mp4", video]]),
   );
 }
+
+/** Vai a Salas pelo roteador do Next, como um link faria: a aba saiu do menu, mas a página continua. */
+export const irParaSalas = (pagina) => pagina.evaluate(() => window.next.router.push("/salas"));

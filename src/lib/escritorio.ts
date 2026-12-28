@@ -4,9 +4,10 @@
  * sinal de dias parado, as ligações entre salas e a bandeja "Sem dono".
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
-import { formatarDataHora, formatarHora, lerDataDoBanco } from "./formato.ts";
+import { formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { BLOCOS_DE_REGISTRO, normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
+import { inicioDoMes } from "./reator.ts";
 import { ETAPAS, TIPOS_REGISTRO } from "./salas.ts";
 import type { Etapa, FalhaGeral, TipoRegistro } from "./tipos.ts";
 
@@ -24,6 +25,50 @@ export interface RegistroCurto {
   texto: string;
   origem: string;
   quando: string;
+}
+
+/** Saúde de um boneco ou de uma sala: verde, amarela ou vermelha. */
+export type Saude = "verde" | "amarelo" | "vermelho";
+
+/** O conteúdo de uma sala antiga (cerebro_salas) que passou para o painel de um boneco. */
+export interface Quadro2027 {
+  /** Os nomes das salas antigas que caem neste boneco. */
+  salas: string[];
+  dentro: string[];
+  definido: string[];
+  falta: { texto: string; resolvido: boolean }[];
+  decisoes: RegistroCurto[];
+  links: { titulo: string; url: string }[];
+}
+
+/**
+ * Cada sala antiga e o boneco que mostra o conteúdo dela, pelo nome
+ * (sem diferença de maiúsculas e acentos). Evoluze a empresa e Base vão para a Direção.
+ */
+export const QUADRO_2027: readonly { sala: string; boneco: string }[] = [
+  { sala: "Teste Odonto", boneco: "Odonto" },
+  { sala: "EUA", boneco: "EUA" },
+  { sala: "SaaS", boneco: "SaaS (ev chat)" },
+  { sala: "Evoluze Local", boneco: "Evoluze Local" },
+  { sala: "Evoluze a empresa", boneco: "Direção" },
+  { sala: "Base", boneco: "Direção" },
+];
+
+export interface NumeroDaPlaca {
+  rotulo: string;
+  valor: string;
+}
+
+/** A placa na porta de uma sala: os números, a cor e o porquê. */
+export interface PlacaDaSala {
+  sala: string;
+  /** Vazio nas salas sem números (CEO, Direção, Tecnologia). */
+  numeros: NumeroDaPlaca[];
+  saude: Saude;
+  /** Como a cor é decidida nesta sala. */
+  regra: string[];
+  /** O que deixou a sala com a cor de agora. Vazio quando está verde. */
+  motivos: string[];
 }
 
 export interface Boneco {
@@ -46,6 +91,10 @@ export interface Boneco {
   /** Dias desde o último registro dele. null: nunca teve registro. */
   diasParado: number | null;
   sinal: Sinal | null;
+  /** A bolinha: verde (registro nos últimos 7 dias), amarela (7 a 13 dias) ou vermelha (14 ou mais, ou nunca). */
+  saude: Saude;
+  /** Itens, decisões e links da sala antiga ligada a este boneco, ou null. */
+  quadro: Quadro2027 | null;
   totalRegistros: number;
   totalPendencias: number;
   /** Os últimos registros, até 5, do mais novo para o mais velho. */
@@ -67,7 +116,7 @@ export interface BlocoDoEscritorio {
 }
 
 export type LeituraEscritorio =
-  | { ok: true; bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; ligacoes: LigacaoEntreSalas[]; lidoEmHora: string }
+  | { ok: true; bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; ligacoes: LigacaoEntreSalas[]; placas: PlacaDaSala[]; lidoEmHora: string }
   | { ok: false; falha: FalhaGeral };
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -76,6 +125,114 @@ const NO_PAINEL = 5;
 export function sinalDosDias(dias: number | null): Sinal | null {
   if (dias === null) return null;
   return dias >= 14 ? "parado" : dias >= 7 ? "atencao" : "ok";
+}
+
+export function saudeDoSinal(sinal: Sinal | null): Saude {
+  return sinal === "ok" ? "verde" : sinal === "atencao" ? "amarelo" : "vermelho";
+}
+
+const PESO_SAUDE: Record<Saude, number> = { verde: 0, amarelo: 1, vermelho: 2 };
+export function piorSaude(...saudes: Saude[]): Saude {
+  return saudes.reduce<Saude>((pior, s) => (PESO_SAUDE[s] > PESO_SAUDE[pior] ? s : pior), "verde");
+}
+
+/** Os dados de cada sala que as placas usam, já contados. null: não deu para ler. */
+export interface DadosDasPlacas {
+  recebidoNoMes: number | null;
+  mensalidadeAtiva: number | null;
+  clientesAtivos: number | null;
+  faturasEmAberto: number | null;
+  /** Dias de atraso da fatura em aberto mais atrasada (0: nenhuma vencida). */
+  maiorAtraso: number | null;
+  saidasNoMes: number | null;
+  leadsDoMes: number | null;
+  propostasDoMes: number | null;
+  fechadosNoMes: number | null;
+}
+
+interface ContagemDaSala {
+  registrosDaSemana: number;
+  pendencias: number;
+}
+
+const REGRA_BOLINHAS = "A cor nunca é melhor que a pior bolinha dos bonecos da sala (verde: registro nos últimos 7 dias; amarela: 7 a 13 dias; vermelha: 14 dias ou mais, ou nunca gravou).";
+
+/** As placas das salas: números reais e a cor pela pior bolinha e pelas regras de cada sala. */
+export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemDaSala>, d: DadosDasPlacas): PlacaDaSala[] {
+  const valor = (n: number | null, dinheiro = false) => (n === null ? "—" : dinheiro ? formatarDinheiro(n) : formatarInteiro(n));
+  return SALAS_DO_ESCRITORIO.map((sala) => {
+    const deles = bonecos.filter((b) => b.sala === sala);
+    const c = contagens.get(sala) ?? { registrosDaSemana: 0, pendencias: 0 };
+    const motivos: string[] = [];
+    const vermelhos = deles.filter((b) => b.saude === "vermelho").length;
+    const amarelos = deles.filter((b) => b.saude === "amarelo").length;
+    if (vermelhos) motivos.push(`${vermelhos} ${vermelhos === 1 ? "boneco com bolinha vermelha" : "bonecos com bolinha vermelha"}.`);
+    else if (amarelos) motivos.push(`${amarelos} ${amarelos === 1 ? "boneco com bolinha amarela" : "bonecos com bolinha amarela"}.`);
+    let saude = piorSaude(...deles.map((b) => b.saude));
+    const regra: string[] = [];
+    let numeros: NumeroDaPlaca[] = [];
+    const se = (cond: boolean, cor: Saude, motivo: string) => {
+      if (!cond) return;
+      saude = piorSaude(saude, cor);
+      motivos.push(motivo);
+    };
+    if (sala === "Financeiro") {
+      numeros = [
+        { rotulo: "recebido no mês", valor: valor(d.recebidoNoMes, true) },
+        { rotulo: "mensalidade ativa", valor: valor(d.mensalidadeAtiva, true) },
+        { rotulo: "faturas em aberto", valor: valor(d.faturasEmAberto) },
+      ];
+      regra.push("Recebido no mês: faturas com status recebido desde o dia 1.", "Mensalidade ativa: soma do valor mensal dos clientes ativos.", "Faturas em aberto: faturas com status pendente.", "Amarela: alguma fatura em aberto já venceu. Vermelha: alguma venceu há 15 dias ou mais.");
+      const atraso = d.maiorAtraso ?? 0;
+      se(atraso >= 15, "vermelho", `Fatura em aberto vencida há ${atraso} dias.`);
+      se(atraso > 0 && atraso < 15, "amarelo", `Fatura em aberto vencida há ${atraso} ${atraso === 1 ? "dia" : "dias"}.`);
+    } else if (sala === "Clientes") {
+      const emRisco = deles.filter((b) => b.totalPendencias > 0).length;
+      numeros = [
+        { rotulo: "clientes ativos", valor: valor(d.clientesAtivos) },
+        { rotulo: "saídas no mês", valor: valor(d.saidasNoMes) },
+        { rotulo: "em risco", valor: formatarInteiro(emRisco) },
+      ];
+      regra.push("Clientes ativos: clientes com status ativo.", "Saídas no mês: clientes com data de saída (churn) desde o dia 1.", "Em risco: bonecos desta sala com pendência registrada no Cérebro.", "Amarela: algum cliente em risco. Vermelha: houve saída no mês.");
+      se((d.saidasNoMes ?? 0) > 0, "vermelho", `${d.saidasNoMes} ${d.saidasNoMes === 1 ? "saída" : "saídas"} no mês.`);
+      se(emRisco > 0, "amarelo", `${emRisco} ${emRisco === 1 ? "cliente em risco" : "clientes em risco"}.`);
+    } else if (sala === "Aquisição") {
+      numeros = [
+        { rotulo: "leads do mês", valor: valor(d.leadsDoMes) },
+        { rotulo: "propostas do mês", valor: valor(d.propostasDoMes) },
+        { rotulo: "fechados no mês", valor: valor(d.fechadosNoMes) },
+      ];
+      regra.push("Leads do mês: leads que entraram desde o dia 1.", "Propostas do mês: desses leads, os que têm valor de proposta.", "Fechados no mês: desses leads, os com status convertido.", "Vermelha: nenhum lead no mês. Amarela: leads sem nenhuma proposta.");
+      se(d.leadsDoMes === 0, "vermelho", "Nenhum lead no mês.");
+      se((d.leadsDoMes ?? 0) > 0 && d.propostasDoMes === 0, "amarelo", "Leads no mês, mas nenhuma proposta.");
+    } else if (sala === "Incubadora") {
+      const emTeste = deles.filter((b) => b.status === "em_teste").length;
+      numeros = [
+        { rotulo: "frentes em teste", valor: formatarInteiro(emTeste) },
+        { rotulo: "registros da semana", valor: formatarInteiro(c.registrosDaSemana) },
+        { rotulo: "pendências abertas", valor: formatarInteiro(c.pendencias) },
+      ];
+      regra.push("Frentes em teste: bonecos desta sala com status em teste.", "Registros da semana: registros dos bonecos desta sala nos últimos 7 dias.", "Pendências abertas: pendências registradas pelos bonecos desta sala.", "Vermelha: nenhuma frente em teste. Amarela: nenhum registro na semana.");
+      se(emTeste === 0, "vermelho", "Nenhuma frente em teste.");
+      se(c.registrosDaSemana === 0, "amarelo", "Nenhum registro na semana.");
+    } else if (sala === "Conteúdo") {
+      numeros = [
+        { rotulo: "registros da semana", valor: formatarInteiro(c.registrosDaSemana) },
+        { rotulo: "pendências abertas", valor: formatarInteiro(c.pendencias) },
+      ];
+      regra.push("Registros da semana: registros dos bonecos desta sala nos últimos 7 dias.", "Pendências abertas: pendências registradas pelos bonecos desta sala.", "Amarela: nenhum registro na semana. (As métricas do Instagram entram depois.)");
+      se(c.registrosDaSemana === 0, "amarelo", "Nenhum registro na semana.");
+    } else {
+      regra.push("Sala sem placa de números: a cor vem só das bolinhas.");
+    }
+    regra.push(REGRA_BOLINHAS);
+    return { sala, numeros, saude, regra, motivos: saude === "verde" ? [] : motivos };
+  });
+}
+
+function numero(valor: unknown): number {
+  const n = typeof valor === "number" ? valor : typeof valor === "string" ? Number(valor) : NaN;
+  return Number.isFinite(n) ? n : 0;
 }
 
 function linkSeguro(url: unknown): string | null {
@@ -116,15 +273,27 @@ export function ordenarBonecos(bonecos: Boneco[], ordem: OrdemDoPainel = "situac
 }
 
 export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<LeituraEscritorio> {
-  const [participantes, blocos, registros, conexoes] = await Promise.all([
+  const mes = inicioDoMes(agora);
+  const hoje = hojeEmSaoPaulo(agora);
+  const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem",
       order: "ordem.asc,id.asc",
       limit: 500,
     }),
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome", order: "id.asc", limit: 50 }),
-    lerLinhas(acesso, "cerebro_registros", { select: "id,origem,bloco,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
+    lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,bloco,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
     lerLinhas(acesso, "cerebro_conexoes", { select: "registro_id,sala_origem,sala_destino", order: "id.asc", limit: 2000 }),
+    // números das placas: só valores e datas, nunca nomes de clientes
+    lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "created_at.asc", limit: 2000 }),
+    lerLinhas(acesso, "clientes", { select: "churn_data", filtros: { churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
+    lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
+    lerLinhas(acesso, "faturas", { select: "vencimento", filtros: { status: "eq.pendente" }, order: "vencimento.asc", limit: 5000 }),
+    lerLinhas(acesso, "leads", { select: "status,proposta_valor", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
+    lerLinhas(acesso, "cerebro_salas", { select: "id,nome", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
+    lerLinhas(acesso, "cerebro_itens", { select: "sala_id,tipo,texto,resolvido", order: "ordem.asc,id.asc", limit: 5000 }),
+    lerLinhas(acesso, "cerebro_links", { select: "sala_id,titulo,url", order: "ordem.asc,id.asc", limit: 2000 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -162,6 +331,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       link: linkSeguro(p.url_chat),
       diasParado: null,
       sinal: null,
+      saude: "vermelho",
+      quadro: null,
       totalRegistros: 0,
       totalPendencias: 0,
       ultimos: [],
@@ -171,15 +342,51 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     for (const o of separarOrigens(p.origem)) donos.set(o, [...(donos.get(o) ?? []), boneco]);
   }
 
+  // Quadro 2027: cada sala antiga vai para o boneco de mesmo nome
+  const quadroDaSala = new Map<number, Quadro2027>();
+  if (salasAntigas.ok)
+    for (const { id, nome } of salasAntigas.valor) {
+      if (typeof id !== "number" || typeof nome !== "string") continue;
+      const destino = QUADRO_2027.find((q) => normalizarOrigem(q.sala) === normalizarOrigem(nome));
+      const boneco = destino && bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(destino.boneco));
+      if (!boneco) continue;
+      boneco.quadro ??= { salas: [], dentro: [], definido: [], falta: [], decisoes: [], links: [] };
+      boneco.quadro.salas.push(nome);
+      quadroDaSala.set(id, boneco.quadro);
+    }
+  if (itens.ok)
+    for (const { sala_id, tipo, texto, resolvido } of itens.valor) {
+      const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
+      if (!q || typeof texto !== "string") continue;
+      if (tipo === "dentro") q.dentro.push(texto);
+      else if (tipo === "definido") q.definido.push(texto);
+      else if (tipo === "falta") q.falta.push({ texto, resolvido: resolvido === true });
+    }
+  if (links.ok)
+    for (const { sala_id, titulo, url } of links.valor) {
+      const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
+      const seguro = linkSeguro(url);
+      if (q && seguro && typeof titulo === "string") q.links.push({ titulo, url: seguro });
+    }
+
+  const semanaAtras = agora.getTime() - 7 * DIA;
+  const daSemana = new Map<string, Set<number>>();
+  const pendenciasDaSala = new Map<string, Set<number>>();
+  const contar = (mapa: Map<string, Set<number>>, sala: string, id: number) => mapa.set(sala, (mapa.get(sala) ?? new Set()).add(id));
+
   const semDono: RegistroCurto[] = [];
   if (registros.ok)
-    for (const { id, origem, bloco, tipo, texto, created_at } of registros.valor) {
+    for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem.trim() : "";
       const curto: RegistroCurto = { id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) };
       const deles = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []) : [];
+      const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
+      if (q && curto.tipo === "decisao" && q.decisoes.length < 10) q.decisoes.push(curto);
       for (const b of deles) {
+        if (quando.getTime() >= semanaAtras) contar(daSemana, b.sala, id);
+        if (curto.tipo === "pendencia") contar(pendenciasDaSala, b.sala, id);
         b.totalRegistros++;
         if (!ultimoDe.has(b.id)) ultimoDe.set(b.id, quando.getTime());
         if (b.ultimos.length < NO_PAINEL) b.ultimos.push(curto);
@@ -197,7 +404,28 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     const desde = ultimoDe.get(b.id);
     b.diasParado = desde === undefined ? null : Math.max(0, Math.floor((agora.getTime() - desde) / DIA));
     b.sinal = sinalDosDias(b.diasParado);
+    b.saude = saudeDoSinal(b.sinal);
   }
+
+  const contagens = new Map<string, ContagemDaSala>(SALAS_DO_ESCRITORIO.map((s) => [s, { registrosDaSemana: daSemana.get(s)?.size ?? 0, pendencias: pendenciasDaSala.get(s)?.size ?? 0 }]));
+  const listaDeLeads = leads.ok ? leads.valor : null;
+  const placas = montarPlacas(bonecos, contagens, {
+    recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
+    mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
+    clientesAtivos: ativos.ok ? ativos.valor.length : null,
+    faturasEmAberto: abertas.ok ? abertas.valor.length : null,
+    maiorAtraso: abertas.ok
+      ? abertas.valor.reduce((maior, f) => {
+          if (typeof f.vencimento !== "string" || f.vencimento.slice(0, 10) >= diaDeHoje) return maior;
+          const dias = Math.round((Date.parse(diaDeHoje) - Date.parse(f.vencimento.slice(0, 10))) / DIA);
+          return Number.isFinite(dias) ? Math.max(maior, dias) : maior;
+        }, 0)
+      : null,
+    saidasNoMes: saidas.ok ? saidas.valor.length : null,
+    leadsDoMes: listaDeLeads ? listaDeLeads.length : null,
+    propostasDoMes: listaDeLeads ? listaDeLeads.filter((l) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0).length : null,
+    fechadosNoMes: listaDeLeads ? listaDeLeads.filter((l) => l.status === "convertido").length : null,
+  });
 
   const ligacoes = new Map<string, LigacaoEntreSalas>();
   if (conexoes.ok)
@@ -212,5 +440,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     }
 
   const listaDeBlocos = [...nomeDoBloco].map(([id, nome]) => ({ id, nome }));
-  return { ok: true, bonecos, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
 }

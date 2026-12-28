@@ -189,7 +189,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
       confere(`a página não rola de lado; o mapa rola na própria caixa (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       const bonecos = pagina.locator(".boneco");
       confere(`um boneco por participante (${largura}px)`, (await bonecos.count()) === 6, String(await bonecos.count()));
-      confere(`as 10 placas das salas (${largura}px)`, (await pagina.locator(".placa").count()) === 10);
+      confere(`as 8 placas das salas, sem Clientes 2 nem Incubadora 2 (${largura}px)`, (await pagina.locator(".placa").count()) === 8);
       if (largura > 1000) {
         const sinais = await bonecos.evaluateAll((els) => els.map((e) => `${e.dataset.boneco}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz")?.dataset.sinal ?? ""}`));
         confere(
@@ -199,6 +199,20 @@ export const escritorio = ({ navegador, placar, porta }) =>
         );
         confere("linha pontilhada entre Financeiro e Incubadora", (await pagina.locator('.mapa-ligacoes line[data-ligacao="Financeiro→Incubadora"]').count()) === 1);
         confere("o crédito da arte aparece", (await pagina.getByRole("link", { name: /LimeZu/ }).count()) === 1);
+        // Parte 1: nome fixo com bolinha, placas com números, cor da sala e o "i"
+        const rotulos = await pagina.locator("[data-rotulo]").evaluateAll((els) => els.map((e) => `${e.dataset.rotulo}:${e.dataset.saude}:${e.textContent}`));
+        confere("cada boneco tem o nome à mostra, com a bolinha (verde, amarela, vermelha ou nunca gravou)", rotulos.length === 6 && rotulos.includes("2:verde:Radar") && rotulos.includes("5:amarelo:Painel de Exemplo") && rotulos.includes("3:vermelho:Sequência 2.0"), rotulos.join(" | "));
+        const portas = await pagina.locator("[data-placa-porta]").evaluateAll((els) => els.map((e) => e.dataset.placaPorta));
+        confere("placa de números na porta de Financeiro, Clientes, Aquisição, Incubadora e Conteúdo, e não nas outras", ["Financeiro", "Clientes", "Aquisição", "Incubadora", "Conteúdo"].every((s) => portas.includes(s)) && portas.length === 5, portas.join(","));
+        const incubadora = await pagina.locator('[data-placa-porta="Incubadora"]').innerText();
+        confere("a placa da Incubadora conta frentes em teste, registros da semana e pendências", /frentes em teste/.test(incubadora) && /registros da semana/.test(incubadora) && /pendências abertas/.test(incubadora), incubadora.replace(/\n/g, " "));
+        confere("a sala ganha a cor da pior bolinha", (await pagina.locator('[data-sala-luz="Incubadora"]').getAttribute("data-saude")) === "vermelho");
+        await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();
+        const regra = await pagina.locator(".placa-regra").innerText();
+        confere("o “i” explica a regra da sala", /Leads do mês/.test(regra) && /pior bolinha/.test(regra), regra.slice(0, 200).replace(/\n/g, " | "));
+        await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();
+        const menu = await pagina.locator(".nav").first().innerText();
+        confere("o menu tem Cérebro, Escritório e James, sem Salas", /Cérebro/.test(menu) && /Escritório/.test(menu) && /James/.test(menu) && !/Salas/.test(menu), menu.replace(/\n/g, " "));
         await pagina.getByRole("button", { name: "Aproximar" }).click();
         confere("o zoom aproxima", (await pagina.locator(".mapa-zoom span").innerText()) !== "100%");
         await pagina.getByRole("button", { name: "Ver o escritório inteiro" }).click();
@@ -261,10 +275,10 @@ export const escritorio = ({ navegador, placar, porta }) =>
           criou?.tabela === "cerebro_participantes" && criou.metodo === "POST" && criou.corpo?.sala === "Tecnologia" && criou.corpo?.bloco_id === 1 && criou.corpo?.origem === "Chat de Teste,TESTE CHAT" && criou.corpo?.status === "ideia",
           JSON.stringify(criou),
         );
-        await pagina.locator(".boneco", { hasText: "Chat de Teste" }).waitFor();
+        await pagina.locator("[data-rotulo]", { hasText: "Chat de Teste" }).waitFor();
         confere("o boneco novo aparece no mapa", (await pagina.locator(".boneco").count()) === 7);
         await pagina.keyboard.press("Escape");
-        await pagina.locator(".boneco", { hasText: "Chat de Teste" }).click();
+        await pagina.locator('.boneco[data-boneco="7"]').click();
         const doNovo = pagina.locator("[data-painel-boneco]");
         await doNovo.getByText("Nome, sala e mesa").click();
         const cad = doNovo.getByRole("form", { name: "Cadastro do boneco" });

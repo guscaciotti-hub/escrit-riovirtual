@@ -4,6 +4,7 @@ import { montarRetrato } from "@/lib/cerebro";
 import { conferirConfigCerebro } from "@/lib/config-cerebro";
 import { formatarHora } from "@/lib/formato";
 import { lerEscritorio as lerEscritorioDoBanco, type LeituraEscritorio } from "@/lib/escritorio";
+import { lerJames as lerJamesDoBanco, type LeituraJames } from "@/lib/james";
 import { lerReator as lerReatorDoBanco, type LeituraReator } from "@/lib/reator";
 import { lerSalaCompleta, listarSalas } from "@/lib/salas";
 import type { FalhaGeral, LeituraCerebro, LeituraSala, LeituraSalas } from "@/lib/tipos";
@@ -62,6 +63,15 @@ export async function lerEscritorio(): Promise<LeituraEscritorio> {
   const amb = lerAmbiente();
   if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
   return lerEscritorioDoBanco({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
+}
+
+/** Lê o James: retratos, promessas abertas e o link da conversa. */
+export async function lerJames(): Promise<LeituraJames> {
+  await exigirSessao();
+  const agora = new Date();
+  const amb = lerAmbiente();
+  if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
+  return lerJamesDoBanco({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
 }
 
 /** Lê uma sala inteira pelo id do endereço (/salas/3). `sala` vem null quando o id não é de uma sala. */

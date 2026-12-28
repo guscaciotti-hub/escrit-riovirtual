@@ -5,7 +5,7 @@ import path from "node:path";
 import { CHAVE_SECRETA_NOVA } from "../apoio/chaves.ts";
 import { conferirSenha, lerHashSenha } from "../../src/lib/senha.ts";
 import { derivarChaveSessao, emitirToken } from "../../src/lib/sessao-token.ts";
-import { abrirDetalhes, RAIZ, SENHA, captura, comPontos, config, criarCenario, dormir, esperarRecargaNaEntrada, esperarTotal, ouvirErros } from "./apoio.mjs";
+import { abrirDetalhes, RAIZ, SENHA, captura, comPontos, config, criarCenario, dormir, esperarRecargaNaEntrada, esperarTotal, ouvirErros, irParaSalas } from "./apoio.mjs";
 
 const CELULAR = { width: 390, height: 844 };
 
@@ -255,10 +255,10 @@ async function aoVivo({ placar, cenario, pagina }) {
 
   await dormir(300); // a data da tabela grande ainda pode estar saindo
   antes = banco.pedidos.length;
-  await pagina.getByRole("link", { name: "Salas" }).hover();
+  await pagina.getByRole("link", { name: "Escritório" }).first().hover();
   await dormir(1200);
   confere("passar o dedo no link não lê o banco antes da hora", banco.pedidos.length === antes, `${banco.pedidos.length - antes} pedidos`);
-  await pagina.getByRole("link", { name: "Salas" }).click();
+  await irParaSalas(pagina);
   await pagina.waitForURL(BASE + "/salas");
   await pagina.locator("[data-sala]").first().waitFor();
   confere("Salas mostra as seis salas do banco", (await pagina.locator("[data-sala]").count()) === 6 && (await pagina.locator("body").innerText()).includes("Evoluze a empresa"));
