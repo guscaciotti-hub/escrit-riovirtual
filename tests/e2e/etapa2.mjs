@@ -187,8 +187,20 @@ export const escritorio = ({ navegador, placar, porta }) =>
       await pagina.locator('[data-mapa="pronto"]').waitFor();
       confere(`o mapa aparece (${largura}px)`, true);
       confere(`cabe na largura, sem rolagem de lado (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      const baloes = pagina.locator(".balao");
+      confere(`um balão por sala, com o nome (${largura}px)`, (await baloes.count()) === 6 && (await baloes.first().innerText()).includes("Teste Odonto"), String(await baloes.count()));
+      if (largura > 1000) {
+        const sinais = await baloes.evaluateAll((els) => els.map((e) => `${e.dataset.sala}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz") ? "zzz" : ""}`));
+        confere("sinal pelos dias sem registro: 3 dias verde, 10 amarelo com zzz, 20 vermelho com zzz", sinais.includes("1:ok:") && sinais.includes("3:atencao:zzz") && sinais.includes("4:parado:zzz"), sinais.join(" "));
+        confere("o crédito da arte aparece", (await pagina.getByRole("link", { name: /LimeZu/ }).count()) === 1);
+      }
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
       await pagina.screenshot({ path: captura(nome) });
+      if (largura > 1000) {
+        await baloes.nth(2).click();
+        await pagina.waitForURL(BASE + "/salas/3");
+        confere("tocar no balão abre a sala", true);
+      }
       await contexto.close();
     }
     const daArte = banco.pedidos.filter((p) => p.tabela === "object");

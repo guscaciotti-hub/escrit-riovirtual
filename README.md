@@ -120,4 +120,5 @@ npm run test:e2e
 
 - O mapa fica em `src/mapa/escritorio.json`, no formato do Tiled, com as camadas `chao`, `paredes`, `moveis` e `sobre`. Ele é gerado por `python3 mapa/gerar.py`, e a prévia sai com `python3 mapa/gerar.py PASTA_DO_ZIP`.
 - Para editar no Tiled, ponha `Room_Builder_Office_32x32.png` e `Modern_Office_32x32.png` (do pacote Modern Office da LimeZu) na pasta `src/mapa/` e abra o `escritorio.json`. As imagens não vão para o repositório: o `.gitignore` barra arquivos `.png`.
+- Os bonecos vêm do Modern Interiors (pacote pago da LimeZu). A folha `Bonecos_32x32.png` tem um boneco por linha (você na primeira, depois um por sala, na ordem da página Salas), parado olhando para baixo e para cima. Os lugares onde eles sentam ficam na camada de objetos `lugares` do mapa. A licença pede crédito, que aparece embaixo do mapa.
 - A arte é comprada e a licença não deixa distribuir os arquivos. Por isso ela fica na pasta privada `escritorio-arte` do Supabase (Storage) e o site a entrega por `/arte/<arquivo>`, só para quem entrou.

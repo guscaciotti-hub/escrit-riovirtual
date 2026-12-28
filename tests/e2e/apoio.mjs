@@ -70,6 +70,8 @@ function tabelasDeExemplo(atrasoDataMs) {
     linhas: 6,
     registros: ["Teste Odonto", "Evoluze Local", "EUA", "SaaS", "Evoluze a empresa", "Base"].map((nome, i) => ({
       id: i + 1, nome, estado: "aberta", canal: null, ordem: i + 1, arquivada: false,
+      // EUA criada há 10 dias e SaaS há 20, as duas sem registro: aparecem com zzz no escritório.
+      created_at: new Date(agora - ({ 3: 10, 4: 20 }[i + 1] ?? 1) * 86_400_000).toISOString(),
     })),
     gravavel: true,
   };
@@ -267,11 +269,13 @@ function arteDeTeste() {
   const arquivos = {
     "Room_Builder_Office_32x32.png": ["1_Room_Builder_Office/Room_Builder_Office_32x32.png", 512, 448, [120, 110, 100, 255]],
     "Modern_Office_32x32.png": ["Modern_Office_32x32.png", 512, 1696, [0, 0, 0, 0]],
+    // a folha de bonecos é montada a partir do Modern Interiors e fica em mapa/ (fora do repositório)
+    "Bonecos_32x32.png": [path.join(RAIZ, "mapa/Bonecos_32x32.png"), 64, 448, [40, 60, 90, 255]],
   };
   return Object.fromEntries(
     Object.entries(arquivos).map(([nome, [caminho, w, h, cor]]) => [
       `escritorio-arte/${nome}`,
-      real && existsSync(path.join(real, caminho)) ? readFileSync(path.join(real, caminho)) : pngLiso(w, h, cor),
+      real && existsSync(path.resolve(real, caminho)) ? readFileSync(path.resolve(real, caminho)) : pngLiso(w, h, cor),
     ]),
   );
 }

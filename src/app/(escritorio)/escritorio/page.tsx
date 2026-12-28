@@ -1,16 +1,16 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Mapa } from "@/components/escritorio/mapa";
-import { Moldura } from "@/components/moldura/moldura";
+import { TelaEscritorio } from "@/components/escritorio/tela-escritorio";
+import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
+import { lerEscritorio } from "@/server/dados";
 
 export const metadata: Metadata = { title: "Escritório" };
 
-/** O escritório em pixel art. Por enquanto só as salas CEO e Direção, para aprovar o visual. */
+/** O escritório em pixel art. Lê o banco a cada abertura, como as outras páginas (ver ../page.tsx). */
 export default function PaginaEscritorio() {
   return (
-    <Moldura secao="escritorio">
-      <main className="escritorio">
-        <Mapa />
-      </main>
-    </Moldura>
+    <Suspense fallback={<EsperaDaLeitura secao="escritorio" />}>
+      <TelaEscritorio enviada={lerEscritorio()} />
+    </Suspense>
   );
 }

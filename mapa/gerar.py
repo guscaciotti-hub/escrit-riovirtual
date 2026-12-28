@@ -19,7 +19,7 @@ T = 32
 CONSTRUTOR = ("Room_Builder_Office_32x32.png", f"{ARTE}/1_Room_Builder_Office/Room_Builder_Office_32x32.png", 1, 16, 14)
 MOVEIS = ("Modern_Office_32x32.png", f"{ARTE}/Modern_Office_32x32.png", 1 + 16 * 14, 16, 53)
 W, H = 25, 13
-camadas = {nome: [0] * (W * H) for nome in ["chao", "paredes", "moveis", "sobre"]}
+camadas = {nome: [0] * (W * H) for nome in ["chao", "paredes", "moveis", "sobre", "frente"]}
 
 def c(col, lin):  # peça do construtor
     return CONSTRUTOR[2] + lin * 16 + col
@@ -78,15 +78,23 @@ bloco("sobre", 15, 0, 9, 10, 2, 2)       # quadro branco
 bloco("sobre", 19, 0, 9, 12, 2, 2)       # quadro com gráfico
 bloco("moveis", 13, 2, 6, 8, 1, 2)        # planta
 bloco("moveis", 23, 2, 6, 10, 1, 2)       # planta
-bloco("moveis", 15, 5, 10, 28, 3, 2)      # mesa de reunião (2 mesas)
-bloco("moveis", 18, 5, 10, 28, 3, 2)
 for x in (16, 18, 20):
-    bloco("sobre", x, 4, 2, 8, 1, 2)      # cadeiras de cima
-    bloco("sobre", x, 7, 3, 8, 1, 2)      # cadeiras de baixo
+    bloco("moveis", x, 4, 2, 8, 1, 2)     # cadeiras de cima (as pessoas sentam na frente delas)
+bloco("sobre", 15, 5, 10, 28, 3, 2)       # mesa de reunião (2 mesas), na frente de quem senta em cima
+bloco("sobre", 18, 5, 10, 28, 3, 2)
+for x in (16, 18, 20):
+    bloco("frente", x, 7, 3, 8, 1, 2)     # cadeiras de baixo, de costas: cobrem quem senta nelas
 # ---- corredor
 for y in (11, 12):
     for x in range(W):
         por("chao", x, y, c(10 + x % 3, 7 + y % 2))
+
+# ---- lugares onde os bonecos sentam (camada de objetos "lugares" no Tiled).
+# x, y em pixels do canto de cima do boneco (32x64); olha "baixo" ou "cima".
+# "ceo" é você; "chat-1".."chat-6" recebem as salas na ordem da página Salas.
+LUGARES = [("ceo", 5 * T, 2 * T + 2, "baixo")]
+LUGARES += [(f"chat-{i + 1}", x * T, 3 * T + 10, "baixo") for i, x in enumerate((16, 18, 20))]
+LUGARES += [(f"chat-{i + 4}", x * T, 7 * T - 34, "cima") for i, x in enumerate((16, 18, 20))]
 
 def conjunto(fonte):
     nome, caminho, primeiro, colunas, linhas = fonte
@@ -98,8 +106,14 @@ mapa = {"type": "map", "version": "1.10", "orientation": "orthogonal", "renderor
         "width": W, "height": H, "tilewidth": T, "tileheight": T, "infinite": False,
         "tilesets": [conjunto(CONSTRUTOR), conjunto(MOVEIS)],
         "layers": [{"type": "tilelayer", "id": i + 1, "name": n, "width": W, "height": H, "x": 0, "y": 0,
-                    "opacity": 1, "visible": True, "data": d} for i, (n, d) in enumerate(camadas.items())],
-        "nextlayerid": 5, "nextobjectid": 1}
+                    "opacity": 1, "visible": True, "data": d} for i, (n, d) in enumerate(camadas.items())]
+                  + [{"type": "objectgroup", "id": 6, "name": "lugares", "x": 0, "y": 0, "opacity": 1, "visible": True,
+                      "draworder": "index",
+                      "objects": [{"id": k + 1, "name": nome, "type": "lugar", "x": x, "y": y, "width": T, "height": 2 * T,
+                                   "rotation": 0, "visible": True,
+                                   "properties": [{"name": "olha", "type": "string", "value": olha}]}
+                                  for k, (nome, x, y, olha) in enumerate(LUGARES)]}],
+        "nextlayerid": 7, "nextobjectid": len(LUGARES) + 1}
 with open(os.path.join(RAIZ, "src/mapa/escritorio.json"), "w") as f:
     json.dump(mapa, f, ensure_ascii=False, separators=(",", ":"))
 if not ARTE:
@@ -109,7 +123,15 @@ from PIL import Image
 # prévia
 folhas = {CONSTRUTOR[2]: Image.open(CONSTRUTOR[1]).convert("RGBA"), MOVEIS[2]: Image.open(MOVEIS[1]).convert("RGBA")}
 img = Image.new("RGBA", (W * T, H * T), (34, 40, 49, 255))
-for d in camadas.values():
+BONECOS = os.path.join(RAIZ, "mapa/Bonecos_32x32.png")
+bonecos = Image.open(BONECOS).convert("RGBA") if os.path.exists(BONECOS) else None
+for nome_camada, d in camadas.items():
+    # quem olha para baixo fica atrás de "sobre"; quem olha para cima, atrás de "frente"
+    if nome_camada in ("sobre", "frente") and bonecos:
+        for k, (nome, x, y, olha) in enumerate(LUGARES):
+            if (olha == "baixo") != (nome_camada == "sobre"): continue
+            col = 0 if olha == "baixo" else 1
+            img.alpha_composite(bonecos.crop((col * T, k * 2 * T, col * T + T, k * 2 * T + 2 * T)), (x, y))
     for i, gid in enumerate(d):
         if not gid: continue
         base = MOVEIS[2] if gid >= MOVEIS[2] else CONSTRUTOR[2]

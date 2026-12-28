@@ -3,6 +3,7 @@ import configBruta from "../../config/cerebro-areas.json";
 import { montarRetrato } from "@/lib/cerebro";
 import { conferirConfigCerebro } from "@/lib/config-cerebro";
 import { formatarHora } from "@/lib/formato";
+import { lerEscritorio as lerEscritorioDoBanco, type LeituraEscritorio } from "@/lib/escritorio";
 import { lerSalaCompleta, listarSalas } from "@/lib/salas";
 import type { FalhaGeral, LeituraCerebro, LeituraSala, LeituraSalas } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
@@ -42,6 +43,15 @@ export async function lerSalas(): Promise<LeituraSalas> {
   const amb = lerAmbiente();
   if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
   return listarSalas({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
+}
+
+/** Lê o escritório: as salas e há quantos dias cada uma está sem registro. */
+export async function lerEscritorio(): Promise<LeituraEscritorio> {
+  await exigirSessao();
+  const agora = new Date();
+  const amb = lerAmbiente();
+  if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
+  return lerEscritorioDoBanco({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
 }
 
 /** Lê uma sala inteira pelo id do endereço (/salas/3). `sala` vem null quando o id não é de uma sala. */
