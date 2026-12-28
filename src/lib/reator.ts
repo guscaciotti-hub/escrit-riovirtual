@@ -38,6 +38,28 @@ export interface FrenteDaIncubadora {
   chats: string[];
 }
 
+/** Um chat (ou agente) que trabalha neste bloco, com o que ele já gravou. */
+export interface ParticipanteDoBloco {
+  nome: string;
+  sala: string;
+  mesa: string | null;
+  status: Status | null;
+  /** Link do chat, só se for um endereço http(s). */
+  link: string | null;
+  /** As origens que ligam os registros a ele. */
+  origens: string[];
+  registros: number;
+  pendencias: number;
+  ultimoRegistro: string | null;
+}
+
+/** Uma sala do Cérebro (cerebro_salas) ligada a este bloco. */
+export interface SalaDoBloco {
+  id: number;
+  nome: string;
+  registros: number;
+}
+
 export interface Bloco {
   id: number;
   nome: string;
@@ -48,7 +70,11 @@ export interface Bloco {
   /** "25 dez 2026", ou null se o bloco não tem registro. */
   ultimoRegistro: string | null;
   registros: RegistroDoBloco[];
-  participantes: string[];
+  participantes: ParticipanteDoBloco[];
+  /** Salas do Cérebro ligadas ao bloco. */
+  salas: SalaDoBloco[];
+  /** O que entra neste bloco, em frases curtas: de onde vêm os registros e cada número. */
+  fontes: string[];
   /** Só na Incubadora: as frentes e o status de cada uma. */
   frentes: FrenteDaIncubadora[];
   /** Salas do escritório deste bloco, para o botão "Abrir no escritório". */
@@ -96,8 +122,8 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
   const mes = inicioDoMes(agora);
   const [blocosLidos, salas, participantes, registros, clientes, faturas, leads] = await Promise.all([
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
-    lerLinhas(acesso, "cerebro_salas", { select: "id,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
-    lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status", order: "ordem.asc,id.asc", limit: 500 }),
+    lerLinhas(acesso, "cerebro_salas", { select: "id,nome,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
+    lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat", order: "ordem.asc,id.asc", limit: 500 }),
     lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
     lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "nome.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
@@ -124,6 +150,8 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
       ultimoRegistro: null,
       registros: [],
       participantes: [],
+      salas: [],
+      fontes: [],
       frentes: [],
       salasDoEscritorio: SALAS_POR_BLOCO[nome] ?? [],
       avisos: [],
@@ -134,16 +162,42 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
 
   // Sala → bloco e origem → bloco.
   const blocoDaSala = new Map<number, number>();
-  if (salas.ok) for (const { id, bloco_id } of salas.valor) if (typeof id === "number" && typeof bloco_id === "number") blocoDaSala.set(id, bloco_id);
+  const salaPorId = new Map<number, SalaDoBloco>();
+  if (salas.ok)
+    for (const { id, nome, bloco_id } of salas.valor) {
+      if (typeof id !== "number" || typeof bloco_id !== "number") continue;
+      blocoDaSala.set(id, bloco_id);
+      const sala: SalaDoBloco = { id, nome: typeof nome === "string" ? nome : `Sala ${id}`, registros: 0 };
+      salaPorId.set(id, sala);
+      blocos.get(bloco_id)?.salas.push(sala);
+    }
+  else for (const bloco of blocos.values()) bloco.avisos.push("Não deu para ler as salas.");
+  // origem (minúsculas) → participantes que respondem por ela
+  const donosDaOrigem = new Map<string, ParticipanteDoBloco[]>();
   const blocoDaOrigem = new Map<string, number>();
   const frentes = new Map<string, FrenteDaIncubadora>();
   if (participantes.ok)
-    for (const { nome, sala, mesa, bloco_id, origem, status } of participantes.valor) {
+    for (const { nome, sala, mesa, bloco_id, origem, status, url_chat } of participantes.valor) {
       if (typeof nome !== "string" || typeof bloco_id !== "number") continue;
       const bloco = blocos.get(bloco_id);
       if (!bloco) continue;
-      bloco.participantes.push(nome);
-      for (const o of separarOrigens(origem)) if (!blocoDaOrigem.has(o)) blocoDaOrigem.set(o, bloco_id);
+      const origens = separarOrigens(origem);
+      const participante: ParticipanteDoBloco = {
+        nome,
+        sala: typeof sala === "string" ? sala : "",
+        mesa: typeof mesa === "string" && mesa ? mesa : null,
+        status: statusValido(status),
+        link: typeof url_chat === "string" && /^https?:\/\//i.test(url_chat) ? url_chat : null,
+        origens: typeof origem === "string" ? origem.split(",").map((o) => o.trim()).filter(Boolean) : [],
+        registros: 0,
+        pendencias: 0,
+        ultimoRegistro: null,
+      };
+      bloco.participantes.push(participante);
+      for (const o of origens) {
+        if (!blocoDaOrigem.has(o)) blocoDaOrigem.set(o, bloco_id);
+        donosDaOrigem.set(o, [...(donosDaOrigem.get(o) ?? []), participante]);
+      }
       if (sala === "Incubadora") {
         const chave = typeof mesa === "string" && mesa ? mesa : nome;
         const frente = frentes.get(chave) ?? { nome: chave, status: null, chats: [] };
@@ -170,6 +224,15 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
       const bloco = blocoId === undefined ? undefined : blocos.get(blocoId);
       if (!bloco) continue;
       contagem.set(bloco.id, (contagem.get(bloco.id) ?? 0) + 1);
+      if (typeof sala_id === "number") {
+        const sala = salaPorId.get(sala_id);
+        if (sala) sala.registros++;
+      }
+      for (const p of donosDaOrigem.get(origemTexto.trim().toLowerCase()) ?? []) {
+        p.registros++;
+        if (tipo === "pendencia") p.pendencias++;
+        p.ultimoRegistro ??= formatarDataCurta(quando);
+      }
       bloco.ultimoRegistro ??= formatarDataCurta(quando);
       if (bloco.registros.length < REGISTROS_NO_PAINEL)
         bloco.registros.push({ id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) });
@@ -206,6 +269,21 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
     if (!clientes.ok) evoluze.avisos.push("Não deu para ler os clientes.");
     if (!faturas.ok) evoluze.avisos.push("Não deu para ler as faturas.");
     if (!leads.ok) evoluze.avisos.push("Não deu para ler os leads.");
+  }
+
+  // O que entra em cada bloco, dito em português, para o painel mostrar.
+  for (const bloco of blocos.values()) {
+    if (bloco.salas.length) bloco.fontes.push(`Registros das salas ${bloco.salas.map((s) => s.nome).join(", ")}.`);
+    if (bloco.participantes.length) bloco.fontes.push(`Registros dos ${bloco.participantes.length} chats deste bloco, pela origem de cada um.`);
+    if (bloco === direcao) bloco.fontes.push("Registros com origem Direção que não são de nenhuma sala.");
+    if (bloco === incubadora) bloco.fontes.push("Frentes: os chats da sala Incubadora, juntos por mesa; a frente fica com o status mais adiantado.");
+    if (bloco === evoluze)
+      bloco.fontes.push(
+        "Clientes ativos e mensalidade: clientes com status ativo.",
+        "Recebido no mês: faturas recebidas desde o dia 1.",
+        "Leads do mês: leads que entraram desde o dia 1.",
+      );
+    if (!bloco.fontes.length) bloco.fontes.push("Nada ligado ainda: nenhum chat nem sala aponta para este bloco.");
   }
 
   return { ok: true, blocos: [...blocos.values()] };

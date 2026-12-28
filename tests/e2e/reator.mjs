@@ -39,8 +39,10 @@ export const reator = ({ navegador, placar, porta }) =>
 
       if (largura > 1000) {
         await pagina.locator('[data-bloco="Incubadora"]').click();
+        await pagina.waitForTimeout(900);
         const incubadora = await pagina.locator(".reator-lateral.aberto").innerText();
         confere("Incubadora lista as frentes com status", incubadora.includes("Infoprodutos") && incubadora.includes("em teste") && incubadora.includes("Radar achou 3 ideias"), incubadora.slice(0, 300));
+        confere("o painel mostra o que entra no bloco e cada chat, com sala, mesa e registros", /o que entra aqui/i.test(incubadora) && /chats e agentes \(2\)/i.test(incubadora) && incubadora.includes("mesa Infoprodutos") && incubadora.includes("1 registro"), incubadora.slice(0, 900).replace(/\n/g, " | "));
         await pagina.keyboard.press("Escape");
         await pagina.locator('[data-bloco="Pessoal"]').click();
         const pessoal = await pagina.locator(".reator-lateral.aberto").innerText();

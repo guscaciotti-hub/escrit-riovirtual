@@ -1323,6 +1323,13 @@ a.bc-miolo:hover .bc-principal {
   inset: 0;
   pointer-events: none;
 }
+/* com 3D, o anel é desenhado pela cena; o desenho plano fica só como reserva sem WebGL */
+.nucleo[data-nucleo="3d"] ~ .reator-anel {
+  display: none;
+}
+.nucleo canvas {
+  pointer-events: auto;
+}
 .anel-campo {
   fill: url(#anel-campo);
   stroke: rgb(169 199 255 / 22%);
@@ -1689,6 +1696,88 @@ a.bc-miolo:hover .bc-principal {
 }
 .rp-escritorio {
   margin-top: 16px;
+}
+.rp-fontes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 12px 30px;
+  border-radius: 10px;
+  background: rgb(42 91 255 / 10%);
+  box-shadow: inset 0 0 0 1px rgb(169 199 255 / 18%);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-tinta-suave);
+}
+.rp-salas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rp-salas li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--color-fundo-suave);
+  font-size: 13px;
+}
+.rp-salas a {
+  color: var(--color-tinta);
+  font-weight: 600;
+}
+.rp-salas span {
+  color: var(--color-tinta-suave);
+  font-size: 12px;
+}
+.rp-chats {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rp-chats li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-fundo-suave);
+  box-shadow: inset 0 0 0 1px var(--color-linha);
+  animation: entra 0.45s both cubic-bezier(0.22, 0.8, 0.24, 1);
+  animation-delay: calc(0.2s + var(--i, 0) * 0.05s);
+}
+.rp-chat-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rp-chat-nome {
+  font-weight: 700;
+  font-size: 14px;
+}
+.rp-chat-onde,
+.rp-chat-numeros,
+.rp-chat-sem {
+  font-size: 12px;
+  color: var(--color-tinta-suave);
+}
+.rp-chat-link {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-petroleo-texto);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-chats li {
+    animation: none;
+  }
 }
 .rp-participantes,
 .rp-vazio,

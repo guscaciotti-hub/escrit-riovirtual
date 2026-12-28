@@ -43,10 +43,15 @@ function Palco({ blocos, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; abe
   const meio = r + (R - r) * 0.54;
   const largura = Math.min(estreito ? 128 : 160, ((2 * Math.PI * meio) / n) * 0.74);
   const indiceAberto = lista.findIndex((b) => b.id === aberto);
+  const rotulos = useRef<(HTMLElement | null)[]>([]);
+  const abrirPorIndice = (i: number) => {
+    const b = lista[i];
+    if (b) aoAbrir(b.id);
+  };
 
   return (
     <div className="reator-palco" ref={palco}>
-      <Nucleo toque={toque} />
+      <Nucleo toque={toque} campos={lista.length} ativo={indiceAberto >= 0 ? indiceAberto : null} rotulos={rotulos} aoCampo={abrirPorIndice} />
       {tamanho.w > 0 && (
         <svg className="reator-anel" width={tamanho.w} height={tamanho.h} aria-hidden="true">
           <defs>
@@ -116,6 +121,9 @@ function Palco({ blocos, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; abe
           return (
             <button
               key={bloco.id}
+              ref={(el) => {
+                rotulos.current[i] = el;
+              }}
               type="button"
               className={estreito ? "reator-bloco compacto" : "reator-bloco"}
               data-bloco={bloco.nome}
@@ -213,11 +221,63 @@ function PainelDoBloco({
         </Link>
       )}
 
-      <h3 className="rp-secao">Participantes</h3>
+      <h3 className="rp-secao">O que entra aqui</h3>
+      <ul className="rp-fontes">
+        {bloco.fontes.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+
+      {bloco.salas.length > 0 && (
+        <>
+          <h3 className="rp-secao">Salas</h3>
+          <ul className="rp-salas">
+            {bloco.salas.map((s) => (
+              <li key={s.id}>
+                <Link href={`/salas/${s.id}`}>{s.nome}</Link>
+                <span>
+                  {s.registros} {s.registros === 1 ? "registro" : "registros"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h3 className="rp-secao">Chats e agentes ({bloco.participantes.length})</h3>
       {bloco.participantes.length === 0 ? (
         <p className="rp-vazio">Nenhum chat ligado a este bloco ainda.</p>
       ) : (
-        <p className="rp-participantes">{bloco.participantes.join(" · ")}</p>
+        <ul className="rp-chats">
+          {bloco.participantes.map((p, i) => (
+            <li key={`${p.nome}-${i}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+              <span className="rp-chat-topo">
+                <span className="rp-chat-nome">{p.nome}</span>
+                {p.status && (
+                  <span className="rp-status" data-status={p.status}>
+                    {NOME_STATUS[p.status]}
+                  </span>
+                )}
+              </span>
+              <span className="rp-chat-onde">
+                {p.sala}
+                {p.mesa ? ` · mesa ${p.mesa}` : ""}
+                {p.origens.length > 0 ? ` · origem ${p.origens.join(", ")}` : ""}
+              </span>
+              <span className="rp-chat-numeros">
+                {p.registros} {p.registros === 1 ? "registro" : "registros"} · {p.pendencias} {p.pendencias === 1 ? "pendência" : "pendências"}
+                {p.ultimoRegistro ? ` · último ${p.ultimoRegistro}` : " · nenhum registro ainda"}
+              </span>
+              {p.link ? (
+                <a className="rp-chat-link" href={p.link} target="_blank" rel="noopener noreferrer">
+                  Abrir chat
+                </a>
+              ) : (
+                <span className="rp-chat-sem">sem link do chat ainda</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
       <h3 className="rp-secao">Registros</h3>
