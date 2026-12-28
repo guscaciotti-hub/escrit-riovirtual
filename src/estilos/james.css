@@ -8,7 +8,10 @@
   --jm-branco: #f4f6fa;
   display: grid;
   gap: 20px;
+  width: 100%;
   max-width: 1280px;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 20px 24px 56px;
   color: var(--jm-branco);
@@ -462,4 +465,29 @@
   .jm-brilho {
     transition: none;
   }
+}
+/* o painel fica fechado: a tela do James é o vídeo, a nota e os botões */
+.jm-painel > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid rgb(169 199 255 / 30%);
+  border-radius: 999px;
+  color: var(--jm-gelo);
+  font: 600 14px var(--fonte-texto);
+  cursor: pointer;
+  list-style: none;
+}
+.jm-painel > summary::-webkit-details-marker {
+  display: none;
+}
+.jm-painel[open] > summary {
+  margin-bottom: 20px;
+}
+.jm-painel > .jm-cartao + .jm-cartao {
+  margin-top: 20px;
+}
+.jm-config:not([open]) {
+  padding-block: 14px;
 }

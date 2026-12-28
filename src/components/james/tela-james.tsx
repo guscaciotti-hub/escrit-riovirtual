@@ -74,7 +74,7 @@ function ConfigurarJames({ instrucoes, link }: { instrucoes: string; link: strin
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [gravando, iniciar] = useTransition();
   return (
-    <details className="jm-cartao jm-config" open={!link || undefined}>
+    <details className="jm-cartao jm-config">
       <summary>Configurar James</summary>
       <form
         className="jm-link-form"
@@ -185,6 +185,9 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
 
         {!leitura.tabelasProntas && <p className="jm-aviso">As tabelas do James ainda não existem no banco. A tela fica vazia até elas serem criadas.</p>}
 
+        {(atual || promessas.length > 0) && (
+          <details className="jm-painel">
+            <summary>Abrir painel</summary>
         {atual && (
           <div className="jm-grade-cartoes">
             <section className="jm-cartao jm-partes" aria-label="As 5 partes da nota">
@@ -292,6 +295,9 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
               ))}
             </ul>
           </section>
+        )}
+
+          </details>
         )}
 
         <ConfigurarJames instrucoes={leitura.instrucoes} link={link} />

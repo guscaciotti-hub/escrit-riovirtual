@@ -19,6 +19,11 @@ export const james = ({ navegador, placar, porta }) =>
       const nota = pagina.locator(".jm-nota");
       await nota.waitFor();
       const textoNota = await nota.innerText();
+      confere(`o painel começa fechado: só vídeo, nota e botões (${largura}px)`, !(await pagina.locator(".jm-partes").isVisible()) && !(await pagina.locator(".jm-instrucoes").isVisible()));
+      await pagina.waitForTimeout(400);
+      await pagina.screenshot({ path: captura(`${nome}-fechado`) });
+      await pagina.getByText("Abrir painel").click();
+      await pagina.getByText("Configurar James", { exact: true }).click();
       confere(`nota atual com a seta de quanto subiu (${largura}px)`, textoNota.includes("55") && textoNota.includes("+7"), textoNota.replace(/\n/g, " "));
       const partes = await pagina.locator(".jm-partes li").count();
       confere(`as 5 partes em barras, com o retrato anterior (${largura}px)`, partes === 5 && (await pagina.locator('.jm-barra[data-serie="anterior"]').count()) === 5);
