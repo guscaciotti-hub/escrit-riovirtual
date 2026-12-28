@@ -51,8 +51,8 @@ export function montarGrafo(blocos: Bloco[], conexoes: ConexaoEntreSalas[]): Gra
     }
   });
   for (const c of conexoes) {
-    const a = chaves.get(`s${c.de}`);
-    const b = chaves.get(`s${c.para}`);
+    const a = chaves.get(`l${c.de}`);
+    const b = chaves.get(`l${c.para}`);
     if (a !== undefined && b !== undefined) ligar(a, b);
   }
   return { nos, ligacoes };

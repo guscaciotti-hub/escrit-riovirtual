@@ -1,0 +1,277 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { IconExternalLink, IconX } from "@tabler/icons-react";
+import { DESEMPENHOS, ordenarBonecos, type Boneco, type Desempenho, type OrdemDoPainel, type RegistroCurto } from "@/lib/escritorio";
+import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
+import { ETAPAS } from "@/lib/salas";
+import type { Etapa } from "@/lib/tipos";
+import { darDono, salvarBoneco } from "@/server/escritorio-acoes";
+import { textoDoSinal } from "./mapa";
+
+export const NOME_STATUS: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
+export const NOME_DESEMPENHO: Record<Desempenho, string> = { bom: "bom", atencao: "atenção", ruim: "ruim" };
+
+function Registros({ titulo, lista, vazio }: { titulo: string; lista: RegistroCurto[]; vazio: string }) {
+  return (
+    <section className="pb-secao">
+      <h3>{titulo}</h3>
+      {lista.length ? (
+        <ul className="pb-registros">
+          {lista.map((r) => (
+            <li key={r.id} data-registro={r.id}>
+              <span className="pb-tipo" data-tipo={r.tipo}>
+                {NOME_TIPO_REGISTRO[r.tipo]}
+              </span>
+              <span className="pb-quando">{r.quando}</span>
+              <p>{r.texto}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pb-vazio">{vazio}</p>
+      )}
+    </section>
+  );
+}
+
+/** Painel lateral de um boneco: o que ele é, o que registrou e o que dá para mudar nele. */
+export function PainelDoBoneco({ boneco, aoFechar, aoVoltar }: { boneco: Boneco; aoFechar: () => void; aoVoltar?: () => void }) {
+  const [etapa, setEtapa] = useState(boneco.etapa ?? "");
+  const [status, setStatus] = useState<Etapa>(boneco.status ?? "ideia");
+  const [desempenho, setDesempenho] = useState<Desempenho | null>(boneco.desempenho);
+  const [motivo, setMotivo] = useState(boneco.motivo ?? "");
+  const [link, setLink] = useState(boneco.link ?? "");
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [gravando, iniciar] = useTransition();
+  const mudou =
+    etapa.trim() !== (boneco.etapa ?? "") ||
+    status !== (boneco.status ?? "ideia") ||
+    desempenho !== boneco.desempenho ||
+    motivo.trim() !== (boneco.motivo ?? "") ||
+    link.trim() !== (boneco.link ?? "");
+
+  const salvar = () =>
+    iniciar(async () => {
+      const r = await salvarBoneco(boneco.id, { etapa, status, desempenho, motivo, link });
+      setAviso(r.ok ? { ok: true, texto: "Salvo." } : { ok: false, texto: r.erro });
+    });
+
+  return (
+    <div className="painel-boneco" data-painel-boneco={boneco.id}>
+      <div className="pb-topo">
+        <div>
+          <p className="pb-rotulo">
+            {boneco.sala}
+            {boneco.mesa ? ` · mesa ${boneco.mesa}` : ""}
+            {boneco.bloco && boneco.bloco !== boneco.sala ? ` · ${boneco.bloco}` : ""}
+          </p>
+          <h2>{boneco.nome}</h2>
+          <p className="pb-sinal" data-sinal={boneco.sinal ?? undefined}>
+            <span className="luz" data-sinal={boneco.sinal ?? undefined} aria-hidden="true" /> {textoDoSinal(boneco)} · {boneco.totalRegistros}{" "}
+            {boneco.totalRegistros === 1 ? "registro" : "registros"} · {boneco.totalPendencias} {boneco.totalPendencias === 1 ? "pendência" : "pendências"}
+          </p>
+        </div>
+        <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
+          <IconX size={18} aria-hidden="true" />
+        </button>
+      </div>
+      {aoVoltar && (
+        <button type="button" className="pb-voltar" onClick={aoVoltar}>
+          ← Painel geral
+        </button>
+      )}
+
+      {boneco.link ? (
+        <a className="pb-abrir" href={boneco.link} target="_blank" rel="noopener noreferrer">
+          Abrir chat <IconExternalLink size={16} aria-hidden="true" />
+        </a>
+      ) : (
+        <p className="pb-vazio">Sem link do chat ainda: cole abaixo.</p>
+      )}
+
+      <form
+        className="pb-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (mudou && !gravando) salvar();
+        }}
+      >
+        <label>
+          Etapa
+          <input value={etapa} onChange={(e) => setEtapa(e.target.value)} maxLength={200} placeholder="Em que ponto está (ex.: página no ar)" />
+        </label>
+        <fieldset>
+          <legend>Status</legend>
+          <div className="pb-opcoes" role="group" aria-label="Status">
+            {ETAPAS.map((s) => (
+              <button key={s} type="button" aria-pressed={status === s} data-etapa={s} onClick={() => setStatus(s)}>
+                {NOME_STATUS[s]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Desempenho</legend>
+          <div className="pb-opcoes" role="group" aria-label="Desempenho">
+            {DESEMPENHOS.map((d) => (
+              <button key={d} type="button" aria-pressed={desempenho === d} data-desempenho={d} onClick={() => setDesempenho(desempenho === d ? null : d)}>
+                {NOME_DESEMPENHO[d]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label>
+          Por quê
+          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="O motivo do desempenho" />
+        </label>
+        <label>
+          Link do chat
+          <input type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Cole aqui o link do chat (https://…)" />
+        </label>
+        <div className="pb-salvar">
+          <button type="submit" disabled={!mudou || gravando}>
+            {gravando ? "Salvando…" : "Salvar"}
+          </button>
+          {aviso && (
+            <span role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
+              {aviso.texto}
+            </span>
+          )}
+        </div>
+      </form>
+
+      <Registros titulo="Pendências" lista={boneco.pendencias} vazio="Nenhuma pendência." />
+      <Registros titulo="Últimos registros" lista={boneco.ultimos} vazio="Nenhum registro ainda." />
+      <p className="pb-origens">
+        Recebe os registros com origem: <strong>{boneco.origens.length ? boneco.origens.join(", ") : "nenhuma ainda"}</strong>
+      </p>
+    </div>
+  );
+}
+
+const ORDENS: { valor: OrdemDoPainel; nome: string }[] = [
+  { valor: "situacao", nome: "Parados e ruins primeiro" },
+  { valor: "parado", nome: "Mais dias parado" },
+  { valor: "pendencias", nome: "Mais pendências" },
+  { valor: "registros", nome: "Mais registros" },
+  { valor: "sala", nome: "Por sala" },
+  { valor: "nome", nome: "Por nome" },
+];
+
+function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: Boneco[] }) {
+  const [escolha, setEscolha] = useState<Record<number, string>>({});
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [gravando, iniciar] = useTransition();
+  const opcoes = ordenarBonecos(bonecos, "sala");
+  return (
+    <section className="pg-sem-dono" aria-labelledby="pg-sem-dono-titulo">
+      <h3 id="pg-sem-dono-titulo">
+        Sem dono <span>{registros.length}</span>
+      </h3>
+      <p className="pb-vazio">Registros cuja origem não bate com nenhum participante e que não dizem o bloco. Escolha quem responde por essa origem: os próximos caem sozinhos.</p>
+      {registros.length ? (
+        <ul>
+          {registros.map((r) => (
+            <li key={r.id} data-sem-dono={r.id}>
+              <p className="pg-origem">
+                <strong>{r.origem || "sem origem"}</strong> · {NOME_TIPO_REGISTRO[r.tipo]} · {r.quando}
+              </p>
+              <p>{r.texto}</p>
+              {r.origem && (
+                <div className="pg-dono">
+                  <select aria-label={`Participante para a origem ${r.origem}`} value={escolha[r.id] ?? ""} onChange={(e) => setEscolha({ ...escolha, [r.id]: e.target.value })}>
+                    <option value="">Escolher participante…</option>
+                    {opcoes.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.sala} · {b.nome}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!escolha[r.id] || gravando}
+                    onClick={() =>
+                      iniciar(async () => {
+                        const res = await darDono(Number(escolha[r.id]), r.origem);
+                        setAviso(res.ok ? `“${r.origem}” agora cai no participante escolhido.` : res.erro);
+                      })
+                    }
+                  >
+                    Dar dono
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pb-vazio">Nada sem dono.</p>
+      )}
+      {aviso && <p role="status">{aviso}</p>}
+    </section>
+  );
+}
+
+/** Minha mesa: todos os bonecos numa lista ordenável, com parados e ruins no topo, e a bandeja "Sem dono". */
+export function PainelGeral({ bonecos, semDono, aoFechar, aoAbrir }: { bonecos: Boneco[]; semDono: RegistroCurto[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
+  const [ordem, setOrdem] = useState<OrdemDoPainel>("situacao");
+  const lista = ordenarBonecos(bonecos, ordem);
+  return (
+    <div className="painel-geral">
+      <div className="pb-topo">
+        <div>
+          <p className="pb-rotulo">Minha mesa</p>
+          <h2>Painel geral</h2>
+          <p className="pb-sinal">
+            {bonecos.length} bonecos · {bonecos.filter((b) => b.sinal === "parado" || b.sinal === "atencao").length} parados ·{" "}
+            {bonecos.filter((b) => b.desempenho === "ruim").length} ruins
+          </p>
+        </div>
+        <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
+          <IconX size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <SemDono registros={semDono} bonecos={bonecos} />
+      <label className="pg-ordem">
+        Ordenar
+        <select value={ordem} onChange={(e) => setOrdem(e.target.value as OrdemDoPainel)}>
+          {ORDENS.map((o) => (
+            <option key={o.valor} value={o.valor}>
+              {o.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ol className="pg-lista">
+        {lista.map((b) => (
+          <li key={b.id}>
+            <button type="button" data-linha-boneco={b.id} onClick={() => aoAbrir(b)} data-sinal={b.sinal ?? undefined}>
+              <span className="luz" data-sinal={b.sinal ?? undefined} aria-hidden="true" />
+              <span className="pg-nome">
+                <strong>{b.nome}</strong>
+                <small>
+                  {b.sala}
+                  {b.mesa ? ` · ${b.mesa}` : ""} · {textoDoSinal(b)}
+                </small>
+              </span>
+              <span className="pg-num" title="registros">
+                {b.totalRegistros}
+              </span>
+              <span className="pg-num pg-pend" title="pendências">
+                {b.totalPendencias}
+              </span>
+              {b.desempenho ? (
+                <span className="pg-desempenho" data-desempenho={b.desempenho}>
+                  {NOME_DESEMPENHO[b.desempenho]}
+                </span>
+              ) : (
+                <span className="pg-desempenho" />
+              )}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

@@ -90,6 +90,10 @@ function tabelasDeExemplo(atrasoDataMs) {
     { id: 2, sala_id: null, origem: "chat avulso", tipo: "achado", texto: "Custo por lead caiu na semana", created_at: new Date(agora - 2 * 86_400_000).toISOString() },
     { id: 3, sala_id: null, origem: "Direção", tipo: "decisao", texto: "Meta do ano: 20 clientes ativos", created_at: new Date(agora - 1 * 86_400_000).toISOString() },
     { id: 4, sala_id: null, origem: "Radar", tipo: "resultado", texto: "Radar achou 3 ideias de infoproduto", created_at: new Date(agora - 4 * 86_400_000).toISOString() },
+    // Escritório: origem em caixa alta e com acento diferente cai no mesmo boneco; 10 e 20 dias dão zzz.
+    { id: 5, sala_id: null, origem: "painel de exemplo", tipo: "achado", texto: "Faturamento do mês fechou", created_at: new Date(agora - 10 * 86_400_000).toISOString() },
+    { id: 6, sala_id: null, origem: "SEQUENCIA 2.0", tipo: "pendencia", texto: "Gravar a aula 2", created_at: new Date(agora - 20 * 86_400_000).toISOString() },
+    { id: 7, sala_id: null, origem: "Pessoal avulso", bloco: "Pessoal", tipo: "achado", texto: "Chat avulso com bloco", created_at: new Date(agora - 1 * 86_400_000).toISOString() },
   ];
   tabelas.cerebro_registros = { ...tabelas.cerebro_registros, linhas: registros.length, registros, gravavel: true };
   tabelas.cerebro_links = { linhas: 1, registros: [{ id: 1, sala_id: 1, titulo: "Página do teste", url: "https://exemplo.com/teste", tipo: "site", ordem: 1 }], gravavel: true };
@@ -109,14 +113,19 @@ function tabelasDeExemplo(atrasoDataMs) {
   };
   tabelas.cerebro_salas.registros.forEach((sala) => (sala.bloco_id = sala.id <= 4 ? 2 : 1));
   tabelas.cerebro_participantes = {
-    linhas: 4,
+    linhas: 6,
     registros: [
       { id: 1, nome: "Direção", sala: "Direção", mesa: null, bloco_id: 6, origem: "Direção", status: "validado", ordem: 1 },
-      { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1 },
-      { id: 3, nome: "Sequência 2.0", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Sequência 2.0", status: "ideia", ordem: 2 },
-      { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1 },
-    ],
+      { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1, etapa: "Achando ideias", desempenho: "bom" },
+      { id: 3, nome: "Sequência 2.0", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Sequência 2.0", status: "ideia", ordem: 2, desempenho: "ruim", motivo_desempenho: "sem venda ainda" },
+      { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1, url_chat: "https://claude.ai/chat/exemplo" },
+      { id: 5, nome: "Painel de Exemplo", sala: "Financeiro", mesa: null, bloco_id: 1, origem: "Painel de Exemplo", status: "em_teste", ordem: 1 },
+      { id: 6, nome: "Você", sala: "CEO", mesa: null, bloco_id: 6, origem: "Você", status: "validado", ordem: 1 },
+    ].map((p) => ({ etapa: null, desempenho: null, motivo_desempenho: null, url_chat: null, atualizado_em: null, ...p })),
+    gravavel: true,
   };
+  // Conexões: um registro do Financeiro cita a Incubadora.
+  tabelas.cerebro_conexoes = { linhas: 1, registros: [{ id: 1, registro_id: 5, sala_origem: "Financeiro", sala_destino: "Incubadora" }] };
   tabelas.faturas = {
     ...tabelas.faturas,
     registros: [
@@ -125,6 +134,9 @@ function tabelasDeExemplo(atrasoDataMs) {
     ],
   };
   tabelas.leads = { ...tabelas.leads, registros: [{ id: "l1", created_at: new Date(agora).toISOString() }, { id: "l2", created_at: new Date(agora).toISOString() }] };
+  // E2E_DADOS: um .json com tabelas cerebro_* copiadas do banco, guardado fora do repositório, para conferir com dado real.
+  if (process.env.E2E_DADOS)
+    for (const [tabela, registros] of Object.entries(JSON.parse(readFileSync(process.env.E2E_DADOS, "utf8")))) tabelas[tabela] = { linhas: registros.length, registros, gravavel: true };
   return tabelas;
 }
 

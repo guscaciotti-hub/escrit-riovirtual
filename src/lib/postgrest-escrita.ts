@@ -1,7 +1,7 @@
 /**
  * Escrita no banco pela API do Supabase (PostgREST).
  *
- * Só grava nas quatro tabelas do escritório, e só nas colunas listadas abaixo.
+ * Só grava nas tabelas do escritório, e só nas colunas listadas abaixo.
  * Qualquer outra tabela ou coluna é recusada antes de sair qualquer pedido:
  * as tabelas do painel continuam só para leitura (ver postgrest.ts).
  *
@@ -16,6 +16,7 @@ const PERMISSOES = {
   cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto"], inserir: true, alterar: false, apagar: false },
   cerebro_salas: { colunas: ["estado", "etapa", "updated_at"], inserir: false, alterar: true, apagar: false },
   cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
+  cerebro_participantes: { colunas: ["etapa", "status", "desempenho", "motivo_desempenho", "url_chat", "origem", "atualizado_em"], inserir: false, alterar: true, apagar: false },
 } as const;
 
 export type TabelaGravavel = keyof typeof PERMISSOES;

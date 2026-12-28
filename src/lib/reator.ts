@@ -12,6 +12,7 @@
  * só aparecem no bloco Evoluze.
  */
 import { formatarDataCurta, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
+import { normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
 import { TIPOS_REGISTRO } from "./salas.ts";
 import type { FalhaGeral, TipoRegistro } from "./tipos.ts";
@@ -83,10 +84,10 @@ export interface Bloco {
   avisos: string[];
 }
 
-/** Duas salas do Cérebro que conversam (um registro de uma cita a outra). */
+/** Duas salas do escritório que conversam (um registro de uma cita a outra), pelo nome. */
 export interface ConexaoEntreSalas {
-  de: number;
-  para: number;
+  de: string;
+  para: string;
 }
 
 export type LeituraReator = { ok: true; blocos: Bloco[]; conexoes: ConexaoEntreSalas[] } | { ok: false; falha: FalhaGeral };
@@ -104,14 +105,6 @@ function numero(valor: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function separarOrigens(origem: unknown): string[] {
-  return typeof origem === "string"
-    ? origem
-        .split(",")
-        .map((o) => o.trim().toLowerCase())
-        .filter(Boolean)
-    : [];
-}
 
 export function statusValido(valor: unknown): Status | null {
   return (STATUS as readonly unknown[]).includes(valor) ? (valor as Status) : null;
@@ -195,7 +188,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
         mesa: typeof mesa === "string" && mesa ? mesa : null,
         status: statusValido(status),
         link: typeof url_chat === "string" && /^https?:\/\//i.test(url_chat) ? url_chat : null,
-        origens: typeof origem === "string" ? origem.split(",").map((o) => o.trim()).filter(Boolean) : [],
+        origens: origensEscritas(origem),
         registros: 0,
         pendencias: 0,
         ultimoRegistro: null,
@@ -225,10 +218,11 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
       const quando = lerDataDoBanco(created_at);
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem : "";
-      // o bloco escrito no próprio registro vale primeiro; depois a sala; depois a origem
+      const origemNormal = normalizarOrigem(origemTexto);
+      // ordem: 1) a coluna bloco do registro; 2) o bloco do participante achado pela origem; 3) o bloco da sala
       let blocoId: number | undefined = typeof blocoMarcado === "string" ? porNome.get(blocoMarcado.trim())?.id : undefined;
+      blocoId ??= blocoDaOrigem.get(origemNormal);
       if (blocoId === undefined && typeof sala_id === "number") blocoId = blocoDaSala.get(sala_id);
-      blocoId ??= blocoDaOrigem.get(origemTexto.trim().toLowerCase());
       if (blocoId === undefined && sala_id == null && origemTexto.trim() === "Direção") blocoId = direcao?.id;
       const bloco = blocoId === undefined ? undefined : blocos.get(blocoId);
       if (!bloco) continue;
@@ -237,7 +231,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
         const sala = salaPorId.get(sala_id);
         if (sala) sala.registros++;
       }
-      for (const p of donosDaOrigem.get(origemTexto.trim().toLowerCase()) ?? []) {
+      for (const p of donosDaOrigem.get(origemNormal) ?? []) {
         p.registros++;
         if (tipo === "pendencia") p.pendencias++;
         p.ultimoRegistro ??= formatarDataCurta(quando);
@@ -300,7 +294,8 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
   const conexoes: ConexaoEntreSalas[] = [];
   if (conexoesLidas.ok)
     for (const { sala_origem, sala_destino } of conexoesLidas.valor)
-      if (typeof sala_origem === "number" && typeof sala_destino === "number" && sala_origem !== sala_destino) conexoes.push({ de: sala_origem, para: sala_destino });
+      if (typeof sala_origem === "string" && typeof sala_destino === "string" && sala_origem.trim() && sala_destino.trim() && sala_origem.trim() !== sala_destino.trim())
+        conexoes.push({ de: sala_origem.trim(), para: sala_destino.trim() });
 
   return { ok: true, blocos: [...blocos.values()], conexoes };
 }

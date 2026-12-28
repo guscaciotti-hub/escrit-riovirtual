@@ -186,26 +186,66 @@ export const escritorio = ({ navegador, placar, porta }) =>
       await pagina.waitForURL(BASE + "/escritorio");
       await pagina.locator('[data-mapa="pronto"]').waitFor();
       confere(`o mapa aparece (${largura}px)`, true);
-      confere(`cabe na largura, sem rolagem de lado (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      const baloes = pagina.locator(".balao");
-      confere(`um balão por sala, com o nome (${largura}px)`, (await baloes.count()) === 6 && (await baloes.first().innerText()).includes("Teste Odonto"), String(await baloes.count()));
+      confere(`a página não rola de lado; o mapa rola na própria caixa (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      const bonecos = pagina.locator(".boneco");
+      confere(`um boneco por participante (${largura}px)`, (await bonecos.count()) === 6, String(await bonecos.count()));
+      confere(`as 10 placas das salas (${largura}px)`, (await pagina.locator(".placa").count()) === 10);
       if (largura > 1000) {
-        const sinais = await baloes.evaluateAll((els) => els.map((e) => `${e.dataset.sala}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz") ? "zzz" : ""}`));
-        confere("sinal pelos dias sem registro: 3 dias verde, 10 amarelo com zzz, 20 vermelho com zzz", sinais.includes("1:ok:") && sinais.includes("3:atencao:zzz") && sinais.includes("4:parado:zzz"), sinais.join(" "));
-        confere("o balão mostra a etapa", (await baloes.first().getAttribute("data-etapa")) === "em_teste" && (await baloes.first().innerText()).includes("em teste"));
+        const sinais = await bonecos.evaluateAll((els) => els.map((e) => `${e.dataset.boneco}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz")?.dataset.sinal ?? ""}`));
+        confere(
+          "sinal pela origem, sem diferenciar maiúscula e acento: Radar 4 dias ok, Painel 10 dias zzz amarelo, Sequência 20 dias zzz vermelho",
+          sinais.includes("2:ok:") && sinais.includes("5:atencao:atencao") && sinais.includes("3:parado:parado"),
+          sinais.join(" "),
+        );
+        confere("linha pontilhada entre Financeiro e Incubadora", (await pagina.locator('.mapa-ligacoes line[data-ligacao="Financeiro→Incubadora"]').count()) === 1);
         confere("o crédito da arte aparece", (await pagina.getByRole("link", { name: /LimeZu/ }).count()) === 1);
+        await pagina.getByRole("button", { name: "Aproximar" }).click();
+        confere("o zoom aproxima", (await pagina.locator(".mapa-zoom span").innerText()) !== "100%");
+        await pagina.getByRole("button", { name: "Ver o escritório inteiro" }).click();
       }
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
       await pagina.screenshot({ path: captura(nome) });
       if (largura > 1000) {
-        await baloes.nth(2).click();
-        await pagina.waitForURL(BASE + "/salas/3");
-        confere("tocar no balão abre a sala", true);
-        await pagina.getByRole("group", { name: "Etapa da sala" }).getByRole("button", { name: "validado" }).click();
-        await pagina.locator('[data-etapa="validado"][aria-pressed="true"]').waitFor();
+        // painel do boneco
+        await pagina.locator('[data-boneco="3"]').click();
+        const painel = pagina.locator('[data-painel-boneco="3"]');
+        await painel.waitFor();
+        const texto = await painel.innerText();
+        confere("tocar no boneco abre o painel com sala, mesa, registros e pendências", texto.includes("Sequência 2.0") && /mesa Infoprodutos/i.test(texto) && texto.includes("Gravar a aula 2") && /pendências/i.test(texto), texto.slice(0, 400).replace(/\n/g, " | "));
+        confere("sem link, o painel pede o link do chat", texto.includes("Sem link do chat ainda"));
+        await painel.getByLabel("Etapa").fill("Aula 2 gravando");
+        await painel.getByRole("group", { name: "Status" }).getByRole("button", { name: "em teste" }).click();
+        await painel.getByRole("group", { name: "Desempenho" }).getByRole("button", { name: "atenção" }).click();
+        await painel.getByLabel("Link do chat").fill("https://claude.ai/chat/novo");
+        await painel.getByRole("button", { name: "Salvar" }).click();
+        await painel.getByText("Salvo.").waitFor();
         const gravou = banco.escritas().at(-1);
-        confere("a etapa muda na página da sala e grava só a coluna etapa", gravou?.tabela === "cerebro_salas" && gravou.corpo?.etapa === "validado" && gravou.corpo?.estado === undefined, JSON.stringify(gravou?.corpo));
-        await pagina.screenshot({ path: captura("e3-etapa-na-sala") });
+        confere(
+          "salvar grava só as colunas do participante",
+          gravou?.tabela === "cerebro_participantes" && gravou.corpo?.etapa === "Aula 2 gravando" && gravou.corpo?.status === "em_teste" && gravou.corpo?.desempenho === "atencao" && gravou.corpo?.url_chat === "https://claude.ai/chat/novo" && gravou.corpo?.nome === undefined,
+          JSON.stringify(gravou),
+        );
+        await painel.locator('a.pb-abrir').waitFor();
+        confere("com link salvo aparece o botão Abrir chat", (await painel.getByRole("link", { name: /Abrir chat/ }).getAttribute("href")) === "https://claude.ai/chat/novo");
+        await pagina.screenshot({ path: captura("e3-painel-boneco") });
+        await pagina.keyboard.press("Escape");
+        // minha mesa: painel geral e Sem dono
+        await pagina.locator('[data-boneco="6"]').click();
+        const geral = pagina.locator(".painel-geral");
+        await geral.waitFor();
+        const linhas = await geral.locator("[data-linha-boneco]").evaluateAll((els) => els.map((e) => e.dataset.linhaBoneco));
+        confere("minha mesa abre o painel geral com todos, ruins e parados no topo", linhas.length === 6 && linhas[0] === "3" && linhas[1] === "5", linhas.join(","));
+        await geral.getByLabel("Ordenar").selectOption("nome");
+        const porNome = await geral.locator("[data-linha-boneco] strong").allInnerTexts();
+        confere("o painel geral ordena por nome", porNome[0] === "Direção", porNome.join(","));
+        const semDono = await geral.locator("[data-sem-dono]").evaluateAll((els) => els.map((e) => e.dataset.semDono));
+        confere("Sem dono: origem sem participante e sem bloco; com bloco não entra", semDono.join(",") === "2", semDono.join(","));
+        await geral.getByLabel("Participante para a origem chat avulso").selectOption("4");
+        await geral.getByRole("button", { name: "Dar dono" }).click();
+        await geral.getByText(/agora cai no participante/).waitFor();
+        const deu = banco.escritas().at(-1);
+        confere("dar dono acrescenta a origem no participante, sem apagar a antiga", deu?.tabela === "cerebro_participantes" && deu.corpo?.origem === "Instagram Reel,chat avulso", JSON.stringify(deu));
+        await pagina.screenshot({ path: captura("e3-painel-geral") });
       }
       await contexto.close();
     }

@@ -65,7 +65,7 @@ export const reator = ({ navegador, placar, porta }) =>
         confere("o bloco Pessoal não mostra nada de cliente", !/Clínica|Loja Exemplo|R\$/.test(pessoal), pessoal.slice(0, 200));
         await pagina.keyboard.press("Escape");
         const direcao = await pagina.locator('[data-bloco="Direção"]').innerText();
-        confere("registro da Direção sem sala entra no bloco Direção", direcao.includes("1") && direcao.includes("registro"), direcao);
+        confere("registro com origem da Direção entra no bloco Direção, mesmo com sala de outro bloco", direcao.includes("2") && direcao.includes("registro"), direcao);
 
         await pagina.getByRole("button", { name: "Rede neural" }).click();
         await pagina.locator("[data-area]").first().waitFor();

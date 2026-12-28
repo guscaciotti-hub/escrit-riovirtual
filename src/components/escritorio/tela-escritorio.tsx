@@ -1,38 +1,53 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
 import { useLeitura } from "@/components/comum/use-leitura";
 import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
 import { Moldura } from "@/components/moldura/moldura";
-import type { LeituraEscritorio } from "@/lib/escritorio";
-import { Mapa, NOME_ETAPA } from "./mapa";
+import type { Boneco, LeituraEscritorio } from "@/lib/escritorio";
+import { Mapa } from "./mapa";
+import { PainelDoBoneco, PainelGeral } from "./paineis";
 
-/** Página Escritório: espera a leitura e mostra o mapa com um boneco por sala. */
+type Aberto = { tipo: "geral" } | { tipo: "boneco"; id: number; doGeral: boolean } | null;
+
+/** Página Escritório: o mapa com um boneco por chat; tocar num boneco abre o painel dele, e a minha mesa abre o painel geral. */
 export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio> }) {
   const { leitura, atualizando, atualizar } = useLeitura(enviada);
+  const [aberto, setAberto] = useState<Aberto>(null);
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && setAberto(null);
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, []);
   if (leitura === null) return <EsperaDaLeitura secao="escritorio" />;
   if (!leitura.ok) return <TelaDeFalha secao="escritorio" falha={leitura.falha} atualizando={atualizando} aoTentar={atualizar} />;
+
+  const tocar = (b: Boneco) => setAberto(b.sala === "CEO" ? { tipo: "geral" } : { tipo: "boneco", id: b.id, doGeral: false });
+  const boneco = aberto?.tipo === "boneco" ? leitura.bonecos.find((b) => b.id === aberto.id) : undefined;
+
   return (
     <Moldura secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className="escritorio">
-        <p className="mapa-dica">Arraste o mapa para o lado para ver a sala da Direção.</p>
-        <Mapa salas={leitura.salas} />
+        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral.</p>
+        <Mapa bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} aoTocar={tocar} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         <p className="escritorio-legenda">
           <span className="luz" data-sinal="ok" /> registro nos últimos 7 dias
-          <span className="luz" data-sinal="atencao" /> 7 a 13 dias sem registro
-          <span className="luz" data-sinal="parado" /> 14 dias ou mais
-        </p>
-        <p className="escritorio-legenda">
-          Etapa:
-          {Object.entries(NOME_ETAPA).map(([valor, nome]) => (
-            <span key={valor} className="etapa-amostra" data-etapa={valor}>
-              {nome}
-            </span>
-          ))}
+          <span className="zzz-amostra" data-sinal="atencao">zzz</span> 7 a 13 dias parado
+          <span className="zzz-amostra" data-sinal="parado">zzz</span> 14 dias ou mais
+          <span className="ligacao-amostra" aria-hidden="true" /> salas que se citam
         </p>
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
+        <aside className={aberto ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
+          {aberto?.tipo === "geral" && (
+            <PainelGeral bonecos={leitura.bonecos} semDono={leitura.semDono} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
+          )}
+          {boneco && aberto?.tipo === "boneco" && (
+            <PainelDoBoneco key={boneco.id} boneco={boneco} aoFechar={() => setAberto(null)} aoVoltar={aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined} />
+          )}
+        </aside>
       </main>
     </Moldura>
   );
