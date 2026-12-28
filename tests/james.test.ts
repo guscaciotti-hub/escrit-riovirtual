@@ -21,7 +21,7 @@ describe("James", () => {
     expect(r.partes).toEqual({ caixa: 20, retencao: 12, aquisicao: null, execucao: null, foco: null });
     expect(r.metricas).toEqual({ leads_30d: 4 });
     expect([r.resumo, r.previsao, r.pergunta]).toEqual(["ok", null, "E agora?"]);
-    expect(textoParaOuvir(r)).toBe("ok Pergunta da semana: E agora?");
+    expect(textoParaOuvir(r)).toBe("Gustavo, sua nota agora é 100 de 100. ok E a pergunta da semana. E agora?");
   });
 
   it("o link da conversa só aceita https", () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { blocosDeFala } from "@/lib/fala";
 
 const lingua = (v: SpeechSynthesisVoice) => v.lang.replace("_", "-").toLowerCase();
 /** Nomes de vozes masculinas em português nos aparelhos mais comuns (iPhone, Mac, Windows, Android). */
@@ -70,8 +71,8 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
       const sessao = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (sessao) sessao.type = "playback";
       setErro(null);
-      // o Chrome corta falas longas: uma frase de cada vez, em fila
-      const partes = texto.match(/[^.!?]+[.!?]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [texto];
+      // o Chrome corta falas longas: blocos de poucas frases, em fila
+      const partes = blocosDeFala(texto);
       const montar = (comVoz: boolean) =>
         partes.map((parte, i) => {
           const frase = new SpeechSynthesisUtterance(parte);

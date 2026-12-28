@@ -9,11 +9,21 @@ import { Moldura } from "@/components/moldura/moldura";
 import { formatarDinheiro, formatarInteiro } from "@/lib/formato";
 import { METRICAS, NOME_DA_PARTE, PARTES, type LeituraJames, type RetratoJames } from "@/lib/james";
 import { salvarLinkDoJames } from "@/server/james-acoes";
+import { paraFala } from "@/lib/fala";
 import { useVozDoNavegador, vozesEmPortugues } from "./voz";
 
-/** O que o James fala ao tocar em "Ouvir o James". */
-export function textoParaOuvir(r: RetratoJames): string {
-  return [r.resumo, r.previsao && `Previsão: ${r.previsao}`, r.pergunta && `Pergunta da semana: ${r.pergunta}`].filter(Boolean).join(" ");
+/** O que o James fala ao tocar em "Ouvir o James": como quem conversa, não como quem lê uma tabela. */
+export function textoParaOuvir(r: RetratoJames, anterior?: RetratoJames | null): string {
+  const partes: string[] = [];
+  if (r.nota !== null) {
+    const d = anterior?.nota != null ? r.nota - anterior.nota : null;
+    const mudou = d === null || d === 0 ? (d === 0 ? " Igual ao último retrato." : "") : ` ${d > 0 ? "Subiu" : "Caiu"} ${Math.abs(d)} ${Math.abs(d) === 1 ? "ponto" : "pontos"} desde o último retrato.`;
+    partes.push(`Gustavo, sua nota agora é ${r.nota} de 100.${mudou}`);
+  }
+  if (r.resumo) partes.push(r.resumo);
+  if (r.previsao) partes.push(`Olhando para frente. ${r.previsao}`);
+  if (r.pergunta) partes.push(`E a pergunta da semana. ${r.pergunta}`);
+  return paraFala(partes.join(" "));
 }
 
 function Variacao({ agora, antes, unidade = "" }: { agora: number | null; antes: number | null | undefined; unidade?: string }) {
@@ -209,7 +219,7 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
             <div className="jm-acoes">
               {falarCom}
               {voz.disponivel && atual && textoParaOuvir(atual) && (
-                <button type="button" className="jm-botao jm-ouvir" onClick={() => (voz.falando ? voz.parar() : voz.falar(textoParaOuvir(atual)))} aria-pressed={voz.falando}>
+                <button type="button" className="jm-botao jm-ouvir" onClick={() => (voz.falando ? voz.parar() : voz.falar(textoParaOuvir(atual, anterior)))} aria-pressed={voz.falando}>
                   {voz.falando ? <IconPlayerStopFilled size={16} aria-hidden="true" /> : <IconVolume size={16} aria-hidden="true" />}
                   {voz.falando ? "Parar" : "Ouvir o James"}
                 </button>
