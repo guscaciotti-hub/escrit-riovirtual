@@ -43,7 +43,8 @@ function Palco({ blocos, conexoes, aberto, aoAbrir, toque }: { blocos: Bloco[] |
   const { cx, cy, R, r, estreito } = medidasDoAnel(tamanho.w, tamanho.h);
   const folga = Math.min(0.03, 6 / Math.max(R, 1)); // espaço entre um campo e outro, em radianos
   const meio = R * RAZAO_ROTULO;
-  const largura = Math.min(estreito ? 104 : 150, ((2 * Math.PI * meio) / n) * 0.8);
+  const largura = Math.min(estreito ? 120 : 200, ((2 * Math.PI * meio) / n) * 0.7);
+  const alturaDoTexto = estreito ? 8 : 10;
   const grafo = useMemo(() => (blocos ? montarGrafo(blocos, conexoes ?? []) : null), [blocos, conexoes]);
   const indiceAberto = lista.findIndex((b) => b.id === aberto);
   const rotulos = useRef<(HTMLElement | null)[]>([]);
@@ -121,6 +122,15 @@ function Palco({ blocos, conexoes, aberto, aoAbrir, toque }: { blocos: Bloco[] |
       {tamanho.w > 0 &&
         lista.map((bloco, i) => {
           const a = inicioDoCampo(i, n) + Math.PI / n;
+          // o nome corre em arco pela faixa de fora; na metade de baixo o arco vira para o texto ficar de pé
+          const deCima = Math.sin(a) < 0.01;
+          const giro = deCima ? a + Math.PI / 2 : a - Math.PI / 2;
+          const meioArco = largura / 2 / Math.max(meio, 1);
+          const flecha = meio * (1 - Math.cos(meioArco));
+          const altura = Math.ceil(flecha + alturaDoTexto + 6);
+          const x = meio * Math.sin(meioArco);
+          const y = deCima ? flecha / 2 : -flecha / 2;
+          const arco = `M ${-x} ${y} A ${meio} ${meio} 0 0 ${deCima ? 1 : 0} ${x} ${y}`;
           return (
             <button
               key={bloco.id}
@@ -131,12 +141,21 @@ function Palco({ blocos, conexoes, aberto, aoAbrir, toque }: { blocos: Bloco[] |
               className={estreito ? "reator-bloco compacto" : "reator-bloco"}
               data-bloco={bloco.nome}
               aria-pressed={bloco.id === aberto}
-              style={{ left: cx + Math.cos(a) * meio, top: cy + Math.sin(a) * meio, width: largura }}
+              style={{ left: cx + Math.cos(a) * meio, top: cy + Math.sin(a) * meio, width: largura, height: altura, transform: `translate(-50%, -50%) rotate(${giro}rad)` }}
               onClick={(e) => {
                 e.stopPropagation();
                 aoAbrir(bloco.id);
               }}
             >
+              <svg className="rb-arco" viewBox={`${-largura / 2} ${-altura / 2} ${largura} ${altura}`} aria-hidden="true">
+                <path id={`rb-arco-${bloco.id}`} d={arco} fill="none" />
+                <text dominantBaseline="middle" style={{ fontSize: alturaDoTexto }}>
+                  <textPath href={`#rb-arco-${bloco.id}`} startOffset="50%" textAnchor="middle">
+                    {bloco.nome.toUpperCase()}
+                    <tspan className="rb-arco-numero">{`  ${bloco.principal.valor}`}</tspan>
+                  </textPath>
+                </text>
+              </svg>
               <span className="rb-nome">{bloco.nome}</span>
               <span className="rb-numero">{bloco.principal.valor}</span>
               <span className="rb-rotulo">{bloco.principal.rotulo}</span>

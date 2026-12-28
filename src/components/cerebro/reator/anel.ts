@@ -13,8 +13,8 @@ export function medidasDoAnel(largura: number, altura: number) {
 
 /** O anel de vidro é uma faixa fina: o raio de dentro é 88% do de fora. */
 export const RAZAO_DENTRO = 0.88;
-/** Os nomes dos campos contornam a bola, por dentro do anel. */
-export const RAZAO_ROTULO = 0.765;
+/** Os nomes dos campos correm em arco pelo meio da faixa de vidro, junto da borda de fora. */
+export const RAZAO_ROTULO = 0.94;
 /** A bola do centro, onde fica o mapa de ligações. */
 export const RAZAO_BOLA = 0.64;
 

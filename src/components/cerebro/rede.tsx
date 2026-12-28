@@ -191,9 +191,9 @@ function Tracos({
     <>
       <defs>
         <radialGradient id={haloId}>
-          <stop offset="0" stopColor="#00c2c2" stopOpacity=".3" />
-          <stop offset=".55" stopColor="#00c2c2" stopOpacity=".09" />
-          <stop offset="1" stopColor="#00c2c2" stopOpacity="0" />
+          <stop offset="0" stopColor="#2a5bff" stopOpacity=".3" />
+          <stop offset=".55" stopColor="#2a5bff" stopOpacity=".09" />
+          <stop offset="1" stopColor="#2a5bff" stopOpacity="0" />
         </radialGradient>
       </defs>
       {geo.nos.map((no) => {

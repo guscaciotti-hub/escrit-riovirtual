@@ -554,7 +554,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsD
         pecas.forEach((p, i) => {
           const rot = els[i];
           if (!rot) return;
-          projetado.set(Math.cos(p.meio) * raioDosNomes, Math.sin(p.meio) * raioDosNomes, 0.1 + p.z * 0.3).project(camera);
+          projetado.set(Math.cos(p.meio) * raioDosNomes, Math.sin(p.meio) * raioDosNomes, p.z + 0.06).project(camera);
           const x = ((projetado.x + 1) / 2) * tela.w;
           const y = ((1 - projetado.y) / 2) * tela.h;
           rot.style.left = `${x.toFixed(1)}px`;

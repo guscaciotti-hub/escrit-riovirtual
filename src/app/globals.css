@@ -5,22 +5,22 @@
 @import "../estilos/paginas.css" layer(components);
 
 /*
- * Identidade da Evoluze, tema escuro.
+ * Identidade da marca pessoal do Gustavo (ônix, safira e gelo), tema escuro.
  * `static` publica todas as variáveis em :root, para poderem ser usadas
  * também fora das classes (em SVG e em estilos próprios).
  */
 @theme static {
-  --color-fundo: #0d2a31;
-  --color-fundo-suave: #12343c;
-  --color-ciano-claro: #164048;
-  --color-linha: #24474f;
-  --color-tinta: #eaf2f2;
-  --color-tinta-suave: #a9bbbf;
-  --color-ciano: #00c2c2;
-  --color-petroleo: #1fb5b1;
-  --color-petroleo-texto: #5fd3ce;
-  --color-sobre-petroleo: #0d2a31;
-  --color-superficie-escura: #081c21;
+  --color-fundo: #0a0b0f;
+  --color-fundo-suave: #0f1b3d;
+  --color-ciano-claro: #14255a;
+  --color-linha: #1e2c55;
+  --color-tinta: #f4f6fa;
+  --color-tinta-suave: #c9cfd8;
+  --color-ciano: #a9c7ff;
+  --color-petroleo: #2a5bff;
+  --color-petroleo-texto: #a9c7ff;
+  --color-sobre-petroleo: #f4f6fa;
+  --color-superficie-escura: #07080c;
   --color-alerta: #c9524a;
 
   --radius-selo: 6px;
@@ -32,17 +32,17 @@
 
 /* Fontes: `inline`, porque o valor aponta para a variável que o next/font põe no <html>. */
 @theme inline {
-  --font-display: var(--font-sora), "Segoe UI", system-ui, sans-serif;
-  --font-sans: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, sans-serif;
 }
 
 /* Fontes e traços usados pelos estilos próprios (src/estilos). */
 :root {
-  --fonte-titulo: var(--font-sora), "Segoe UI", system-ui, sans-serif;
-  --fonte-texto: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+  --fonte-titulo: var(--font-space-grotesk), "Segoe UI", system-ui, sans-serif;
+  --fonte-texto: var(--font-inter), "Segoe UI", system-ui, sans-serif;
   /* tinta-suave rebaixada: traço de área parada */
-  --quieto: rgb(169 187 191 / 0.4);
-  --quieto-forte: rgb(169 187 191 / 0.62);
+  --quieto: rgb(201 207 216 / 0.4);
+  --quieto-forte: rgb(201 207 216 / 0.62);
   --suave: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
