@@ -5,10 +5,18 @@
  */
 export function medidasDoAnel(largura: number, altura: number) {
   const estreito = largura < 600;
-  const R = estreito ? Math.min(largura * 0.47, altura * 0.42) : Math.min(largura * 0.4, altura * 0.46);
-  const r = R * (estreito ? 0.62 : 0.6);
-  return { cx: largura / 2, cy: altura / 2 + (estreito ? 0 : 10), R, r, estreito };
+  // o que gira por fora vai até ~1,22 R: o anel inteiro cabe no palco, sem corte
+  const R = Math.max(60, estreito ? Math.min(largura * 0.43, (altura / 2 - 12) / 1.22) : Math.min(largura * 0.36, (altura / 2 - 14) / 1.22));
+  const r = R * RAZAO_DENTRO;
+  return { cx: largura / 2, cy: altura / 2, R, r, estreito };
 }
+
+/** O anel de vidro é uma faixa fina: o raio de dentro é 88% do de fora. */
+export const RAZAO_DENTRO = 0.88;
+/** Os nomes dos campos contornam a bola, por dentro do anel. */
+export const RAZAO_ROTULO = 0.765;
+/** A bola do centro, onde fica o mapa de ligações. */
+export const RAZAO_BOLA = 0.64;
 
 /** Ângulo (em radianos) do início do campo i de n: o primeiro fica centrado no alto. */
 export function inicioDoCampo(i: number, n: number) {

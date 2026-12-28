@@ -6,16 +6,18 @@ import {
   Suspense,
   use,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { IconArrowRight, IconX } from "@tabler/icons-react";
-import type { Bloco, LeituraReator, Status } from "@/lib/reator";
+import type { Bloco, ConexaoEntreSalas, LeituraReator, Status } from "@/lib/reator";
 import { lerBlocosDoReator } from "@/server/cerebro-acoes";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import { TelaDeFalhaCurta } from "./falha";
-import { contornoDoCampo, inicioDoCampo, medidasDoAnel } from "./anel";
+import { contornoDoCampo, inicioDoCampo, medidasDoAnel, RAZAO_ROTULO } from "./anel";
+import { montarGrafo } from "./grafo";
 import { Nucleo } from "./nucleo";
 
 const NOME_STATUS: Record<Status, string> = {
@@ -26,7 +28,7 @@ const NOME_STATUS: Record<Status, string> = {
   abandonado: "abandonado",
 };
 
-function Palco({ blocos, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; aberto: number | null; aoAbrir: (id: number) => void; toque: number }) {
+function Palco({ blocos, conexoes, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; conexoes?: ConexaoEntreSalas[]; aberto: number | null; aoAbrir: (id: number) => void; toque: number }) {
   const palco = useRef<HTMLDivElement>(null);
   const [tamanho, setTamanho] = useState({ w: 0, h: 0 });
   useEffect(() => {
@@ -40,8 +42,9 @@ function Palco({ blocos, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; abe
   const n = Math.max(lista.length, 1);
   const { cx, cy, R, r, estreito } = medidasDoAnel(tamanho.w, tamanho.h);
   const folga = Math.min(0.03, 6 / Math.max(R, 1)); // espaço entre um campo e outro, em radianos
-  const meio = r + (R - r) * 0.54;
-  const largura = Math.min(estreito ? 128 : 160, ((2 * Math.PI * meio) / n) * 0.74);
+  const meio = R * RAZAO_ROTULO;
+  const largura = Math.min(estreito ? 104 : 150, ((2 * Math.PI * meio) / n) * 0.8);
+  const grafo = useMemo(() => (blocos ? montarGrafo(blocos, conexoes ?? []) : null), [blocos, conexoes]);
   const indiceAberto = lista.findIndex((b) => b.id === aberto);
   const rotulos = useRef<(HTMLElement | null)[]>([]);
   const abrirPorIndice = (i: number) => {
@@ -51,7 +54,7 @@ function Palco({ blocos, aberto, aoAbrir, toque }: { blocos: Bloco[] | null; abe
 
   return (
     <div className="reator-palco" ref={palco}>
-      <Nucleo toque={toque} campos={lista.length} ativo={indiceAberto >= 0 ? indiceAberto : null} rotulos={rotulos} aoCampo={abrirPorIndice} />
+      <Nucleo toque={toque} campos={lista.length} ativo={indiceAberto >= 0 ? indiceAberto : null} rotulos={rotulos} aoCampo={abrirPorIndice} grafo={grafo} />
       {tamanho.w > 0 && (
         <svg className="reator-anel" width={tamanho.w} height={tamanho.h} aria-hidden="true">
           <defs>
@@ -328,6 +331,7 @@ function Lido({
     <>
       <Palco
         blocos={lido.blocos}
+        conexoes={lido.conexoes}
         aberto={bloco?.id ?? null}
         aoAbrir={aoAbrir}
         toque={toque}

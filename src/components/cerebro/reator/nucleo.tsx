@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import { inicioDoCampo, medidasDoAnel } from "./anel";
+import { inicioDoCampo, medidasDoAnel, RAZAO_BOLA, RAZAO_ROTULO } from "./anel";
+import { posicionarGrafo, NOME_DO_TIPO, type Grafo } from "./grafo";
 
 // Cores do manual da marca pessoal: ônix no fundo, safira e gelo na energia.
 const ONIX = 0x07080c;
@@ -55,6 +56,8 @@ export interface PropsDoNucleo {
   rotulos: RefObject<(HTMLElement | null)[]>;
   /** Tocar numa peça do anel (fora do texto) abre o campo. */
   aoCampo: (indice: number) => void;
+  /** O mapa de ligações do centro. */
+  grafo: Grafo | null;
 }
 
 /**
@@ -65,7 +68,7 @@ export interface PropsDoNucleo {
  * No máximo 60 quadros por segundo, para quando a aba fica escondida, fica
  * parado para quem pede menos movimento e vira um desenho simples sem WebGL.
  */
-export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo) {
+export function Nucleo({ toque, campos, ativo, rotulos, aoCampo, grafo }: PropsDoNucleo) {
   const caixa = useRef<HTMLDivElement>(null);
   const suporte = useSyncExternalStore(nadaMuda, temWebGL, () => true);
   const [falhou, setFalhou] = useState(false);
@@ -256,7 +259,7 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
         });
         const tubo = new THREE.Mesh(
           guardar(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pontos, true), 240, i % 3 === 0 ? 0.014 : 0.009, 5, true)),
-          guardar(new THREE.MeshBasicMaterial({ color: cores[i % cores.length] ?? GELO, opacity: i % 4 === 0 ? 0.6 : 0.34, ...aditivo })),
+          guardar(new THREE.MeshBasicMaterial({ color: cores[i % cores.length] ?? GELO, opacity: i % 4 === 0 ? 0.32 : 0.16, ...aditivo })),
         );
         const g = new THREE.Group();
         g.add(tubo);
@@ -286,6 +289,55 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
       geoPo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       const po = new THREE.Points(geoPo, guardar(new THREE.PointsMaterial({ map: brilho, color: GELO, size: 0.045, opacity: 0.5, ...aditivo })));
       cena.add(po);
+
+      // ---------- o mapa de ligações (como o gráfico do Obsidian) ----------
+      const BOLA = RAIO_ANEL * RAZAO_BOLA;
+      const mapa = new THREE.Group();
+      mapa.position.z = 0.08;
+      cena.add(mapa);
+      const nosDoMapa = grafo?.nos ?? [];
+      const ligacoesDoMapa = grafo?.ligacoes ?? [];
+      const base = grafo ? posicionarGrafo(grafo, BOLA, (i) => -(inicioDoCampo(i, campos) + Math.PI / campos)) : [];
+      const vizinhos = nosDoMapa.map(() => new Set<number>());
+      for (const [a, b] of ligacoesDoMapa) {
+        vizinhos[a]?.add(b);
+        vizinhos[b]?.add(a);
+      }
+      const ESTILO = { bloco: [BRANCO, 0.34], sala: [SAFIRA, 0.24], local: [GELO, 0.2], chat: [GELO, 0.13] } as const;
+      const pontos = nosDoMapa.map((no) => {
+        const [cor, tam] = ESTILO[no.tipo];
+        const mat = guardar(new THREE.SpriteMaterial({ map: brilho, color: cor, opacity: 0.9, ...aditivo }));
+        const sp = new THREE.Sprite(mat);
+        sp.scale.setScalar(tam);
+        mapa.add(sp);
+        return { sp, mat, tam, luz: 1 };
+      });
+      const posLig = new Float32Array(ligacoesDoMapa.length * 6);
+      const corLig = new Float32Array(ligacoesDoMapa.length * 6);
+      const geoLig = guardar(new THREE.BufferGeometry());
+      geoLig.setAttribute("position", new THREE.BufferAttribute(posLig, 3));
+      geoLig.setAttribute("color", new THREE.BufferAttribute(corLig, 3));
+      mapa.add(new THREE.LineSegments(geoLig, guardar(new THREE.LineBasicMaterial({ vertexColors: true, ...aditivo, opacity: 0.85 }))));
+      const agora3 = nosDoMapa.map(() => new THREE.Vector3());
+      const naTela = nosDoMapa.map(() => ({ x: -999, y: -999 }));
+      // nomes que aparecem ao passar o mouse
+      const camadaDeNomes = document.createElement("div");
+      camadaDeNomes.className = "grafo-nomes";
+      camadaDeNomes.setAttribute("aria-hidden", "true");
+      el.appendChild(camadaDeNomes);
+      const nomes = nosDoMapa.map((no) => {
+        const s = document.createElement("span");
+        s.className = `grafo-nome tipo-${no.tipo}`;
+        s.innerHTML = "";
+        const titulo = document.createElement("b");
+        titulo.textContent = no.nome;
+        const sub = document.createElement("small");
+        sub.textContent = `${NOME_DO_TIPO[no.tipo]} · ${no.detalhe}`;
+        s.append(titulo, sub);
+        camadaDeNomes.appendChild(s);
+        return s;
+      });
+      let focoNoMapa: number | null = null;
 
       // feixe do núcleo até o campo aberto e a onda de cada toque
       const matFeixe = guardar(new THREE.MeshBasicMaterial({ color: BRANCO, opacity: 0, ...aditivo }));
@@ -325,9 +377,9 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
         // o centro do anel pode estar um pouco abaixo do meio do palco
         camera.setViewOffset(width, height, 0, height / 2 - medidas.cy, width, height);
         camera.updateProjectionMatrix();
-        nucleo.scale.setScalar((raioDentro.atual * 0.85) / RAIO);
-        tracos.scale.setScalar(raioDentro.atual / (RAIO_ANEL * 0.6));
-        for (const a of arcosDeDentro) a.scale.setScalar(raioDentro.atual * 0.88);
+        nucleo.scale.setScalar((RAIO_ANEL * RAZAO_BOLA * 0.95) / RAIO);
+        tracos.scale.setScalar((RAIO_ANEL * (RAZAO_BOLA + 0.04)) / (RAIO_ANEL * 0.56));
+        for (const a of arcosDeDentro) a.scale.setScalar(RAIO_ANEL * (RAZAO_BOLA + 0.015));
       };
       const observador = new ResizeObserver(ajustar);
       observador.observe(el);
@@ -349,9 +401,28 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
         alvo.x = (e.clientX / window.innerWidth - 0.5) * 0.9;
         alvo.y = (e.clientY / window.innerHeight - 0.5) * 0.7;
         foco = pecaEm(e.clientX, e.clientY);
-        renderer.domElement.style.cursor = foco === null ? "" : "pointer";
+        const caixaTela = renderer.domElement.getBoundingClientRect();
+        const mx = e.clientX - caixaTela.left;
+        const my = e.clientY - caixaTela.top;
+        let melhor: number | null = null;
+        let dMelhor = 18 * 18;
+        naTela.forEach((p, i) => {
+          const d = (p.x - mx) ** 2 + (p.y - my) ** 2;
+          if (d < dMelhor) {
+            dMelhor = d;
+            melhor = i;
+          }
+        });
+        focoNoMapa = melhor;
+        renderer.domElement.style.cursor = foco === null && focoNoMapa === null ? "" : "pointer";
       };
       const aoClicar = (e: MouseEvent) => {
+        const noTocado = focoNoMapa === null ? undefined : nosDoMapa[focoNoMapa];
+        if (noTocado) {
+          e.stopPropagation();
+          estado.current.aoCampo(noTocado.bloco);
+          return;
+        }
         const i = pecaEm(e.clientX, e.clientY);
         if (i === null) return;
         e.stopPropagation();
@@ -431,16 +502,59 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
         onda.scale.setScalar(0.4 + ondaT * RAIO_ANEL * 1.05);
         matOnda.opacity = ondaT < 1 ? (1 - ondaT) * 0.9 : 0;
 
+        // mapa: flutua de leve; ao passar o mouse, acende o ponto e as ligações dele
+        const destaque = focoNoMapa === null ? null : new Set([focoNoMapa, ...(vizinhos[focoNoMapa] ?? [])]);
+        const blocoAtivo = estado.current.ativo;
+        pontos.forEach((p, i) => {
+          const b = base[i];
+          const no = nosDoMapa[i];
+          if (!b || !no) return;
+          const fase = i * 1.7;
+          const v = agora3[i]!;
+          v.set(b.x + (parado ? 0 : Math.sin(t * 0.6 + fase) * 0.025), b.y + (parado ? 0 : Math.cos(t * 0.5 + fase) * 0.025), 0);
+          p.sp.position.copy(v);
+          const alvoLuz = destaque ? (destaque.has(i) ? 1.25 : 0.12) : blocoAtivo !== null ? (no.bloco === blocoAtivo ? 1.1 : 0.35) : 0.85;
+          p.luz += (alvoLuz - p.luz) * (parado ? 1 : 0.15);
+          p.mat.opacity = Math.min(1, p.luz);
+          p.sp.scale.setScalar(p.tam * (i === focoNoMapa ? 1.6 : 1) * (0.9 + p.luz * 0.15));
+        });
+        ligacoesDoMapa.forEach(([a, b], k) => {
+          const pa = agora3[a]!;
+          const pb = agora3[b]!;
+          posLig.set([pa.x, pa.y, pa.z, pb.x, pb.y, pb.z], k * 6);
+          const luz = Math.min(pontos[a]!.luz, pontos[b]!.luz) * (destaque && destaque.has(a) && destaque.has(b) ? 1 : 0.45);
+          const c = destaque && destaque.has(a) && destaque.has(b) ? [0.85, 0.92, 1] : [0.35, 0.5, 1];
+          corLig.set([c[0]! * luz, c[1]! * luz, c[2]! * luz, c[0]! * luz, c[1]! * luz, c[2]! * luz], k * 6);
+        });
+        geoLig.attributes.position!.needsUpdate = true;
+        geoLig.attributes.color!.needsUpdate = true;
+
         composer.render();
+
+        // posição na tela de cada ponto (para o mouse) e os nomes do destaque
+        pontos.forEach((p, i) => {
+          projetado.copy(p.sp.position).add(mapa.position).project(camera);
+          const x = ((projetado.x + 1) / 2) * tela.w;
+          const y = ((1 - projetado.y) / 2) * tela.h;
+          naTela[i] = { x, y };
+          const nome = nomes[i];
+          if (!nome) return;
+          const visivel = destaque?.has(i) ?? false;
+          nome.classList.toggle("visivel", visivel);
+          nome.classList.toggle("principal", i === focoNoMapa);
+          if (visivel) {
+            nome.style.left = `${x.toFixed(1)}px`;
+            nome.style.top = `${y.toFixed(1)}px`;
+          }
+        });
 
         // textos dos campos: em cima do meio da peça, já com a câmera do quadro
         const els = rotulos.current ?? [];
-        const ri = raioDentro.atual;
-        const meioRaio = ri + (RAIO_ANEL - ri) * 0.54;
+        const raioDosNomes = RAIO_ANEL * RAZAO_ROTULO;
         pecas.forEach((p, i) => {
           const rot = els[i];
           if (!rot) return;
-          projetado.set(Math.cos(p.meio) * meioRaio, Math.sin(p.meio) * meioRaio, p.z + 0.06).project(camera);
+          projetado.set(Math.cos(p.meio) * raioDosNomes, Math.sin(p.meio) * raioDosNomes, 0.1 + p.z * 0.3).project(camera);
           const x = ((projetado.x + 1) / 2) * tela.w;
           const y = ((1 - projetado.y) / 2) * tela.h;
           rot.style.left = `${x.toFixed(1)}px`;
@@ -483,13 +597,14 @@ export function Nucleo({ toque, campos, ativo, rotulos, aoCampo }: PropsDoNucleo
         composer.dispose();
         renderer.dispose();
         renderer.domElement.remove();
+        camadaDeNomes.remove();
       };
     });
     return () => {
       vivo = false;
       desfazer();
     };
-  }, [suporte, campos, rotulos]);
+  }, [suporte, campos, rotulos, grafo]);
 
   return <div className="nucleo" ref={caixa} data-nucleo={modo} />;
 }

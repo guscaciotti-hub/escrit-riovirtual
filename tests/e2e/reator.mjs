@@ -27,6 +27,22 @@ export const reator = ({ navegador, placar, porta }) =>
       await pagina.waitForTimeout(600);
       await pagina.screenshot({ path: captura(nome) });
 
+      if (largura > 1000) {
+        // o mapa do centro: passar o mouse num ponto acende as ligações e mostra os nomes
+        const palco = await pagina.locator(".reator-palco").boundingBox();
+        let achou = false;
+        if (palco)
+          for (let dy = -150; dy <= 150 && !achou; dy += 12)
+            for (let dx = -150; dx <= 150 && !achou; dx += 12) {
+              await pagina.mouse.move(palco.x + palco.width / 2 + dx, palco.y + palco.height / 2 + dy);
+              achou = (await pagina.locator(".grafo-nome.principal").count()) > 0;
+            }
+        confere("passar o mouse num ponto do mapa mostra o nome e as ligações", achou && (await pagina.locator(".grafo-nome.visivel").count()) >= 2);
+        await pagina.waitForTimeout(500);
+        await pagina.screenshot({ path: captura(`${nome}-mapa`) });
+        await pagina.mouse.move(5, 5);
+      }
+
       await evoluze.click();
       const painel = pagina.locator(".reator-lateral.aberto");
       await painel.waitFor();

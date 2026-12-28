@@ -83,7 +83,13 @@ export interface Bloco {
   avisos: string[];
 }
 
-export type LeituraReator = { ok: true; blocos: Bloco[] } | { ok: false; falha: FalhaGeral };
+/** Duas salas do Cérebro que conversam (um registro de uma cita a outra). */
+export interface ConexaoEntreSalas {
+  de: number;
+  para: number;
+}
+
+export type LeituraReator = { ok: true; blocos: Bloco[]; conexoes: ConexaoEntreSalas[] } | { ok: false; falha: FalhaGeral };
 
 const REGISTROS_NO_PAINEL = 20;
 
@@ -120,7 +126,7 @@ export function inicioDoMes(agora: Date): { dia: string; instante: string } {
 
 export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<LeituraReator> {
   const mes = inicioDoMes(agora);
-  const [blocosLidos, salas, participantes, registros, clientes, faturas, leads] = await Promise.all([
+  const [blocosLidos, salas, participantes, registros, clientes, faturas, leads, conexoesLidas] = await Promise.all([
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat", order: "ordem.asc,id.asc", limit: 500 }),
@@ -128,6 +134,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
     lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "nome.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
     lerLinhas(acesso, "leads", { select: "id", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
+    lerLinhas(acesso, "cerebro_conexoes", { select: "sala_origem,sala_destino", order: "id.asc", limit: 2000 }),
   ]);
 
   if (!blocosLidos.ok) {
@@ -286,5 +293,11 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
     if (!bloco.fontes.length) bloco.fontes.push("Nada ligado ainda: nenhum chat nem sala aponta para este bloco.");
   }
 
-  return { ok: true, blocos: [...blocos.values()] };
+  // Ligações entre salas, para o mapa do centro. Se a tabela não responder, o mapa fica sem elas.
+  const conexoes: ConexaoEntreSalas[] = [];
+  if (conexoesLidas.ok)
+    for (const { sala_origem, sala_destino } of conexoesLidas.valor)
+      if (typeof sala_origem === "number" && typeof sala_destino === "number" && sala_origem !== sala_destino) conexoes.push({ de: sala_origem, para: sala_destino });
+
+  return { ok: true, blocos: [...blocos.values()], conexoes };
 }
