@@ -18,6 +18,7 @@ function vozEmPortugues(): SpeechSynthesisVoice | null {
 export function useVozDoNavegador(aoFalarPalavra: () => void) {
   const [voz, setVoz] = useState<SpeechSynthesisVoice | null>(null);
   const [falando, setFalando] = useState(false);
+  const [temFala, setTemFala] = useState(false);
   const palavra = useRef(aoFalarPalavra);
   useEffect(() => {
     palavra.current = aoFalarPalavra;
@@ -25,10 +26,11 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
 
   useEffect(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const achar = () => setVoz(vozEmPortugues());
-    achar();
+    const achar = () => (setTemFala(true), setVoz(vozEmPortugues()));
+    const t = setTimeout(achar, 0);
     window.speechSynthesis.addEventListener("voiceschanged", achar);
     return () => {
+      clearTimeout(t);
       window.speechSynthesis.removeEventListener("voiceschanged", achar);
       window.speechSynthesis.cancel();
     };
@@ -42,14 +44,18 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
     (texto: string) => {
       if (!texto.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const fala = window.speechSynthesis;
-      fala.cancel();
+      // no celular (iPhone e Android) a fala só sai se começar dentro do próprio toque:
+      // nada de esperar, e cancelar só se já houver algo tocando
+      if (fala.speaking || fala.pending) fala.cancel();
       setErro(null);
+      const celular = window.matchMedia?.("(pointer: coarse)").matches ?? false;
       // o Chrome corta falas longas: uma frase de cada vez, em fila
       const partes = texto.match(/[^.!?]+[.!?]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [texto];
       const montar = (comVoz: boolean) =>
         partes.map((parte, i) => {
           const frase = new SpeechSynthesisUtterance(parte);
-          const v = comVoz ? (vozEmPortugues() ?? voz) : null;
+          // no celular, só a língua: escolher a voz à mão às vezes deixa o Android e o iPhone mudos
+          const v = comVoz && !celular ? (vozEmPortugues() ?? voz) : null;
           if (v) frase.voice = v;
           frase.lang = v?.lang ?? "pt-BR";
           frase.pitch = 0.8; // um pouco mais grave
@@ -69,14 +75,13 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
             // a voz escolhida falhou: tenta de novo com a voz padrão do navegador
             if (tentarSemVoz && i === 0) return void tocar(montar(false), false);
             setFalando(false);
-            setErro("O navegador não conseguiu falar. Confira se o som do computador está ligado.");
+            setErro("O navegador não conseguiu falar. Confira o volume e, no iPhone, se a chave do modo silencioso está desligada.");
           };
           fala.speak(frase);
         });
         fala.resume(); // o Chrome às vezes fica pausado e não toca nada
       };
-      // falar logo depois de cancel() às vezes é ignorado pelo Chrome
-      setTimeout(() => tocar(montar(true), true), 80);
+      tocar(montar(true), !celular);
     },
     [voz],
   );
@@ -87,5 +92,6 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
     setFalando(false);
   }, []);
 
-  return { disponivel: voz !== null, falando, falar, parar, erro };
+  // no celular a lista de vozes às vezes chega vazia, mas a fala em pt-BR funciona assim mesmo
+  return { disponivel: voz !== null || temFala, falando, falar, parar, erro };
 }

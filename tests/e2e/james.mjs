@@ -13,6 +13,15 @@ export const james = ({ navegador, placar, porta }) =>
     ]) {
       const contexto = await navegador.newContext({ viewport: { width: largura, height: altura }, permissions: ["clipboard-read", "clipboard-write"] });
       const pagina = await contexto.newPage();
+      // conta as falas pedidas ao navegador e se saíram dentro do próprio toque (exigência do celular)
+      await pagina.addInitScript(() => {
+        window.__falas = [];
+        const original = window.speechSynthesis.speak.bind(window.speechSynthesis);
+        window.speechSynthesis.speak = (u) => {
+          window.__falas.push({ texto: u.text, lang: u.lang, noToque: navigator.userActivation?.isActive ?? null });
+          return original(u);
+        };
+      });
       const erros = ouvirErros(pagina);
       await entrar(pagina, BASE);
       await pagina.goto(`${BASE}/james`);
@@ -22,6 +31,9 @@ export const james = ({ navegador, placar, porta }) =>
       confere(`o painel começa fechado: só vídeo, nota e botões (${largura}px)`, !(await pagina.locator(".jm-partes").isVisible()) && !(await pagina.locator(".jm-instrucoes").isVisible()));
       await pagina.waitForTimeout(400);
       await pagina.screenshot({ path: captura(`${nome}-fechado`) });
+      await pagina.getByRole("button", { name: "Ouvir o James" }).click();
+      const falas = await pagina.evaluate(() => window.__falas);
+      confere(`Ouvir o James pede a fala na hora do toque, em pt-BR (${largura}px)`, falas.length >= 1 && falas.every((f) => f.lang.toLowerCase().startsWith("pt")) && falas[0].noToque !== false, JSON.stringify(falas).slice(0, 200));
       await pagina.getByText("Abrir painel").click();
       await pagina.getByText("Configurar James", { exact: true }).click();
       confere(`nota atual com a seta de quanto subiu (${largura}px)`, textoNota.includes("55") && textoNota.includes("+7"), textoNota.replace(/\n/g, " "));
