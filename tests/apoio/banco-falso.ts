@@ -121,7 +121,10 @@ function ordenar(linhas: Record<string, unknown>[], ordem: string | undefined): 
   });
 }
 
-export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, TabelaFalsa>): BancoFalso {
+/**
+ * @param arte arquivos da pasta de arte (Storage), por caminho: "escritorio-arte/x.png"
+ */
+export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, TabelaFalsa>, arte: Record<string, Uint8Array> = {}): BancoFalso {
   const pedidos: PedidoRegistrado[] = [];
 
   async function responder(pedido: Request): Promise<Response> {
@@ -147,7 +150,8 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       }
     }
 
-    if (partes[0] !== "rest" || partes[1] !== "v1" || partes.length !== 3) return json(404, { message: "rota desconhecida" });
+    const doStorage = partes[0] === "storage" && partes[1] === "v1" && partes[2] === "object";
+    if (!doStorage && (partes[0] !== "rest" || partes[1] !== "v1" || partes.length !== 3)) return json(404, { message: "rota desconhecida" });
 
     // Autenticação, com a regra de cada tipo de chave.
     if (registro.apikey !== chaveAceita) return json(401, { message: "Invalid API key" });
@@ -155,6 +159,12 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       if (registro.authorization !== null) return json(401, { message: "chave nova não vai em Authorization" });
     } else if (registro.authorization !== `Bearer ${chaveAceita}`) {
       return json(401, { message: "falta Authorization" });
+    }
+
+    if (doStorage) {
+      if (pedido.method !== "GET") return json(405, { message: "o teste só lê a arte" });
+      const arquivo = arte[partes.slice(3).join("/")];
+      return arquivo ? new Response(new Blob([new Uint8Array(arquivo)]), { headers: { "content-type": "image/png" } }) : json(400, { statusCode: "404", error: "not_found", message: "Object not found" });
     }
 
     const dados = tabelas[tabela];

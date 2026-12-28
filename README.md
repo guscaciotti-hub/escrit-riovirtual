@@ -115,3 +115,9 @@ npm run test:e2e
 | `src/components/` | As peças das telas. |
 | `src/estilos/` | Estilos das telas, com as cores e fontes da marca. |
 | `tests/` | Testes. |
+
+## Escritório em pixel art (Etapa 3, em andamento)
+
+- O mapa fica em `src/mapa/escritorio.json`, no formato do Tiled, com as camadas `chao`, `paredes`, `moveis` e `sobre`. Ele é gerado por `python3 mapa/gerar.py`, e a prévia sai com `python3 mapa/gerar.py PASTA_DO_ZIP`.
+- Para editar no Tiled, ponha `Room_Builder_Office_32x32.png` e `Modern_Office_32x32.png` (do pacote Modern Office da LimeZu) na pasta `src/mapa/` e abra o `escritorio.json`. As imagens não vão para o repositório: o `.gitignore` barra arquivos `.png`.
+- A arte é comprada e a licença não deixa distribuir os arquivos. Por isso ela fica na pasta privada `escritorio-arte` do Supabase (Storage) e o site a entrega por `/arte/<arquivo>`, só para quem entrou.

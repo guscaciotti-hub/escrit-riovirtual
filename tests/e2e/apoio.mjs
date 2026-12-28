@@ -1,7 +1,8 @@
 // Peças comuns às partes do teste de navegador: o banco de mentira com a
 // estrutura do arquivo de áreas real, o site já compilado e o placar.
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,7 +99,7 @@ function tabelasDeExemplo(atrasoDataMs) {
  */
 export async function criarCenario({ porta, atrasoDataMs = 1500 }) {
   const tabelas = tabelasDeExemplo(atrasoDataMs);
-  const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, tabelas);
+  const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, tabelas, arteDeTeste());
   const servidorBanco = await banco.servir();
   const BASE = `http://127.0.0.1:${porta}`;
 
@@ -227,3 +228,50 @@ export async function abrirDetalhes(pagina) {
  * Deixa de fora o conteúdo de uma área aberta, que é lido à parte, quando ela abre.
  */
 export const pedidosDoRetrato = (banco) => banco.pedidos.filter((p) => p.consulta.limit === "1").length;
+
+/** PNG de uma cor só, para o teste não depender da arte comprada (que não fica no repositório). */
+function pngLiso(largura, altura, [r, g, b, a]) {
+  const crc = (buf) => {
+    let c = ~0;
+    for (const byte of buf) {
+      c ^= byte;
+      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+    }
+    return ~c >>> 0;
+  };
+  const pedaco = (tipo, dados) => {
+    const cab = Buffer.alloc(8);
+    cab.writeUInt32BE(dados.length, 0);
+    cab.write(tipo, 4, "ascii");
+    const fim = Buffer.alloc(4);
+    fim.writeUInt32BE(crc(Buffer.concat([cab.subarray(4), dados])), 0);
+    return Buffer.concat([cab, dados, fim]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(largura, 0);
+  ihdr.writeUInt32BE(altura, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  const linha = Buffer.alloc(1 + largura * 4);
+  for (let x = 0; x < largura; x++) linha.set([r, g, b, a], 1 + x * 4);
+  const bruto = Buffer.concat(Array.from({ length: altura }, () => linha));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pedaco("IHDR", ihdr), pedaco("IDAT", deflateSync(bruto)), pedaco("IEND", Buffer.alloc(0))]);
+}
+
+/**
+ * A arte que o banco falso entrega. Com ESCRITORIO_ARTE apontando para a pasta
+ * do .zip descompactado, usa a arte de verdade (para ver e capturar a tela);
+ * sem ela, imagens de uma cor só do mesmo tamanho.
+ */
+function arteDeTeste() {
+  const real = process.env.ESCRITORIO_ARTE;
+  const arquivos = {
+    "Room_Builder_Office_32x32.png": ["1_Room_Builder_Office/Room_Builder_Office_32x32.png", 512, 448, [120, 110, 100, 255]],
+    "Modern_Office_32x32.png": ["Modern_Office_32x32.png", 512, 1696, [0, 0, 0, 0]],
+  };
+  return Object.fromEntries(
+    Object.entries(arquivos).map(([nome, [caminho, w, h, cor]]) => [
+      `escritorio-arte/${nome}`,
+      real && existsSync(path.join(real, caminho)) ? readFileSync(path.join(real, caminho)) : pngLiso(w, h, cor),
+    ]),
+  );
+}

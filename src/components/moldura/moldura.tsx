@@ -6,6 +6,7 @@ import { Leitura, type LeituraDaTela } from "./leitura";
 const PAGINAS = [
   { secao: "cerebro", href: "/", nome: "Cérebro" },
   { secao: "salas", href: "/salas", nome: "Salas" },
+  { secao: "escritorio", href: "/escritorio", nome: "Escritório" },
 ] as const;
 
 export type Secao = (typeof PAGINAS)[number]["secao"];

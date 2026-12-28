@@ -755,3 +755,38 @@
     min-width: 0;
   }
 }
+
+/* ----------------------------------------------- escritório em pixel art */
+.escritorio {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+.mapa {
+  position: relative;
+  width: 100%;
+  /* pixel art fica nítida em múltiplos inteiros: até 2x o tamanho do mapa */
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.mapa canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 8px;
+}
+.mapa[data-mapa="lendo"] canvas,
+.mapa[data-mapa="sem-arte"] canvas {
+  background: var(--color-fundo-suave);
+}
+.mapa-aviso {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 22px;
+}

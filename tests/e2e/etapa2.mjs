@@ -1,4 +1,5 @@
 // Etapa 2: a página de cada sala (com edição na tela) e o conteúdo real das áreas do Cérebro, com a busca.
+import { CHAVE_SECRETA_NOVA } from "../apoio/chaves.ts";
 import { captura, comSitePronto, entrar, esperarTotal, ouvirErros } from "./apoio.mjs";
 
 const TABELAS_DO_ESCRITORIO = new Set(["cerebro_itens", "cerebro_registros", "cerebro_salas", "cerebro_links"]);
@@ -165,4 +166,32 @@ export const cerebroConteudo = ({ navegador, placar, porta }) =>
     confere("o Cérebro não grava nada", banco.escritas().length === 0);
     confere("nenhum erro no console", erros.length === 0, erros.join(" | "));
     await contexto.close();
+  });
+
+export const escritorio = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta }, async (cenario) => {
+    const { confere } = placar;
+    const { BASE, banco } = cenario;
+    placar.secao("Etapa 3. Escritório em pixel art");
+    confere("sem login a arte não sai", (await cenario.semSeguir("/arte/Modern_Office_32x32.png")).status !== 200);
+    for (const [largura, altura, nome] of [
+      [1280, 800, "e3-escritorio"],
+      [390, 844, "e3-escritorio-celular"],
+    ]) {
+      const contexto = await navegador.newContext({ viewport: { width: largura, height: altura } });
+      const pagina = await contexto.newPage();
+      const erros = ouvirErros(pagina);
+      await entrar(pagina, BASE);
+      await pagina.getByRole("link", { name: "Escritório" }).click();
+      await pagina.waitForURL(BASE + "/escritorio");
+      await pagina.locator('[data-mapa="pronto"]').waitFor();
+      confere(`o mapa aparece (${largura}px)`, true);
+      confere(`cabe na largura, sem rolagem de lado (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
+      await pagina.screenshot({ path: captura(nome) });
+      await contexto.close();
+    }
+    const daArte = banco.pedidos.filter((p) => p.tabela === "object");
+    confere("a arte vem da pasta privada, pela chave do servidor", daArte.length >= 2 && daArte.every((p) => p.apikey === CHAVE_SECRETA_NOVA), String(daArte.length));
+    confere("e não fica pública no site", !(await cenario.semSeguir("/Modern_Office_32x32.png")).ok);
   });
