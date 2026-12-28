@@ -33,6 +33,7 @@ describe("leitura pelo PostgREST", () => {
         prefer: "count=exact",
         apikey: CHAVE_SECRETA_NOVA,
         authorization: null,
+        corpo: null,
       },
     ]);
   });

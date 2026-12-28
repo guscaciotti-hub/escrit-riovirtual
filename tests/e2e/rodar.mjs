@@ -21,6 +21,7 @@ import { voltar, peloLink, dataLenta } from "./reabrir.mjs";
 import { falhaParcial, falhaTotal, bancoMudo } from "./falhas.mjs";
 import { semInternet, semInternetCaminhos, semInternetLarguras } from "./sem-internet.mjs";
 import { aberturaCortada, corteNaLeitura, telaDeErro, wifiSemInternet } from "./conexao-cortada.mjs";
+import { cerebroConteudo, salas } from "./etapa2.mjs";
 
 const PARTES = {
   principal,
@@ -41,6 +42,8 @@ const PARTES = {
   "abertura-cortada": aberturaCortada,
   "wifi-sem-internet": wifiSemInternet,
   "tela-de-erro": telaDeErro,
+  salas,
+  "cerebro-conteudo": cerebroConteudo,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

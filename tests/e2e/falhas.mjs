@@ -1,5 +1,5 @@
 // O que aparece quando o banco falha: em parte, por inteiro, ou sem responder.
-import { captura, comPontos, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
+import { abrirDetalhes, captura, comPontos, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
 
 const TAMANHOS = [
   ["celular pequeno", 320, 568],
@@ -68,6 +68,7 @@ export const falhaParcial = ({ navegador, placar, porta }) =>
 
     confere("o total fala só do que foi lido", (await pagina.locator(".res-heroi").innerText()).includes("registros lidos"), await pagina.locator(".res-heroi").innerText());
     await pagina.locator(`[data-area="${semNada.id}"]`).first().click();
+    await abrirDetalhes(pagina);
     await pagina.locator(`[data-tabela="${semNada.id}:0"]`).waitFor();
     const painel = await pagina.locator(".painel").innerText();
     confere("o painel da área sem leitura diz que nenhuma tabela foi lida", painel.includes("Nenhuma tabela pôde ser lida") && (await pagina.locator(".pn-total .num").count()) === 0, painel.slice(0, 120));

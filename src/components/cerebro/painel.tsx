@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useRef, type PointerEvent, type RefObject } from "react";
-import { IconAlertTriangle, IconCircleDashed, IconX } from "@tabler/icons-react";
-import type { RetratoArea, RetratoTabela } from "@/lib/tipos";
+import { Suspense, use, useId, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { IconAlertTriangle, IconCircleDashed, IconRefresh, IconX } from "@tabler/icons-react";
+import type { ConteudoArea, RetratoArea, RetratoTabela } from "@/lib/tipos";
 import { cx, plural } from "@/components/comum/classes";
 import { Aprox, Numero } from "@/components/comum/numero";
 import { TELA_LARGA, datasQueFaltam, estadoDaLinha } from "./estado";
+import { Carregando } from "@/components/comum/carregando";
+import { Blocos } from "./blocos";
 import { Legenda } from "./legenda";
 
 /** Quantos pixels a folha precisa ser puxada para baixo, no celular, para fechar. */
@@ -28,6 +30,8 @@ export function Painel({
   apontada,
   aoApontar,
   aoFechar,
+  conteudo,
+  aoTentarDeNovo,
 }: {
   id: string;
   ref: RefObject<HTMLElement | null>;
@@ -37,8 +41,13 @@ export function Painel({
   apontada: string | null;
   aoApontar: (chave: string | null) => void;
   aoFechar: (peloTeclado: boolean) => void;
+  /** O conteúdo da área mostrada, pedido quando ela foi aberta. */
+  conteudo: Promise<ConteudoArea> | undefined;
+  aoTentarDeNovo: () => void;
 }) {
   const tituloId = useId();
+  // aberto uma vez, os detalhes técnicos continuam abertos ao trocar de área
+  const [tecnicoAberto, setTecnicoAberto] = useState(false);
   const arrasto = useRef<{ y0: number; dy: number } | null>(null);
 
   function pegar(e: PointerEvent<HTMLElement>) {
@@ -117,18 +126,56 @@ export function Painel({
           </div>
           {/* a chave faz a lista voltar ao topo quando a área muda */}
           <div className="pn-rolagem" key={area.id}>
-            <ul className="tabelas">
-              {area.tabelas.map((t) => (
-                <LinhaTabela key={t.chave} tabela={t} apontada={apontada === t.chave} aoApontar={aoApontar} />
-              ))}
-            </ul>
-            <div className="pn-rodape">
-              <Legenda vivoAteDias={vivoAteDias} comEstimativa={area.aproximado} />
-            </div>
+            <Suspense fallback={<LendoConteudo />}>
+              {conteudo ? <ConteudoDaArea enviado={conteudo} aoTentarDeNovo={aoTentarDeNovo} /> : <LendoConteudo />}
+            </Suspense>
+            <details className="tecnico" open={tecnicoAberto} onToggle={(e) => setTecnicoAberto(e.currentTarget.open)}>
+              <summary>Detalhes técnicos</summary>
+              <ul className="tabelas">
+                {area.tabelas.map((t) => (
+                  <LinhaTabela key={t.chave} tabela={t} apontada={apontada === t.chave} aoApontar={aoApontar} />
+                ))}
+              </ul>
+              <div className="pn-rodape">
+                <Legenda vivoAteDias={vivoAteDias} comEstimativa={area.aproximado} />
+              </div>
+            </details>
           </div>
         </>
       )}
     </section>
+  );
+}
+
+function LendoConteudo() {
+  return (
+    <div className="pn-conteudo pn-lendo" data-conteudo="lendo">
+      <Carregando rotulo="Lendo" />
+    </div>
+  );
+}
+
+/** O que há dentro da área, lido do banco quando ela abre. */
+function ConteudoDaArea({ enviado, aoTentarDeNovo }: { enviado: Promise<ConteudoArea>; aoTentarDeNovo: () => void }) {
+  const conteudo = use(enviado);
+  if (!conteudo.ok) {
+    return (
+      <div className="pn-conteudo" data-conteudo="falha" role="alert">
+        <p className="bc-nota">
+          <IconAlertTriangle className="ico" aria-hidden="true" />
+          {conteudo.mensagem}
+        </p>
+        <button type="button" className="botao" onClick={aoTentarDeNovo}>
+          <IconRefresh className="ico" aria-hidden="true" />
+          Tentar de novo
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="pn-conteudo" data-conteudo="pronto">
+      <Blocos blocos={conteudo.blocos} />
+    </div>
   );
 }
 

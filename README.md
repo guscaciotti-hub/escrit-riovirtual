@@ -2,15 +2,19 @@
 
 Sistema separado do painel, que lê o mesmo banco no Supabase e mostra a empresa inteira num lugar só. Tem duas páginas:
 
-- **Cérebro**: a rede de áreas da empresa, com o total de registros de cada uma. Tocar numa área abre as tabelas dela, com a contagem e a data do registro mais recente.
-- **Salas**: as frentes de trabalho. Nesta etapa é só a lista vinda do banco; o mapa e o conteúdo de cada sala entram nas próximas etapas.
+- **Cérebro**: a rede de áreas da empresa, com o total de registros de cada uma. Tocar numa área abre o conteúdo dela (registros dos chats, faturas, campanhas, leads, cartões atrasados…); a lista de tabelas com a contagem fica em "Detalhes técnicos". A busca no topo procura uma palavra nos registros, nos itens das salas, nos clientes e nas campanhas.
+- **Salas**: as frentes de trabalho. Cada sala tem a própria página (`/salas/1`, `/salas/2`…), com resumo, o que existe, o que foi decidido, o que falta decidir, a linha do tempo e os links. Tudo se edita na tela, e o botão "Levar para a Direção" copia um resumo da sala.
 
 A pasta `_antigo/` guarda o escritório anterior, que foi descartado. Nada de lá é usado.
 
 ## O que o sistema faz e não faz com o banco
 
 - Só **lê** as tabelas que já existiam. Não altera nem apaga nada.
-- Só **escreve** nas três tabelas criadas para ele: `cerebro_salas`, `cerebro_itens` e `cerebro_registros`. Na etapa atual ainda não escreve em nenhuma.
+- Só **escreve** nas tabelas criadas para ele, e só nas colunas listadas em `src/lib/postgrest-escrita.ts`:
+  - `cerebro_itens`: cria, edita e apaga itens das salas;
+  - `cerebro_registros`: só cria (a decisão tomada na sala vira um registro do tipo decisão);
+  - `cerebro_salas`: só muda o estado;
+  - `cerebro_links`: cria e apaga links.
 - Toda leitura acontece no servidor. A chave do banco fica em variável de ambiente e nunca vai para o navegador nem para este repositório.
 - Sem entrar com a senha, nenhuma página e nenhum dado aparece.
 

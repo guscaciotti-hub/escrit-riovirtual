@@ -1,6 +1,6 @@
 // A internet cai e volta com o escritório aberto: nenhuma tela pode dar lugar
 // à página de erro do navegador, e o que foi pedido acontece quando ela volta.
-import {
+import { pedidosDoRetrato, abrirDetalhes,
   SENHA, abrirCerebro, adiantar, avisoSemInternet as aviso, botaoAtualizar, captura, comSitePronto, config, dormir,
   esperarRecargaNaEntrada, esperarTotal, ouvirErros, reabrirAba,
 } from "./apoio.mjs";
@@ -33,23 +33,24 @@ export const semInternet = ({ navegador, placar, porta }) =>
     await dormir(800); // a primeira leitura termina inteira
 
     placar.secao("1. A conexão cai e volta, sem ninguém tocar em nada");
-    let antes = banco.pedidos.length;
+    let antes = pedidosDoRetrato(banco);
     await semRede(pagina);
     await aviso(pagina).getByText("Sem internet").waitFor();
     confere("o aviso aparece no topo e o Cérebro continua na tela", await naTela());
     confere("o botão Atualizar dá lugar ao aviso; a hora da leitura fica", (await botaoAtualizar(pagina).count()) === 0 && (await pagina.locator("[data-lido-em]:visible").count()) === 1);
     await pagina.screenshot({ path: captura("9-sem-internet-celular") });
     await pagina.locator(`[data-area="${outraArea.id}"]:visible`).first().click();
+    await abrirDetalhes(pagina);
     await pagina.locator(`[data-tabela="${outraArea.id}:0"]`).waitFor();
     confere("dá para abrir uma área com o que já foi lido", (await pagina.locator(".painel").innerText()).includes(outraArea.nome));
     await comRede(pagina);
     await botaoAtualizar(pagina).waitFor();
     await dormir(1200);
     confere("a conexão volta, o aviso sai e o botão reaparece", (await pagina.getByText("Sem internet").count()) === 0);
-    confere("conferir a conexão não lê o banco", banco.pedidos.length === antes, `${banco.pedidos.length - antes} pedidos`);
+    confere("conferir a conexão não lê o banco", pedidosDoRetrato(banco) === antes, `${pedidosDoRetrato(banco) - antes} pedidos`);
 
     placar.secao("2. A aba é reaberta sem internet, com a leitura vencida");
-    antes = banco.pedidos.length;
+    antes = pedidosDoRetrato(banco);
     await semRede(pagina);
     await aviso(pagina).getByText("Sem internet").waitFor();
     for (let i = 0; i < 3; i++) {
@@ -62,20 +63,20 @@ export const semInternet = ({ navegador, placar, porta }) =>
     await comRede(pagina);
     await esperarTotal(pagina, cenario.totalEsperado());
     await dormir(1200);
-    confere("na volta ela se atualiza sozinha, com uma leitura só para as três reaberturas", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos, uma leitura são ${POR_LEITURA}`);
+    confere("na volta ela se atualiza sozinha, com uma leitura só para as três reaberturas", pedidosDoRetrato(banco) - antes === POR_LEITURA, `${pedidosDoRetrato(banco) - antes} pedidos, uma leitura são ${POR_LEITURA}`);
 
     placar.secao("3. Atualizar com a conexão caindo no caminho");
     // O navegador só descobre que caiu quando o pedido falha: é o caso do Wi-Fi ligado e sem internet.
-    antes = banco.pedidos.length;
+    antes = pedidosDoRetrato(banco);
     await pagina.route("**/*", (rota) => rota.abort("internetdisconnected"));
     await botaoAtualizar(pagina).click();
     await aviso(pagina).getByText("Sem internet").waitFor();
-    confere("o pedido falha, o aviso aparece e a tela fica", (await naTela()) && banco.pedidos.length === antes);
+    confere("o pedido falha, o aviso aparece e a tela fica", (await naTela()) && pedidosDoRetrato(banco) === antes);
     tabelas[primeira].linhas += 1000;
     await pagina.unroute("**/*");
     await esperarTotal(pagina, cenario.totalEsperado());
     await dormir(1200);
-    confere("e a leitura pedida acontece quando dá, uma vez só", banco.pedidos.length - antes === POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+    confere("e a leitura pedida acontece quando dá, uma vez só", pedidosDoRetrato(banco) - antes === POR_LEITURA, `${pedidosDoRetrato(banco) - antes} pedidos`);
 
     placar.secao("4. Trocar de página sem internet, com a leitura vencida");
     await pagina.keyboard.press("Escape");
@@ -84,7 +85,7 @@ export const semInternet = ({ navegador, placar, porta }) =>
     await pagina.getByRole("link", { name: "Cérebro" }).click();
     await esperarTotal(pagina, cenario.totalEsperado());
     await dormir(800);
-    antes = banco.pedidos.length;
+    antes = pedidosDoRetrato(banco);
     await semRede(pagina);
     await aviso(pagina).getByText("Sem internet").waitFor();
     await adiantar(pagina, 11_000);
@@ -172,19 +173,19 @@ export const semInternetCaminhos = ({ navegador, placar, porta }) =>
     await pagina.screenshot({ path: captura("9d-falha-com-hora") });
     await reabrirAba(pagina);
     await dormir(400);
-    let antes = banco.pedidos.length;
+    let antes = pedidosDoRetrato(banco);
     await adiantar(pagina, 11_000);
     await reabrirAba(pagina);
     await dormir(800);
-    confere("reaberta depois de um tempo, tenta de novo; se falhar outra vez, para por aí", banco.pedidos.length - antes > 0 && banco.pedidos.length - antes <= cenario.POR_LEITURA && (await pagina.locator(".falha:visible").count()) === 1, `${banco.pedidos.length - antes} pedidos`);
+    confere("reaberta depois de um tempo, tenta de novo; se falhar outra vez, para por aí", pedidosDoRetrato(banco) - antes > 0 && pedidosDoRetrato(banco) - antes <= cenario.POR_LEITURA && (await pagina.locator(".falha:visible").count()) === 1, `${pedidosDoRetrato(banco) - antes} pedidos`);
     for (const t of Object.values(tabelas)) delete t.erroStatus;
-    antes = banco.pedidos.length;
+    antes = pedidosDoRetrato(banco);
     await adiantar(pagina, 11_000);
     await reabrirAba(pagina);
     await esperarTotal(pagina, cenario.totalEsperado());
     confere("com o banco de volta, o Cérebro aparece sem ninguém tocar em nada", (await pagina.locator(".falha:visible").count()) === 0);
     await dormir(600);
-    confere("com uma leitura só", banco.pedidos.length - antes === cenario.POR_LEITURA, `${banco.pedidos.length - antes} pedidos`);
+    confere("com uma leitura só", pedidosDoRetrato(banco) - antes === cenario.POR_LEITURA, `${pedidosDoRetrato(banco) - antes} pedidos`);
     await semRede(pagina);
     await aviso(pagina).getByText("Sem internet").waitFor();
     await pagina.screenshot({ path: captura("9e-sem-internet-computador") });

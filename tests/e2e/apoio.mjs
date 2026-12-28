@@ -70,7 +70,25 @@ function tabelasDeExemplo(atrasoDataMs) {
     registros: ["Teste Odonto", "Evoluze Local", "EUA", "SaaS", "Evoluze a empresa", "Base"].map((nome, i) => ({
       id: i + 1, nome, estado: "aberta", canal: null, ordem: i + 1, arquivada: false,
     })),
+    gravavel: true,
   };
+  // Conteúdo das salas (exemplos ilustrativos). As tabelas do escritório aceitam escrita; as do painel, não.
+  const itens = [
+    { id: 1, sala_id: 1, tipo: "dentro", texto: "Página de captura no ar", ordem: 1, resolvido: false },
+    { id: 2, sala_id: 1, tipo: "definido", texto: "Público: dentistas de São Paulo", ordem: 2, resolvido: true },
+    { id: 3, sala_id: 1, tipo: "falta", texto: "Preço do teste", ordem: 3, resolvido: false },
+    { id: 4, sala_id: 1, tipo: "falta", texto: "Quem atende os leads", ordem: 4, resolvido: false },
+    { id: 5, sala_id: 1, tipo: "participante", texto: "Direção", ordem: 5, resolvido: false },
+    { id: 6, sala_id: 3, tipo: "falta", texto: "Abrir empresa nos EUA", ordem: 1, resolvido: false },
+  ].map((i) => ({ ...i, created_at: new Date(agora - 86_400_000).toISOString(), updated_at: new Date(agora - 86_400_000).toISOString() }));
+  tabelas.cerebro_itens = { linhas: itens.length, registros: itens, gravavel: true };
+  const registros = [
+    { id: 1, sala_id: 1, origem: "Direção", tipo: "decisao", texto: "Teste Odonto começa pelo Meta Ads", created_at: new Date(agora - 3 * 86_400_000).toISOString() },
+    { id: 2, sala_id: null, origem: "chat avulso", tipo: "achado", texto: "Custo por lead caiu na semana", created_at: new Date(agora - 2 * 86_400_000).toISOString() },
+  ];
+  tabelas.cerebro_registros = { ...tabelas.cerebro_registros, linhas: registros.length, registros, gravavel: true };
+  tabelas.cerebro_links = { linhas: 1, registros: [{ id: 1, sala_id: 1, titulo: "Página do teste", url: "https://exemplo.com/teste", tipo: "site", ordem: 1 }], gravavel: true };
+  tabelas.clientes = { ...tabelas.clientes, registros: [{ id: "c1", nome: "Clínica Odonto Exemplo", status: "ativo", plataforma: "Meta", valor_mensal: 1500 }] };
   return tabelas;
 }
 
@@ -196,3 +214,16 @@ export function ouvirErros(pagina) {
   pagina.on("pageerror", (e) => erros.push(String(e)));
   return erros;
 }
+
+/** Abre "Detalhes técnicos" no painel da área, onde fica a lista de tabelas. Fica aberto ao trocar de área. */
+export async function abrirDetalhes(pagina) {
+  const detalhes = pagina.locator("details.tecnico").first();
+  await detalhes.waitFor({ state: "attached" });
+  if (!(await detalhes.evaluate((d) => d.open))) await detalhes.locator("summary").click();
+}
+
+/**
+ * Quantos pedidos a leitura dos números do Cérebro fez (todos pedem uma linha só).
+ * Deixa de fora o conteúdo de uma área aberta, que é lido à parte, quando ela abre.
+ */
+export const pedidosDoRetrato = (banco) => banco.pedidos.filter((p) => p.consulta.limit === "1").length;

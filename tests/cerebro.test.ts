@@ -282,15 +282,21 @@ describe("lista de salas", () => {
     { id: 2, nome: "Evoluze Local", estado: "parcial", canal: "whatsapp", ordem: 2, arquivada: false },
   ];
 
-  it("lê só as colunas da lista, na ordem certa, sem as arquivadas", async () => {
-    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, { cerebro_salas: { linhas: 2, registros: SALAS } });
+  it("lê só as colunas da lista, na ordem certa, sem as arquivadas, com as pendências de cada sala", async () => {
+    const ITENS = [
+      { id: 1, sala_id: 2, tipo: "falta", resolvido: false },
+      { id: 2, sala_id: 2, tipo: "falta", resolvido: false },
+      { id: 3, sala_id: 2, tipo: "falta", resolvido: true },
+      { id: 4, sala_id: 1, tipo: "definido", resolvido: false },
+    ];
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, { cerebro_salas: { linhas: 2, registros: SALAS }, cerebro_itens: { linhas: 4, registros: ITENS } });
     const lido = await listarSalas({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     expect(lido).toEqual({
       ok: true,
       lidoEmHora: "08:07",
       salas: [
-        { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null },
-        { id: 2, nome: "Evoluze Local", estado: "parcial", canal: "whatsapp" },
+        { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null, pendencias: 0 },
+        { id: 2, nome: "Evoluze Local", estado: "parcial", canal: "whatsapp", pendencias: 2 },
       ],
     });
     expect(banco.pedidos).toEqual([
@@ -300,6 +306,7 @@ describe("lista de salas", () => {
         consulta: { arquivada: "is.false", select: "id,nome,estado,canal", order: "ordem.asc,id.asc", limit: "200" },
         prefer: null,
       }),
+      expect.objectContaining({ metodo: "GET", tabela: "cerebro_itens", consulta: { tipo: "eq.falta", resolvido: "is.false", select: "sala_id", order: "id.asc", limit: "5000" } }),
     ]);
     expect(banco.escritas()).toEqual([]);
   });

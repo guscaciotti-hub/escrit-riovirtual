@@ -5,7 +5,7 @@ import path from "node:path";
 import { CHAVE_SECRETA_NOVA } from "../apoio/chaves.ts";
 import { conferirSenha, lerHashSenha } from "../../src/lib/senha.ts";
 import { derivarChaveSessao, emitirToken } from "../../src/lib/sessao-token.ts";
-import { RAIZ, SENHA, captura, comPontos, config, criarCenario, dormir, esperarRecargaNaEntrada, esperarTotal, ouvirErros } from "./apoio.mjs";
+import { abrirDetalhes, RAIZ, SENHA, captura, comPontos, config, criarCenario, dormir, esperarRecargaNaEntrada, esperarTotal, ouvirErros } from "./apoio.mjs";
 
 const CELULAR = { width: 390, height: 844 };
 
@@ -217,6 +217,7 @@ async function cerebroNoCelular({ placar, cenario, pagina, codigoDaSenha }) {
   const noGrande = pagina.locator(`[data-area="${areaGrande.id}"]`).first();
   confere("antes do toque, nenhuma tabela está na tela", (await pagina.locator("[data-tabela]").count()) === 0);
   await noGrande.click();
+  await abrirDetalhes(pagina);
   const linhaGrande = pagina.locator(`[data-tabela="${chaveGrande}"]`).first();
   await linhaGrande.waitFor();
   confere("tocar na área abre o painel com as tabelas dela", (await noGrande.getAttribute("aria-expanded")) === "true" && (await pagina.locator("[data-tabela]").count()) === areaGrande.tabelas.length);
@@ -299,6 +300,7 @@ async function noComputador({ placar, pagina, errosDeConsole }) {
   // Pela lista da visão geral: abre o painel da área na coluna ao lado.
   const penultima = config.areas[config.areas.length - 2];
   await pagina.locator(".res-area").nth(config.areas.length - 2).click();
+  await abrirDetalhes(pagina);
   await pagina.locator(`[data-tabela="${penultima.id}:0"]`).first().waitFor();
   confere("a lista da visão geral abre o painel da área", (await pagina.locator(`[data-area="${penultima.id}"]`).first().getAttribute("aria-expanded")) === "true" && (await pagina.locator(".pn-titulo").innerText()).trim() === penultima.nome);
   await pagina.locator(`[data-tabela="${penultima.id}:0"]`).first().hover();
@@ -365,7 +367,7 @@ function oQueOBancoRecebeu({ placar, cenario }) {
   placar.secao("9. O que o banco recebeu");
   confere("o banco foi mesmo consultado", banco.pedidos.length > cenario.POR_LEITURA * 4, `${banco.pedidos.length} pedidos`);
   confere("nenhum pedido de escrita", banco.escritas().length === 0, JSON.stringify(banco.escritas().slice(0, 2)));
-  confere("só GET e HEAD", banco.pedidos.every((p) => p.metodo === "GET" || p.metodo === "HEAD"));
+  confere("só GET e HEAD (este caminho só olha, não edita nada)", banco.pedidos.every((p) => p.metodo === "GET" || p.metodo === "HEAD"));
   confere("toda consulta levou a chave no cabeçalho apikey", banco.pedidos.every((p) => p.apikey === CHAVE_SECRETA_NOVA));
   const foraDaLista = [...new Set(banco.pedidos.map((p) => p.tabela))].filter((t) => !NOMES_TECNICOS.includes(t));
   confere("só tabelas do arquivo de áreas e a de salas", foraDaLista.length === 0, foraDaLista.join(","));

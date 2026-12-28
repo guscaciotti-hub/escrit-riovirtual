@@ -1,0 +1,168 @@
+// Etapa 2: a página de cada sala (com edição na tela) e o conteúdo real das áreas do Cérebro, com a busca.
+import { captura, comSitePronto, entrar, esperarTotal, ouvirErros } from "./apoio.mjs";
+
+const TABELAS_DO_ESCRITORIO = new Set(["cerebro_itens", "cerebro_registros", "cerebro_salas", "cerebro_links"]);
+
+/** Espera a sala ser lida de novo depois de uma gravação e o texto aparecer no bloco. */
+const noBloco = (pagina, bloco, texto) => pagina.locator(`[data-bloco="${bloco}"]:visible`).getByText(texto, { exact: true });
+
+export const salas = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta }, async (cenario) => {
+    const { confere } = placar;
+    const { BASE, banco, tabelas } = cenario;
+    const contexto = await navegador.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+    const pagina = await contexto.newPage();
+    const erros = ouvirErros(pagina);
+    pagina.on("dialog", (d) => d.accept());
+    await entrar(pagina, BASE);
+    await esperarTotal(pagina, cenario.totalEsperado());
+
+    placar.secao("Etapa 2. Lista de salas");
+    await pagina.goto(BASE + "/salas");
+    await pagina.locator("[data-sala]").first().waitFor();
+    confere("cada sala é um link para a sua página", (await pagina.locator('a[href="/salas/1"]').count()) === 1 && (await pagina.locator('a[href="/salas/6"]').count()) === 1);
+    confere("mostra as pendências de cada sala", (await pagina.locator('[data-sala="1"]').innerText()).includes("2 pendências") && (await pagina.locator('[data-sala="3"]').innerText()).includes("1 pendência"));
+    await pagina.locator('a[href="/salas/1"]').click();
+    await pagina.waitForURL(BASE + "/salas/1");
+
+    placar.secao("Etapa 2. Página da sala (/salas/1, no celular)");
+    await pagina.locator("[data-resumo]").waitFor();
+    confere("topo com resumo de uma linha", (await pagina.locator("[data-resumo]").innerText()).startsWith("Sala aberta · 1 decidido · 2 pendências · último registro em"));
+    confere("número de pendências no topo", (await pagina.locator("[data-pendencias]").innerText()).trim() === "2 pendências");
+    confere("quatro blocos: existe, decidido, falta decidir e linha do tempo", (await pagina.locator("[data-bloco]").evaluateAll((els) => els.map((e) => e.dataset.bloco).join(","))) === "dentro,definido,falta,registros");
+    confere("os itens do banco em cada bloco", (await noBloco(pagina, "dentro", "Página de captura no ar").count()) === 1 && (await noBloco(pagina, "falta", "Preço do teste").count()) === 1);
+    confere("linha do tempo com o registro da sala", (await pagina.locator("[data-bloco=registros]").innerText()).includes("Teste Odonto começa pelo Meta Ads"));
+    confere("links como botões, abrindo em outra aba", (await pagina.locator('a.sl-link[href="https://exemplo.com/teste"][target="_blank"][rel~="noopener"]').count()) === 1);
+    confere("cabe na largura do celular, sem rolagem de lado", await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await pagina.screenshot({ path: captura("e2-sala-celular"), fullPage: true });
+
+    placar.secao("Etapa 2. Editar na tela");
+    const novo = pagina.locator('[data-bloco="falta"] .sl-novo input');
+    await novo.fill("Nome do produto");
+    await novo.press("Enter");
+    await noBloco(pagina, "falta", "Nome do produto").waitFor();
+    confere("adicionar item em falta decidir", tabelas.cerebro_itens.registros.some((i) => i.texto === "Nome do produto" && i.tipo === "falta" && i.sala_id === 1));
+    confere("as pendências sobem para 3", (await pagina.locator("[data-pendencias]").innerText()).trim() === "3 pendências");
+
+    // decidir: vira registro do tipo decisão e o item passa para "já decidido"
+    const preco = pagina.locator('[data-item="3"]');
+    await preco.getByRole("button", { name: "Decidir" }).click();
+    await preco.locator("textarea").fill("R$ 97 no lançamento");
+    await preco.getByRole("button", { name: "Registrar decisão" }).click();
+    await noBloco(pagina, "definido", "Preço do teste: R$ 97 no lançamento").waitFor();
+    confere("decidir move o item para o que foi decidido", (await pagina.locator('[data-bloco="falta"] [data-item="3"]').count()) === 0);
+    const decisao = tabelas.cerebro_registros.registros.find((r) => r.texto === "Preço do teste: R$ 97 no lançamento");
+    confere("e grava um registro do tipo decisão, ligado à sala", decisao?.tipo === "decisao" && decisao?.sala_id === 1 && decisao?.origem === "Escritório Virtual", JSON.stringify(decisao));
+    confere("o registro aparece no alto da linha do tempo", (await pagina.locator("[data-bloco=registros] [data-registro]").first().innerText()).includes("R$ 97 no lançamento"));
+
+    // marcar como resolvido sem decidir
+    const quem = pagina.locator('[data-item="4"]');
+    await quem.getByRole("checkbox").click();
+    await pagina.locator('[data-item="4"] [role=checkbox][aria-checked="true"]').waitFor();
+    confere("marcar como resolvido", tabelas.cerebro_itens.registros.find((i) => i.id === 4)?.resolvido === true);
+    confere("resolvido sai da conta de pendências", (await pagina.locator("[data-pendencias]").innerText()).trim() === "1 pendência");
+
+    // editar e apagar
+    const existe = pagina.locator('[data-item="1"]');
+    await existe.getByRole("button", { name: "Editar item" }).click();
+    await existe.locator("textarea").fill("Página de captura no ar, com formulário");
+    await existe.getByRole("button", { name: "Salvar" }).click();
+    await noBloco(pagina, "dentro", "Página de captura no ar, com formulário").waitFor();
+    confere("editar item", tabelas.cerebro_itens.registros.find((i) => i.id === 1)?.texto === "Página de captura no ar, com formulário");
+    await pagina.locator('[data-item="1"]').getByRole("button", { name: /^Apagar/ }).click();
+    await pagina.locator('[data-item="1"]').waitFor({ state: "detached" });
+    confere("apagar item (pede confirmação)", !tabelas.cerebro_itens.registros.some((i) => i.id === 1));
+
+    // estado da sala
+    await pagina.getByRole("group", { name: "Estado da sala" }).getByRole("button", { name: "parcial" }).click();
+    await pagina.locator('[aria-pressed="true"]', { hasText: "parcial" }).waitFor();
+    confere("mudar o estado da sala", tabelas.cerebro_salas.registros.find((s) => s.id === 1)?.estado === "parcial");
+
+    // links
+    await pagina.getByRole("button", { name: "Editar links" }).click();
+    await pagina.getByLabel("Nome do link").fill("Chat de Direção");
+    await pagina.getByLabel("Endereço").fill("https://claude.ai/chat/exemplo");
+    await pagina.getByLabel("Tipo").selectOption("chat");
+    await pagina.getByRole("button", { name: "Adicionar link" }).click();
+    await pagina.locator('a.sl-link[href="https://claude.ai/chat/exemplo"]').waitFor();
+    confere("adicionar link", tabelas.cerebro_links.registros.some((l) => l.titulo === "Chat de Direção" && l.tipo === "chat" && l.sala_id === 1));
+    await pagina.getByLabel("Nome do link").fill("Ruim");
+    await pagina.getByLabel("Endereço").fill("javascript:alert(1)");
+    await pagina.getByRole("button", { name: "Adicionar link" }).click();
+    await pagina.waitForTimeout(400);
+    confere("endereço que não é https não entra", !tabelas.cerebro_links.registros.some((l) => l.titulo === "Ruim"));
+    await pagina.getByRole("button", { name: "Remover o link Página do teste" }).click();
+    await pagina.locator('a.sl-link[href="https://exemplo.com/teste"]').waitFor({ state: "detached" });
+    confere("remover link", !tabelas.cerebro_links.registros.some((l) => l.id === 1));
+    await pagina.getByRole("button", { name: "Parar de editar links" }).click();
+
+    placar.secao("Etapa 2. Levar para a Direção");
+    await pagina.getByRole("button", { name: "Levar para a Direção" }).click();
+    await pagina.getByText("Resumo copiado. Cole no chat de Direção.").waitFor();
+    const copiado = await pagina.evaluate(() => navigator.clipboard.readText());
+    confere("copia estado, decidido, pendências e últimos registros", ["SALA: Teste Odonto", "Estado: parcial", "JÁ DECIDIDO", "Preço do teste: R$ 97 no lançamento", "FALTA DECIDIR (1)", "Nome do produto", "ÚLTIMOS REGISTROS", `${BASE}/salas/1`].every((t) => copiado.includes(t)), copiado);
+    confere("o item resolvido não aparece como pendente", !copiado.split("FALTA DECIDIR")[1]?.split("O QUE EXISTE")[0]?.includes("Quem atende os leads"));
+
+    placar.secao("Etapa 2. Endereço de sala que não existe");
+    for (const caminho of ["/salas/99", "/salas/abc"]) {
+      await pagina.goto(BASE + caminho);
+      await pagina.getByText("Esta sala não existe").waitFor();
+      confere(`${caminho} diz que a sala não existe`, true);
+    }
+    confere("sem sessão a sala não abre", (await cenario.semSeguir("/salas/1")).headers.get("location")?.endsWith("/entrar") === true);
+
+    placar.secao("Etapa 2. O que foi gravado");
+    const escritas = banco.escritas();
+    confere("houve gravações", escritas.length >= 8, String(escritas.length));
+    confere("só nas tabelas do escritório", escritas.every((p) => TABELAS_DO_ESCRITORIO.has(p.tabela)), [...new Set(escritas.map((p) => p.tabela))].join(","));
+    confere("alterar e apagar sempre por um id só", escritas.filter((p) => p.metodo !== "POST").every((p) => Object.keys(p.consulta).join() === "id" && /^eq\.\d+$/.test(p.consulta.id)));
+    confere("nenhum erro no console", erros.length === 0, erros.join(" | "));
+    await contexto.close();
+  });
+
+export const cerebroConteudo = ({ navegador, placar, porta }) =>
+  comSitePronto({ porta }, async (cenario) => {
+    const { confere } = placar;
+    const { BASE, banco } = cenario;
+    const contexto = await navegador.newContext({ viewport: { width: 1280, height: 800 } });
+    const pagina = await contexto.newPage();
+    const erros = ouvirErros(pagina);
+    await entrar(pagina, BASE);
+    await esperarTotal(pagina, cenario.totalEsperado());
+
+    placar.secao("Etapa 2. Cérebro: conteúdo da área");
+    await pagina.locator('[data-area="chats"]:visible').first().click();
+    await pagina.locator('[data-conteudo="pronto"]').waitFor();
+    const painel = await pagina.locator(".painel").innerText();
+    confere("Chats mostra os registros com texto, origem e sala", painel.includes("Teste Odonto começa pelo Meta Ads") && painel.includes("Direção") && painel.includes("sala Teste Odonto"), painel.slice(0, 300));
+    confere("o mais novo primeiro", painel.indexOf("Custo por lead caiu") < painel.indexOf("Teste Odonto começa"));
+    confere("registro de sala leva à sala", (await pagina.locator('.painel a[href="/salas/1"]').count()) === 1);
+    confere("detalhes técnicos existem e começam fechados", (await pagina.locator(".painel details.tecnico").count()) === 1 && !(await pagina.locator(".painel details.tecnico").evaluate((d) => d.open)));
+    confere("a lista de tabelas fica escondida", !(await pagina.locator(".painel [data-tabela]").first().isVisible()));
+    await pagina.getByText("Detalhes técnicos").click();
+    confere("ao abrir, aparece a lista de tabelas com a contagem", await pagina.locator(".painel [data-tabela]").first().isVisible());
+    await pagina.screenshot({ path: captura("e2-cerebro-chats") });
+
+    await pagina.locator('[data-area="financeiro"]:visible').first().click();
+    await pagina.locator('.painel [data-conteudo]:not([data-conteudo="lendo"])').waitFor();
+    const fin = await pagina.locator(".painel .pn-rolagem").innerText();
+    confere("área sem dados de exemplo mostra aviso em vez de quebrar", fin.includes("Não deu para ler") || fin.includes("Faturamento"), fin.slice(0, 200));
+
+    placar.secao("Etapa 2. Cérebro: busca");
+    await pagina.getByRole("button", { name: "Buscar" }).click();
+    const campo = pagina.getByRole("searchbox");
+    await campo.fill("odonto");
+    await campo.press("Enter");
+    await pagina.locator('[data-busca="pronta"]').waitFor();
+    const achado = await pagina.locator(".busca-resultado").innerText();
+    confere("acha em registros dos chats", achado.includes("Teste Odonto começa pelo Meta Ads"));
+    confere("acha em clientes", achado.includes("Clínica Odonto Exemplo"));
+    confere("diz quantos resultados", /\d+ resultados? com “odonto”/.test(achado), achado.slice(0, 120));
+    await pagina.screenshot({ path: captura("e2-busca") });
+    await pagina.keyboard.press("Escape");
+    confere("Esc fecha a busca", (await pagina.locator(".busca").count()) === 0);
+
+    confere("o Cérebro não grava nada", banco.escritas().length === 0);
+    confere("nenhum erro no console", erros.length === 0, erros.join(" | "));
+    await contexto.close();
+  });

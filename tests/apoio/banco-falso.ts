@@ -21,8 +21,10 @@ export interface TabelaFalsa {
   atrasoMs?: number;
   /** Força uma resposta de erro com este status. */
   erroStatus?: number;
-  /** Linhas completas, para leituras que pedem mais de uma coluna. */
+  /** Linhas completas, para leituras que pedem mais de uma coluna. Aceitam filtros e ordem como a API. */
   registros?: Record<string, unknown>[];
+  /** Aceita inserir, alterar e apagar em `registros` (só as tabelas do escritório). */
+  gravavel?: boolean;
 }
 
 export interface PedidoRegistrado {
@@ -32,13 +34,14 @@ export interface PedidoRegistrado {
   prefer: string | null;
   apikey: string | null;
   authorization: string | null;
+  corpo: unknown;
 }
 
 export interface BancoFalso {
   buscar: typeof fetch;
   pedidos: PedidoRegistrado[];
   tabelas: Record<string, TabelaFalsa>;
-  /** Pedidos que não são GET nem HEAD. Tem de ficar vazio sempre. */
+  /** Pedidos que não são GET nem HEAD. */
   escritas(): PedidoRegistrado[];
   /** Sobe o banco falso numa porta local e devolve o endereço. */
   servir(porta?: number): Promise<{ url: string; fechar: () => Promise<void> }>;
@@ -49,6 +52,74 @@ function json(status: number, corpo: unknown, cabecalhos: Record<string, string>
 }
 
 const dormir = (ms: number) => new Promise<void>((pronto) => setTimeout(pronto, ms));
+
+const PARAMETROS = new Set(["select", "order", "limit", "offset"]);
+
+/** Confere uma linha contra os filtros da consulta (eq, neq, is, gt, gte, lt, lte, ilike), como a API faz. */
+function passa(linha: Record<string, unknown>, consulta: Record<string, string>): boolean {
+  for (const [coluna, expressao] of Object.entries(consulta)) {
+    if (PARAMETROS.has(coluna)) continue;
+    const ponto = expressao.indexOf(".");
+    const op = expressao.slice(0, ponto);
+    const alvo = expressao.slice(ponto + 1);
+    const valor = linha[coluna];
+    const texto = valor === null || valor === undefined ? null : String(valor);
+    switch (op) {
+      case "eq":
+        if (texto !== alvo) return false;
+        break;
+      case "neq":
+        if (texto === alvo) return false;
+        break;
+      case "is":
+        if (alvo === "null" ? valor !== null && valor !== undefined : valor !== (alvo === "true")) return false;
+        break;
+      case "gt":
+      case "gte":
+      case "lt":
+      case "lte": {
+        if (texto === null) return false;
+        const a = typeof valor === "number" ? valor : Date.parse(texto) || texto;
+        const b = typeof valor === "number" ? Number(alvo) : Date.parse(alvo) || alvo;
+        if (op === "gt" ? !(a > b) : op === "gte" ? !(a >= b) : op === "lt" ? !(a < b) : !(a <= b)) return false;
+        break;
+      }
+      case "ilike": {
+        const padrao = new RegExp(`^${alvo.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "is");
+        if (texto === null || !padrao.test(texto)) return false;
+        break;
+      }
+      default:
+        throw new Error(`filtro que o banco falso não conhece: ${coluna}=${expressao}`);
+    }
+  }
+  return true;
+}
+
+/** Ordena como a API: "ordem.asc,id.desc", "data.desc.nullslast". */
+function ordenar(linhas: Record<string, unknown>[], ordem: string | undefined): Record<string, unknown>[] {
+  if (!ordem) return linhas;
+  const regras = ordem.split(",").map((r) => {
+    const [coluna = "", direcao = "asc", nulos] = r.split(".");
+    return { coluna, desc: direcao === "desc", nulosPrimeiro: nulos ? nulos === "nullsfirst" : direcao === "desc" };
+  });
+  return [...linhas].sort((x, y) => {
+    for (const { coluna, desc, nulosPrimeiro } of regras) {
+      const a = x[coluna];
+      const b = y[coluna];
+      const an = a === null || a === undefined;
+      const bn = b === null || b === undefined;
+      if (an || bn) {
+        if (an && bn) continue;
+        return an === nulosPrimeiro ? -1 : 1;
+      }
+      if (a === b) continue;
+      const menor = (a as number | string) < (b as number | string);
+      return (menor ? -1 : 1) * (desc ? -1 : 1);
+    }
+    return 0;
+  });
+}
 
 export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, TabelaFalsa>): BancoFalso {
   const pedidos: PedidoRegistrado[] = [];
@@ -65,8 +136,16 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       prefer: pedido.headers.get("prefer"),
       apikey: pedido.headers.get("apikey"),
       authorization: pedido.headers.get("authorization"),
+      corpo: null,
     };
     pedidos.push(registro);
+    if (pedido.method === "POST" || pedido.method === "PATCH") {
+      try {
+        registro.corpo = await pedido.json();
+      } catch {
+        registro.corpo = null;
+      }
+    }
 
     if (partes[0] !== "rest" || partes[1] !== "v1" || partes.length !== 3) return json(404, { message: "rota desconhecida" });
 
@@ -78,9 +157,26 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
       return json(401, { message: "falta Authorization" });
     }
 
-    if (pedido.method !== "GET" && pedido.method !== "HEAD") return json(405, { message: "o teste não aceita escrita" });
-
     const dados = tabelas[tabela];
+    if (pedido.method !== "GET" && pedido.method !== "HEAD") {
+      if (!dados?.gravavel || !dados.registros) return json(405, { message: "o teste não aceita escrita nesta tabela" });
+      if (dados.erroStatus) return json(dados.erroStatus, { code: "XX000", message: "erro forçado pelo teste" });
+      if (pedido.method === "POST") {
+        const corpo = registro.corpo as Record<string, unknown>;
+        const id = Math.max(0, ...dados.registros.map((r) => Number(r.id) || 0)) + 1;
+        dados.registros.push({ id, created_at: new Date().toISOString(), ...corpo });
+        dados.linhas = dados.registros.length;
+        return new Response(null, { status: 201 });
+      }
+      const alvos = dados.registros.filter((r) => passa(r, consulta));
+      if (pedido.method === "PATCH") for (const r of alvos) Object.assign(r, registro.corpo);
+      else if (pedido.method === "DELETE") {
+        dados.registros = dados.registros.filter((r) => !alvos.includes(r));
+        dados.linhas = dados.registros.length;
+      } else return json(405, { message: "método desconhecido" });
+      return new Response(null, { status: 204 });
+    }
+
     if (!dados) return json(404, { code: "PGRST205", message: `Could not find the table 'public.${tabela}' in the schema cache` });
     if (dados.atrasoMs) await dormir(dados.atrasoMs);
     if (dados.erroStatus) return json(dados.erroStatus, { code: "XX000", message: "erro forçado pelo teste" });
@@ -90,9 +186,9 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
     const select = consulta.select ?? "*";
 
     let corpo: Record<string, unknown>[];
-    if (dados.registros && select !== "*" && select.includes(",")) {
+    if (dados.registros && select !== "*" && (select.includes(",") || !dados.datas || !(select in dados.datas))) {
       const colunas = select.split(",");
-      corpo = dados.registros.slice(0, limite).map((linha) => Object.fromEntries(colunas.map((c) => [c, linha[c] ?? null])));
+      corpo = ordenar(dados.registros.filter((linha) => passa(linha, consulta)), consulta.order).slice(0, limite).map((linha) => Object.fromEntries(colunas.map((c) => [c, linha[c] ?? null])));
     } else if (select === "*") {
       corpo = Array.from({ length: Math.min(dados.linhas, limite) }, (_, i) => ({ id: i + 1 }));
     } else {
@@ -132,7 +228,10 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
     const servidor: Server = createServer(async (req, res) => {
       const cabecalhos = new Headers();
       for (const [nome, valor] of Object.entries(req.headers)) if (typeof valor === "string") cabecalhos.set(nome, valor);
-      const resposta = await responder(new Request(`http://127.0.0.1${req.url ?? "/"}`, { method: req.method, headers: cabecalhos }));
+      const partes: Buffer[] = [];
+      for await (const parte of req) partes.push(parte as Buffer);
+      const corpo = partes.length ? Buffer.concat(partes) : undefined;
+      const resposta = await responder(new Request(`http://127.0.0.1${req.url ?? "/"}`, { method: req.method, headers: cabecalhos, body: corpo }));
       res.statusCode = resposta.status;
       if (res.destroyed) return; // quem pediu já desistiu
       resposta.headers.forEach((valor, nome) => res.setHeader(nome, valor));

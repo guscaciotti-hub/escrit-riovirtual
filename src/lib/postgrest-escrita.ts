@@ -1,0 +1,86 @@
+/**
+ * Escrita no banco pela API do Supabase (PostgREST).
+ *
+ * Só grava nas quatro tabelas do escritório, e só nas colunas listadas abaixo.
+ * Qualquer outra tabela ou coluna é recusada antes de sair qualquer pedido:
+ * as tabelas do painel continuam só para leitura (ver postgrest.ts).
+ *
+ * Alterar e apagar sempre miram um registro só, pelo id.
+ */
+import { cabecalhosDaChave } from "./chave-supabase.ts";
+import type { AcessoBanco } from "./postgrest.ts";
+
+/** O que cada tabela aceita: colunas que podem ser gravadas e operações permitidas. */
+const PERMISSOES = {
+  cerebro_itens: { colunas: ["sala_id", "tipo", "texto", "ordem", "resolvido", "updated_at"], inserir: true, alterar: true, apagar: true },
+  cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto"], inserir: true, alterar: false, apagar: false },
+  cerebro_salas: { colunas: ["estado", "updated_at"], inserir: false, alterar: true, apagar: false },
+  cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
+} as const;
+
+export type TabelaGravavel = keyof typeof PERMISSOES;
+type Operacao = "inserir" | "alterar" | "apagar";
+
+export type Escrita = { ok: true } | { ok: false; mensagem: string };
+
+const TEMPO_MS = 8_000;
+
+function exigirPermissao(tabela: TabelaGravavel, operacao: Operacao, campos: Record<string, unknown> = {}): void {
+  const regra = PERMISSOES[tabela];
+  if (!regra || !regra[operacao]) throw new Error("Operação não permitida nesta tabela.");
+  const aceitas: readonly string[] = regra.colunas;
+  for (const coluna of Object.keys(campos)) {
+    if (!aceitas.includes(coluna)) throw new Error("Coluna não permitida nesta tabela.");
+  }
+}
+
+function exigirId(id: number): void {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Id inválido.");
+}
+
+async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", tabela: TabelaGravavel, filtroId: number | null, corpo: unknown): Promise<Escrita> {
+  const endereco = new URL(`/rest/v1/${tabela}`, acesso.url);
+  if (filtroId !== null) endereco.searchParams.set("id", `eq.${filtroId}`);
+  const cabecalhos: Record<string, string> = { ...cabecalhosDaChave(acesso.chave), Prefer: "return=minimal" };
+  if (corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
+  let resposta: Response;
+  try {
+    resposta = await (acesso.buscar ?? fetch)(endereco, {
+      method: metodo,
+      headers: cabecalhos,
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(TEMPO_MS),
+    });
+  } catch (erro) {
+    if (typeof erro === "object" && erro !== null && "digest" in erro) throw erro;
+    const nome = erro instanceof Error ? erro.name : "";
+    return { ok: false, mensagem: nome === "TimeoutError" || nome === "AbortError" ? "O banco demorou demais para responder." : "Não foi possível falar com o banco." };
+  }
+  if (resposta.ok) return { ok: true };
+  if (resposta.status === 401 || resposta.status === 403) return { ok: false, mensagem: "O banco recusou a chave configurada." };
+  if (resposta.status === 409 || resposta.status === 400) return { ok: false, mensagem: "O banco não aceitou esse valor." };
+  return { ok: false, mensagem: "O banco deu uma resposta inesperada." };
+}
+
+/** Insere uma linha. */
+export function inserir(acesso: AcessoBanco, tabela: TabelaGravavel, linha: Record<string, unknown>): Promise<Escrita> {
+  exigirPermissao(tabela, "inserir", linha);
+  return enviar(acesso, "POST", tabela, null, linha);
+}
+
+/** Altera um registro, pelo id. */
+export function alterar(acesso: AcessoBanco, tabela: TabelaGravavel, id: number, campos: Record<string, unknown>): Promise<Escrita> {
+  exigirPermissao(tabela, "alterar", campos);
+  exigirId(id);
+  if (Object.keys(campos).length === 0) throw new Error("Nada para alterar.");
+  return enviar(acesso, "PATCH", tabela, id, campos);
+}
+
+/** Apaga um registro, pelo id. */
+export function apagar(acesso: AcessoBanco, tabela: TabelaGravavel, id: number): Promise<Escrita> {
+  exigirPermissao(tabela, "apagar");
+  exigirId(id);
+  return enviar(acesso, "DELETE", tabela, id, undefined);
+}

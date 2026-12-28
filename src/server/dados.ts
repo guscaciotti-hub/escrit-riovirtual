@@ -3,8 +3,8 @@ import configBruta from "../../config/cerebro-areas.json";
 import { montarRetrato } from "@/lib/cerebro";
 import { conferirConfigCerebro } from "@/lib/config-cerebro";
 import { formatarHora } from "@/lib/formato";
-import { listarSalas } from "@/lib/salas";
-import type { FalhaGeral, LeituraCerebro, LeituraSalas } from "@/lib/tipos";
+import { lerSalaCompleta, listarSalas } from "@/lib/salas";
+import type { FalhaGeral, LeituraCerebro, LeituraSala, LeituraSalas } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
 import { exigirSessao } from "./sessao";
 
@@ -13,7 +13,7 @@ import { exigirSessao } from "./sessao";
  *
  * Toda função daqui começa conferindo a sessão e lê o banco na hora, sem
  * guardar resultado: cada abertura da tela é uma leitura nova. Este arquivo
- * não tem nenhuma função que grave no banco.
+ * não tem nenhuma função que grave no banco (a escrita fica em salas-acoes.ts).
  */
 
 function falhaDeConfiguracao(titulo: string, detalhes: string[], agora: Date): FalhaGeral {
@@ -42,4 +42,16 @@ export async function lerSalas(): Promise<LeituraSalas> {
   const amb = lerAmbiente();
   if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
   return listarSalas({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
+}
+
+/** Lê uma sala inteira pelo id do endereço (/salas/3). `sala` vem null quando o id não é de uma sala. */
+export async function lerSala(params: Promise<{ id: string }>): Promise<LeituraSala> {
+  await exigirSessao();
+  const agora = new Date();
+  const { id: texto } = await params;
+  const id = /^[1-9]\d{0,9}$/.test(texto) ? Number(texto) : null;
+  if (id === null) return { ok: true, sala: null, lidoEmHora: formatarHora(agora) };
+  const amb = lerAmbiente();
+  if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
+  return lerSalaCompleta({ url: amb.supabaseUrl, chave: amb.supabaseChave }, id, agora);
 }

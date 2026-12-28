@@ -3,17 +3,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { DataTardia, Retrato } from "@/lib/tipos";
 import { Moldura } from "@/components/moldura/moldura";
+import { Busca } from "./busca";
 import { Legenda } from "./legenda";
 import { Painel } from "./painel";
 import { Rede } from "./rede";
 import { Resumo } from "./resumo";
+import { useConteudos } from "./use-conteudo";
 import { useRetratoCompleto } from "./use-retrato-completo";
 
 /**
  * Tela Cérebro: a empresa como uma rede de neurônios.
  *
  * O nó central fica no meio e cada área de dados em volta, com o total de
- * registros. Tocar numa área abre o painel com as tabelas dela. Todos os
+ * registros. Tocar numa área abre o painel com o conteúdo dela; a busca
+ * procura uma palavra em registros, salas, clientes e campanhas. Todos os
  * números chegam do servidor, lidos do banco naquela abertura; aqui só se
  * decide o que está aberto e o que está em destaque.
  *
@@ -46,6 +49,7 @@ export function Cerebro({
   const [mostrada, setMostrada] = useState<string | null>(null);
   const [realce, setRealce] = useState<string | null>(null);
   const [apontada, setApontada] = useState<string | null>(null);
+  const { conteudos, pedirSePreciso, renovar } = useConteudos();
 
   // Uma área que saiu do arquivo de áreas entre uma leitura e outra deixa de estar aberta.
   const sel = retrato.areas.some((a) => a.id === escolhida) ? escolhida : null;
@@ -53,6 +57,7 @@ export function Cerebro({
 
   function abrir(id: string, peloTeclado: boolean) {
     focarTitulo.current = peloTeclado;
+    pedirSePreciso(id);
     setEscolhida(id);
     setMostrada(id);
     setApontada(null);
@@ -90,6 +95,7 @@ export function Cerebro({
   return (
     <Moldura secao="cerebro" cheia leitura={{ hora: retrato.lidoEmHora, esperando: atualizando, aoAtualizar }}>
       <main className="cerebro">
+        <Busca />
         {/* tocar no palco, fora das áreas, fecha o painel; pelo teclado, Esc ou o botão de fechar */}
         <section className="palco" ref={palcoRef} aria-labelledby={tituloPaginaId} onClick={() => fechar(false)}>
           <h1 className="so-leitor" id={tituloPaginaId}>
@@ -110,6 +116,8 @@ export function Cerebro({
             apontada={apontada}
             aoApontar={setApontada}
             aoFechar={fechar}
+            conteudo={mostrada ? conteudos[mostrada] : undefined}
+            aoTentarDeNovo={() => mostrada && renovar(mostrada)}
           />
         </aside>
       </main>

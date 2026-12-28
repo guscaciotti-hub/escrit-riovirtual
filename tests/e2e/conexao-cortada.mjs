@@ -2,7 +2,7 @@
 // 4G, o elevador, o Wi-Fi ligado que não leva a lugar nenhum. Aqui o navegador
 // não avisa que a internet caiu. A tela tem de ficar como estava, e o que
 // faltou chegar tem de ser pedido de novo sem ninguém tocar em nada.
-import { SENHA, abrirCerebro, adiantar, avisoSemInternet, botaoAtualizar, captura, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
+import { abrirDetalhes, SENHA, abrirCerebro, adiantar, avisoSemInternet, botaoAtualizar, captura, comSitePronto, config, dormir, entrar, esperarTotal } from "./apoio.mjs";
 import { criarPonte } from "./ponte.mjs";
 
 const primeira = config.areas[0].tabelas[0].tabela;
@@ -54,6 +54,7 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     await dormir(800); // a primeira leitura termina inteira
     atrasarTudo(cenario, 100); // cinco levas de dez consultas: uma leitura passa de meio segundo
     await pagina.locator(`[data-area="${areaDaGrande.id}"]:visible`).first().click();
+    await abrirDetalhes(pagina);
     const linhaDaGrande = pagina.locator(`[data-tabela="${areaDaGrande.id}:${areaDaGrande.tabelas.findIndex((t) => t.grande)}"]`);
     await linhaDaGrande.waitFor();
     await vigiar(pagina, "[data-total-geral]");
@@ -143,7 +144,7 @@ export const corteNaLeitura = ({ navegador, placar, porta }) =>
     ponte.volta();
     await pagina.waitForFunction(() => [...document.querySelectorAll("[data-sala]")].filter((e) => e.getClientRects().length > 0).length === 5);
     await dormir(1200);
-    confere("na volta a leitura que faltou acontece, uma vez só", banco.pedidos.length - antes === 1 && (await sumicos(pagina)) === 0, `${banco.pedidos.length - antes} pedidos`);
+    confere("na volta a leitura que faltou acontece, uma vez só (salas e pendências)", banco.pedidos.length - antes === 2 && (await sumicos(pagina)) === 0, `${banco.pedidos.length - antes} pedidos`);
     await pagina.context().close();
   });
 

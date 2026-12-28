@@ -117,4 +117,85 @@ export interface SalaResumo {
   canal: string | null;
 }
 
-export type LeituraSalas = { ok: true; salas: SalaResumo[]; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
+export type LeituraSalas = { ok: true; salas: SalaNaLista[]; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
+
+/** Uma sala, como aparece na lista de salas, com o número de pendências. */
+export interface SalaNaLista extends SalaResumo {
+  pendencias: number;
+}
+
+export type TipoItem = "dentro" | "definido" | "falta" | "participante";
+
+/** Um item de sala: algo que existe, uma decisão, algo que falta decidir ou um participante. */
+export interface ItemSala {
+  id: number;
+  tipo: TipoItem;
+  texto: string;
+  resolvido: boolean;
+}
+
+export type TipoRegistro = "decisao" | "achado" | "pendencia" | "resultado";
+
+/** Um registro da linha do tempo. */
+export interface RegistroSala {
+  id: number;
+  tipo: TipoRegistro;
+  texto: string;
+  origem: string;
+  /** "27 dez 2026, 14:05", no horário de São Paulo. */
+  quando: string;
+  /** "27/12", para o resumo copiado. */
+  dia: string;
+}
+
+export type TipoLink = "site" | "chat" | "campanha" | "planilha" | "outro";
+
+export interface LinkSala {
+  id: number;
+  titulo: string;
+  url: string;
+  tipo: TipoLink;
+}
+
+/** Tudo o que a página de uma sala mostra. */
+export interface SalaCompleta {
+  id: number;
+  nome: string;
+  canal: string | null;
+  estado: SalaResumo["estado"];
+  itens: ItemSala[];
+  registros: RegistroSala[];
+  links: LinkSala[];
+}
+
+export type LeituraSala = { ok: true; sala: SalaCompleta; lidoEmHora: string } | { ok: true; sala: null; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
+
+/** Uma linha do conteúdo de uma área do Cérebro ou da busca. */
+export interface LinhaConteudo {
+  /** O texto principal: nome, título ou o registro inteiro. */
+  principal: string;
+  /** Linha de apoio: origem, cliente, campanha, status. */
+  detalhe: string | null;
+  /** Valor à direita: dinheiro, contagem. */
+  valor: string | null;
+  /** Data já escrita. */
+  quando: string | null;
+  /** Destaca a linha como problema (vencida, atrasada, parada). */
+  alerta: boolean;
+  /** Página do escritório para abrir, quando houver (sala). */
+  href: string | null;
+}
+
+/** Um bloco do conteúdo: título, números em destaque e linhas. */
+export interface BlocoConteudo {
+  titulo: string;
+  /** Números em destaque no topo do bloco. */
+  destaques: { rotulo: string; valor: string; alerta?: boolean }[];
+  linhas: LinhaConteudo[];
+  /** O que aparece quando não há linhas. */
+  vazio: string;
+  /** Aviso sobre o bloco (dado que não existe, leitura que falhou). */
+  nota: string | null;
+}
+
+export type ConteudoArea = { ok: true; blocos: BlocoConteudo[]; lidoEmHora: string } | { ok: false; mensagem: string };

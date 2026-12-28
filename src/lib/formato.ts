@@ -114,3 +114,35 @@ export function haQuantoTempo(dias: number): string {
   if (dias < 730) return `há ${Math.floor(dias / 30)} meses`;
   return `há ${Math.floor(dias / 365)} anos`;
 }
+
+/** "27 dez 2026, 14:05", no horário de São Paulo. */
+export function formatarDataHora(instante: Date): string {
+  return `${formatarDataCurta(instante)}, ${formatarHora(instante)}`;
+}
+
+/** "27/12", no calendário de São Paulo. */
+export function formatarDiaMes(instante: Date): string {
+  const r = noFuso(instante);
+  return `${String(r.dia).padStart(2, "0")}/${String(r.mes).padStart(2, "0")}`;
+}
+
+/** Ano, mês e dia de hoje no calendário de São Paulo: { ano: 2026, mes: 12, dia: 27 }. */
+export function hojeEmSaoPaulo(instante: Date): { ano: number; mes: number; dia: number } {
+  const r = noFuso(instante);
+  return { ano: r.ano, mes: r.mes, dia: r.dia };
+}
+
+/** "2026-12-27": a data do calendário de São Paulo, deslocada `dias` para frente ou para trás. */
+export function dataIsoEmSaoPaulo(instante: Date, dias = 0): string {
+  const r = noFuso(instante);
+  const alvo = new Date(Date.UTC(r.ano, r.mes - 1, r.dia + dias));
+  return alvo.toISOString().slice(0, 10);
+}
+
+/** 1234.5 vira "R$ 1.234,50". */
+export function formatarDinheiro(valor: number): string {
+  const sinal = valor < 0 ? "-" : "";
+  const centavos = Math.round(Math.abs(valor) * 100);
+  const inteiro = String(Math.floor(centavos / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${sinal}R$ ${inteiro},${String(centavos % 100).padStart(2, "0")}`;
+}
