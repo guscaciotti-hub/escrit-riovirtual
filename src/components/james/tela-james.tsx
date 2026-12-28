@@ -188,6 +188,11 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
                 </button>
               )}
             </div>
+            {voz.erro && (
+              <p className="jm-erro-voz" role="alert">
+                {voz.erro}
+              </p>
+            )}
           </div>
         </section>
 

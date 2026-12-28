@@ -514,3 +514,8 @@
   font-size: 13px;
   color: rgb(169 199 255 / 70%);
 }
+.jm-erro-voz {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #ffb4ab;
+}

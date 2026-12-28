@@ -34,30 +34,58 @@ export function useVozDoNavegador(aoFalarPalavra: () => void) {
     };
   }, []);
 
+  // guardadas aqui para o Chrome não descartar as frases no meio (aí nada toca e o fim nunca chega)
+  const frases = useRef<SpeechSynthesisUtterance[]>([]);
+  const [erro, setErro] = useState<string | null>(null);
+
   const falar = useCallback(
     (texto: string) => {
-      if (!voz || !texto.trim()) return;
+      if (!texto.trim() || typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const fala = window.speechSynthesis;
       fala.cancel();
-      const frase = new SpeechSynthesisUtterance(texto);
-      frase.voice = voz;
-      frase.lang = voz.lang;
-      frase.pitch = 0.8; // um pouco mais grave
-      frase.rate = 0.92; // ritmo calmo
-      frase.onstart = () => setFalando(true);
-      frase.onboundary = (e) => {
-        if (e.name === "word" || e.name === undefined) palavra.current();
+      setErro(null);
+      // o Chrome corta falas longas: uma frase de cada vez, em fila
+      const partes = texto.match(/[^.!?]+[.!?]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [texto];
+      const montar = (comVoz: boolean) =>
+        partes.map((parte, i) => {
+          const frase = new SpeechSynthesisUtterance(parte);
+          const v = comVoz ? (vozEmPortugues() ?? voz) : null;
+          if (v) frase.voice = v;
+          frase.lang = v?.lang ?? "pt-BR";
+          frase.pitch = 0.8; // um pouco mais grave
+          frase.rate = 0.92; // ritmo calmo
+          if (i === 0) frase.onstart = () => setFalando(true);
+          frase.onboundary = (e) => {
+            if (e.name === "word" || e.name === undefined) palavra.current();
+          };
+          if (i === partes.length - 1) frase.onend = () => setFalando(false);
+          return frase;
+        });
+      const tocar = (lista: SpeechSynthesisUtterance[], tentarSemVoz: boolean) => {
+        frases.current = lista;
+        lista.forEach((frase, i) => {
+          frase.onerror = (e) => {
+            if (e.error === "interrupted" || e.error === "canceled") return;
+            // a voz escolhida falhou: tenta de novo com a voz padrão do navegador
+            if (tentarSemVoz && i === 0) return void tocar(montar(false), false);
+            setFalando(false);
+            setErro("O navegador não conseguiu falar. Confira se o som do computador está ligado.");
+          };
+          fala.speak(frase);
+        });
+        fala.resume(); // o Chrome às vezes fica pausado e não toca nada
       };
-      frase.onend = frase.onerror = () => setFalando(false);
-      fala.speak(frase);
+      // falar logo depois de cancel() às vezes é ignorado pelo Chrome
+      setTimeout(() => tocar(montar(true), true), 80);
     },
     [voz],
   );
 
   const parar = useCallback(() => {
     window.speechSynthesis?.cancel();
+    frases.current = [];
     setFalando(false);
   }, []);
 
-  return { disponivel: voz !== null, falando, falar, parar };
+  return { disponivel: voz !== null, falando, falar, parar, erro };
 }
