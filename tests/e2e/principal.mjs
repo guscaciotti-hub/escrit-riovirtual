@@ -131,7 +131,7 @@ async function portaria({ placar, cenario, codigoDaSenha }) {
   const tokenDeOutraChave = await emitirToken(outraChave, Math.floor(Date.now() / 1000));
   await paraEntrada("token assinado com outra chave", "/", { headers: { cookie: `ev_sessao=${tokenDeOutraChave}` } });
   const chaveCerta = await derivarChaveSessao(CHAVE_SECRETA_NOVA, codigoDaSenha);
-  const tokenVencido = await emitirToken(chaveCerta, Math.floor(Date.now() / 1000) - 40 * 86_400);
+  const tokenVencido = await emitirToken(chaveCerta, Math.floor(Date.now() / 1000) - 400 * 86_400);
   await paraEntrada("token vencido", "/", { headers: { cookie: `ev_sessao=${tokenVencido}` } });
 
   for (const [nome, caminho, cabecalhos] of [
@@ -178,7 +178,7 @@ async function entradaComSenha({ placar, cenario, contexto, pagina }) {
   const sessao = cookies.find((c) => c.name === "ev_sessao");
   const aparelho = cookies.find((c) => c.name === "ev_aparelho");
   confere("senha certa abre a sessão", sessao !== undefined && cookies.length === 2, cookies.map((c) => c.name).join(","));
-  confere("o cookie é httpOnly, SameSite=Lax, só deste endereço e dura 30 dias", sessao?.httpOnly === true && sessao?.sameSite === "Lax" && sessao?.path === "/" && Math.abs(sessao.expires - (Date.now() / 1000 + 30 * 86_400)) < 120);
+  confere("o cookie é httpOnly, SameSite=Lax, só deste endereço e dura 1 ano", sessao?.httpOnly === true && sessao?.sameSite === "Lax" && sessao?.path === "/" && Math.abs(sessao.expires - (Date.now() / 1000 + 365 * 86_400)) < 120);
   confere("junto vai a marca de aparelho conhecido, também httpOnly, por 365 dias", aparelho?.httpOnly === true && aparelho?.sameSite === "Lax" && aparelho?.path === "/" && Math.abs(aparelho.expires - (Date.now() / 1000 + 365 * 86_400)) < 120 && aparelho.value.startsWith("a1."));
   await criarParaEntrada({ placar, cenario })("a marca de aparelho sozinha não abre nada", "/", { headers: { cookie: `ev_aparelho=${aparelho?.value}; ev_sessao=${aparelho?.value}` } });
   confere("a senha digitada não fica guardada na tela de entrada, que o navegador mantém escondida", await pagina.evaluate(() => [...document.querySelectorAll("input[type=password]")].every((campo) => campo.value === "")));

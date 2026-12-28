@@ -24,8 +24,8 @@ const BYTES_ALEATORIO = 16;
 const BYTES_ASSINATURA = 32;
 const FOLGA_RELOGIO_S = 60;
 
-/** 30 dias. */
-export const DURACAO_SESSAO_S = 60 * 60 * 24 * 30;
+/** 1 ano: o escritório fica aberto no aparelho até alguém tocar em Sair. */
+export const DURACAO_SESSAO_S = 60 * 60 * 24 * 365;
 /** 365 dias. */
 export const DURACAO_APARELHO_S = 60 * 60 * 24 * 365;
 
