@@ -1,0 +1,212 @@
+/**
+ * Leitura do Reator: os seis blocos da vida de trabalho, cada um com um
+ * número-resumo, a data do último registro e os registros dele. Só leitura.
+ *
+ * Um registro entra num bloco pela sala (cerebro_salas.bloco_id) ou pela
+ * origem de um participante (cerebro_participantes.origem, que aceita vários
+ * nomes separados por vírgula). Registro de origem "Direção" sem sala vai para
+ * o bloco Direção. O resto não entra em bloco nenhum.
+ *
+ * Privacidade: o bloco Pessoal só recebe registros ligados a ele; nada de
+ * clientes, faturas ou leads entra lá. Os números de clientes, faturas e leads
+ * só aparecem no bloco Evoluze.
+ */
+import { formatarDataCurta, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
+import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
+import { TIPOS_REGISTRO } from "./salas.ts";
+import type { FalhaGeral, TipoRegistro } from "./tipos.ts";
+
+export const STATUS = ["ideia", "em_teste", "validado", "pausado", "abandonado"] as const;
+export type Status = (typeof STATUS)[number];
+
+export interface NumeroDoBloco {
+  rotulo: string;
+  valor: string;
+}
+
+export interface RegistroDoBloco {
+  id: number;
+  tipo: TipoRegistro;
+  texto: string;
+  origem: string;
+  quando: string;
+}
+
+export interface FrenteDaIncubadora {
+  nome: string;
+  status: Status | null;
+  chats: string[];
+}
+
+export interface Bloco {
+  id: number;
+  nome: string;
+  /** O número grande do bloco e o que ele conta. */
+  principal: NumeroDoBloco;
+  /** Outros números (só no bloco Evoluze). */
+  numeros: NumeroDoBloco[];
+  /** "25 dez 2026", ou null se o bloco não tem registro. */
+  ultimoRegistro: string | null;
+  registros: RegistroDoBloco[];
+  participantes: string[];
+  /** Só na Incubadora: as frentes e o status de cada uma. */
+  frentes: FrenteDaIncubadora[];
+  /** Salas do escritório deste bloco, para o botão "Abrir no escritório". */
+  salasDoEscritorio: string[];
+  /** Avisos de leitura (uma tabela que não respondeu), para o painel dizer o que falta. */
+  avisos: string[];
+}
+
+export type LeituraReator = { ok: true; blocos: Bloco[] } | { ok: false; falha: FalhaGeral };
+
+const REGISTROS_NO_PAINEL = 20;
+
+/** Que bloco cada sala do escritório (cerebro_participantes.sala) abre. */
+const SALAS_POR_BLOCO: Record<string, string[]> = {
+  Evoluze: ["Financeiro", "Clientes", "Aquisição"],
+  Incubadora: ["Incubadora"],
+};
+
+function numero(valor: unknown): number {
+  const n = typeof valor === "number" ? valor : typeof valor === "string" ? Number(valor) : NaN;
+  return Number.isFinite(n) ? n : 0;
+}
+
+function separarOrigens(origem: unknown): string[] {
+  return typeof origem === "string"
+    ? origem
+        .split(",")
+        .map((o) => o.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+}
+
+export function statusValido(valor: unknown): Status | null {
+  return (STATUS as readonly unknown[]).includes(valor) ? (valor as Status) : null;
+}
+
+/** Início do mês corrente em São Paulo, no formato que o banco entende. */
+export function inicioDoMes(agora: Date): { dia: string; instante: string } {
+  const { ano, mes } = hojeEmSaoPaulo(agora);
+  const dia = `${ano}-${String(mes).padStart(2, "0")}-01`;
+  return { dia, instante: `${dia}T00:00:00-03:00` };
+}
+
+export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<LeituraReator> {
+  const mes = inicioDoMes(agora);
+  const [blocosLidos, salas, participantes, registros, clientes, faturas, leads] = await Promise.all([
+    lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
+    lerLinhas(acesso, "cerebro_salas", { select: "id,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
+    lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status", order: "ordem.asc,id.asc", limit: 500 }),
+    lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
+    lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "nome.asc", limit: 2000 }),
+    lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
+    lerLinhas(acesso, "leads", { select: "id", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
+  ]);
+
+  if (!blocosLidos.ok) {
+    const chave = blocosLidos.erro.tipo === "chave-recusada";
+    return {
+      ok: false,
+      falha: { tipo: chave ? "chave-recusada" : "sem-conexao", titulo: chave ? "O banco recusou a chave" : "Não deu para ler o Reator agora", detalhes: [blocosLidos.erro.mensagem], tentadoEmHora: formatarHora(agora) },
+    };
+  }
+
+  const blocos = new Map<number, Bloco>();
+  const porNome = new Map<string, Bloco>();
+  for (const { id, nome } of blocosLidos.valor) {
+    if (typeof id !== "number" || typeof nome !== "string") continue;
+    const bloco: Bloco = {
+      id,
+      nome,
+      principal: { rotulo: "registros", valor: "0" },
+      numeros: [],
+      ultimoRegistro: null,
+      registros: [],
+      participantes: [],
+      frentes: [],
+      salasDoEscritorio: SALAS_POR_BLOCO[nome] ?? [],
+      avisos: [],
+    };
+    blocos.set(id, bloco);
+    porNome.set(nome, bloco);
+  }
+
+  // Sala → bloco e origem → bloco.
+  const blocoDaSala = new Map<number, number>();
+  if (salas.ok) for (const { id, bloco_id } of salas.valor) if (typeof id === "number" && typeof bloco_id === "number") blocoDaSala.set(id, bloco_id);
+  const blocoDaOrigem = new Map<string, number>();
+  const frentes = new Map<string, FrenteDaIncubadora>();
+  if (participantes.ok)
+    for (const { nome, sala, mesa, bloco_id, origem, status } of participantes.valor) {
+      if (typeof nome !== "string" || typeof bloco_id !== "number") continue;
+      const bloco = blocos.get(bloco_id);
+      if (!bloco) continue;
+      bloco.participantes.push(nome);
+      for (const o of separarOrigens(origem)) if (!blocoDaOrigem.has(o)) blocoDaOrigem.set(o, bloco_id);
+      if (sala === "Incubadora") {
+        const chave = typeof mesa === "string" && mesa ? mesa : nome;
+        const frente = frentes.get(chave) ?? { nome: chave, status: null, chats: [] };
+        frente.chats.push(nome);
+        // A frente fica com o status mais adiantado entre os chats dela.
+        const s = statusValido(status);
+        if (s && (frente.status === null || STATUS.indexOf(s) > STATUS.indexOf(frente.status))) frente.status = s;
+        frentes.set(chave, frente);
+      }
+    }
+  else for (const bloco of blocos.values()) bloco.avisos.push("Não deu para ler os participantes.");
+  const direcao = porNome.get("Direção");
+
+  // Registros: cada um no seu bloco, do mais novo para o mais velho.
+  const contagem = new Map<number, number>();
+  if (registros.ok) {
+    for (const { id, sala_id, origem, tipo, texto, created_at } of registros.valor) {
+      const quando = lerDataDoBanco(created_at);
+      if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
+      const origemTexto = typeof origem === "string" ? origem : "";
+      let blocoId: number | undefined = typeof sala_id === "number" ? blocoDaSala.get(sala_id) : undefined;
+      blocoId ??= blocoDaOrigem.get(origemTexto.trim().toLowerCase());
+      if (blocoId === undefined && sala_id == null && origemTexto.trim() === "Direção") blocoId = direcao?.id;
+      const bloco = blocoId === undefined ? undefined : blocos.get(blocoId);
+      if (!bloco) continue;
+      contagem.set(bloco.id, (contagem.get(bloco.id) ?? 0) + 1);
+      bloco.ultimoRegistro ??= formatarDataCurta(quando);
+      if (bloco.registros.length < REGISTROS_NO_PAINEL)
+        bloco.registros.push({ id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) });
+    }
+  } else for (const bloco of blocos.values()) bloco.avisos.push("Não deu para ler os registros.");
+
+  for (const bloco of blocos.values()) {
+    const n = contagem.get(bloco.id) ?? 0;
+    bloco.principal = { rotulo: n === 1 ? "registro" : "registros", valor: formatarInteiro(n) };
+  }
+
+  // Incubadora: frentes em teste e o status de cada uma.
+  const incubadora = porNome.get("Incubadora");
+  if (incubadora) {
+    incubadora.frentes = [...frentes.values()];
+    const emTeste = incubadora.frentes.filter((f) => f.status === "em_teste").length;
+    incubadora.principal = { rotulo: emTeste === 1 ? "frente em teste" : "frentes em teste", valor: formatarInteiro(emTeste) };
+  }
+
+  // Evoluze: os números da empresa. Só este bloco lê clientes, faturas e leads.
+  const evoluze = porNome.get("Evoluze");
+  if (evoluze) {
+    const ativos = clientes.ok ? clientes.valor.length : null;
+    const mensalidade = clientes.ok ? clientes.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null;
+    const recebido = faturas.ok ? faturas.valor.reduce((s, f) => s + numero(f.valor), 0) : null;
+    const doMes = leads.ok ? leads.valor.length : null;
+    if (ativos !== null) evoluze.principal = { rotulo: ativos === 1 ? "cliente ativo" : "clientes ativos", valor: formatarInteiro(ativos) };
+    evoluze.numeros = [
+      { rotulo: "clientes ativos", valor: ativos === null ? "—" : formatarInteiro(ativos) },
+      { rotulo: "mensalidade total", valor: mensalidade === null ? "—" : formatarDinheiro(mensalidade) },
+      { rotulo: "recebido no mês", valor: recebido === null ? "—" : formatarDinheiro(recebido) },
+      { rotulo: "leads do mês", valor: doMes === null ? "—" : formatarInteiro(doMes) },
+    ];
+    if (!clientes.ok) evoluze.avisos.push("Não deu para ler os clientes.");
+    if (!faturas.ok) evoluze.avisos.push("Não deu para ler as faturas.");
+    if (!leads.ok) evoluze.avisos.push("Não deu para ler os leads.");
+  }
+
+  return { ok: true, blocos: [...blocos.values()] };
+}

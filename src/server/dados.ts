@@ -4,6 +4,7 @@ import { montarRetrato } from "@/lib/cerebro";
 import { conferirConfigCerebro } from "@/lib/config-cerebro";
 import { formatarHora } from "@/lib/formato";
 import { lerEscritorio as lerEscritorioDoBanco, type LeituraEscritorio } from "@/lib/escritorio";
+import { lerReator as lerReatorDoBanco, type LeituraReator } from "@/lib/reator";
 import { lerSalaCompleta, listarSalas } from "@/lib/salas";
 import type { FalhaGeral, LeituraCerebro, LeituraSala, LeituraSalas } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
@@ -34,6 +35,15 @@ export async function lerCerebro(): Promise<LeituraCerebro> {
   const config = conferirConfigCerebro(configBruta);
   if (!config.ok) return { ok: false, falha: falhaDeConfiguracao("O arquivo de áreas tem um problema", config.problemas, agora) };
   return montarRetrato({ url: amb.supabaseUrl, chave: amb.supabaseChave }, config.config, agora);
+}
+
+/** Lê os seis blocos do Reator, na página Cérebro. */
+export async function lerReator(): Promise<LeituraReator> {
+  await exigirSessao();
+  const agora = new Date();
+  const amb = lerAmbiente();
+  if (!amb.ok) return { ok: false, falha: falhaDeAmbiente(amb.problemas, agora) };
+  return lerReatorDoBanco({ url: amb.supabaseUrl, chave: amb.supabaseChave }, agora);
 }
 
 /** Lê a lista de salas. */

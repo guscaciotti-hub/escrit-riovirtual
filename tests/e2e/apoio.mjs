@@ -88,10 +88,43 @@ function tabelasDeExemplo(atrasoDataMs) {
   const registros = [
     { id: 1, sala_id: 1, origem: "Direção", tipo: "decisao", texto: "Teste Odonto começa pelo Meta Ads", created_at: new Date(agora - 3 * 86_400_000).toISOString() },
     { id: 2, sala_id: null, origem: "chat avulso", tipo: "achado", texto: "Custo por lead caiu na semana", created_at: new Date(agora - 2 * 86_400_000).toISOString() },
+    { id: 3, sala_id: null, origem: "Direção", tipo: "decisao", texto: "Meta do ano: 20 clientes ativos", created_at: new Date(agora - 1 * 86_400_000).toISOString() },
+    { id: 4, sala_id: null, origem: "Radar", tipo: "resultado", texto: "Radar achou 3 ideias de infoproduto", created_at: new Date(agora - 4 * 86_400_000).toISOString() },
   ];
   tabelas.cerebro_registros = { ...tabelas.cerebro_registros, linhas: registros.length, registros, gravavel: true };
   tabelas.cerebro_links = { linhas: 1, registros: [{ id: 1, sala_id: 1, titulo: "Página do teste", url: "https://exemplo.com/teste", tipo: "site", ordem: 1 }], gravavel: true };
-  tabelas.clientes = { ...tabelas.clientes, registros: [{ id: "c1", nome: "Clínica Odonto Exemplo", status: "ativo", plataforma: "Meta", valor_mensal: 1500 }] };
+  tabelas.clientes = {
+    ...tabelas.clientes,
+    registros: [
+      { id: "c1", nome: "Clínica Odonto Exemplo", status: "ativo", plataforma: "Meta", valor_mensal: 1500 },
+      { id: "c2", nome: "Loja Exemplo", status: "ativo", plataforma: "Google", valor_mensal: 2200 },
+      { id: "c3", nome: "Cliente Antigo Exemplo", status: "churn", plataforma: "Meta", valor_mensal: 900 },
+    ],
+  };
+  // Reator: os seis blocos, alguns participantes (exemplos ilustrativos), faturas e leads do mês.
+  const hoje = new Date(agora).toISOString().slice(0, 10);
+  tabelas.cerebro_blocos = {
+    linhas: 6,
+    registros: ["Evoluze", "Incubadora", "Marca pessoal", "Estudos", "Pessoal", "Direção"].map((nome, i) => ({ id: i + 1, nome, ordem: i + 1 })),
+  };
+  tabelas.cerebro_salas.registros.forEach((sala) => (sala.bloco_id = sala.id <= 4 ? 2 : 1));
+  tabelas.cerebro_participantes = {
+    linhas: 4,
+    registros: [
+      { id: 1, nome: "Direção", sala: "Direção", mesa: null, bloco_id: 6, origem: "Direção", status: "validado", ordem: 1 },
+      { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1 },
+      { id: 3, nome: "Sequência 2.0", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Sequência 2.0", status: "ideia", ordem: 2 },
+      { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1 },
+    ],
+  };
+  tabelas.faturas = {
+    ...tabelas.faturas,
+    registros: [
+      { id: "f1", valor: 1500, status: "recebido", recebido_em: hoje },
+      { id: "f2", valor: 2200, status: "pendente", recebido_em: null },
+    ],
+  };
+  tabelas.leads = { ...tabelas.leads, registros: [{ id: "l1", created_at: new Date(agora).toISOString() }, { id: "l2", created_at: new Date(agora).toISOString() }] };
   return tabelas;
 }
 

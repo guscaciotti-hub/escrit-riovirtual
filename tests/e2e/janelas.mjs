@@ -82,6 +82,7 @@ export const barraDeRolagem = async ({ chromium, placar, porta }) => {
     await comSitePronto({ porta, atrasoDataMs: 0 }, async (cenario) => {
       placar.secao("Barra de rolagem que ocupa lugar: a rede fica quieta com a janela parada");
       const contexto = await navegador.newContext({ viewport: { width: 1366, height: 607 } });
+      await contexto.addInitScript(() => localStorage.setItem("ev-cerebro-vista", "rede"));
       const pagina = await contexto.newPage();
       await entrar(pagina, cenario.BASE);
       await esperarTotal(pagina, cenario.totalEsperado());

@@ -22,6 +22,7 @@ import { falhaParcial, falhaTotal, bancoMudo } from "./falhas.mjs";
 import { semInternet, semInternetCaminhos, semInternetLarguras } from "./sem-internet.mjs";
 import { aberturaCortada, corteNaLeitura, telaDeErro, wifiSemInternet } from "./conexao-cortada.mjs";
 import { cerebroConteudo, escritorio, salas } from "./etapa2.mjs";
+import { reator } from "./reator.mjs";
 
 const PARTES = {
   principal,
@@ -45,6 +46,7 @@ const PARTES = {
   salas,
   "cerebro-conteudo": cerebroConteudo,
   escritorio,
+  reator,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;
@@ -61,7 +63,20 @@ if (!existsSync(path.join(RAIZ, ".next/BUILD_ID"))) {
 }
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const navegador = await chromium.launch();
+const lancado = await chromium.launch();
+// A página Cérebro abre no Reator; as partes antigas testam a Rede neural, então
+// todo contexto já começa com essa escolha guardada. Quem testa o Reator pede
+// { vista: "reator" }.
+const navegador = new Proxy(lancado, {
+  get(alvo, nome) {
+    if (nome !== "newContext") return Reflect.get(alvo, nome, alvo);
+    return async ({ vista = "rede", ...opcoes } = {}) => {
+      const contexto = await alvo.newContext(opcoes);
+      if (vista === "rede") await contexto.addInitScript(() => localStorage.setItem("ev-cerebro-vista", "rede"));
+      return contexto;
+    };
+  },
+});
 const inicio = Date.now();
 const fila = Object.entries(PARTES)
   .filter(([nome]) => pedidas.length === 0 || pedidas.includes(nome))

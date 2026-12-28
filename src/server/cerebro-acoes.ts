@@ -1,7 +1,9 @@
 "use server";
 
 import { buscarNoCerebro, lerConteudoDaArea, limparTermo } from "@/lib/conteudo-areas";
+import type { LeituraReator } from "@/lib/reator";
 import type { ConteudoArea } from "@/lib/tipos";
+import { lerReator } from "./dados";
 import { lerAmbiente } from "./ambiente";
 import { exigirSessao } from "./sessao";
 
@@ -10,6 +12,11 @@ import { exigirSessao } from "./sessao";
  * uma área quando ela é tocada, e a busca. Só leem; cada uma confere a sessão
  * antes de tocar no banco.
  */
+
+/** Os blocos do Reator, lidos só quando a vista Reator está na tela. */
+export async function lerBlocosDoReator(): Promise<LeituraReator> {
+  return lerReator();
+}
 
 export async function lerArea(areaId: string): Promise<ConteudoArea> {
   await exigirSessao();

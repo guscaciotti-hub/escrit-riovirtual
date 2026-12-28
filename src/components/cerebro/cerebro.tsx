@@ -6,6 +6,8 @@ import { Moldura } from "@/components/moldura/moldura";
 import { Busca } from "./busca";
 import { Legenda } from "./legenda";
 import { Painel } from "./painel";
+import { Reator } from "./reator/reator";
+import { SeletorDeVista, useVista } from "./reator/vista";
 import { Rede } from "./rede";
 import { Resumo } from "./resumo";
 import { useConteudos } from "./use-conteudo";
@@ -36,6 +38,7 @@ export function Cerebro({
   aoCortar: () => void;
 }) {
   const retrato = useRetratoCompleto(lido, datasTardias, aoCortar);
+  const [vista, escolherVista] = useVista();
 
   const tituloPaginaId = useId();
   const painelId = useId();
@@ -93,38 +96,80 @@ export function Cerebro({
   }, [sel]);
 
   return (
-    <Moldura secao="cerebro" cheia leitura={{ hora: retrato.lidoEmHora, esperando: atualizando, aoAtualizar }}>
-      <main className="cerebro">
+    <Moldura
+      secao="cerebro"
+      cheia
+      leitura={{
+        hora: retrato.lidoEmHora,
+        esperando: atualizando,
+        aoAtualizar,
+      }}
+    >
+      <main
+        className={vista === "reator" ? "cerebro cerebro-reator" : "cerebro"}
+      >
         <Busca />
-        {/* tocar no palco, fora das áreas, fecha o painel; pelo teclado, Esc ou o botão de fechar */}
-        <section className="palco" ref={palcoRef} aria-labelledby={tituloPaginaId} onClick={() => fechar(false)}>
-          <h1 className="so-leitor" id={tituloPaginaId}>
-            Cérebro: {retrato.centro} no centro e as áreas em volta
-          </h1>
-          <Rede retrato={retrato} sel={sel} realce={realce} apontada={apontada} painelId={painelId} painelRef={painelRef} aoAbrir={abrir} aoRealcar={setRealce} />
-          <Legenda className="legenda-palco" vivoAteDias={retrato.vivoAteDias} comEstimativa={retrato.aproximado} />
-        </section>
+        <SeletorDeVista vista={vista} aoEscolher={escolherVista} />
+        {vista === "reator" ? (
+          <Reator chave={lido} />
+        ) : (
+          <>
+            {/* tocar no palco, fora das áreas, fecha o painel; pelo teclado, Esc ou o botão de fechar */}
+            <section
+              className="palco"
+              ref={palcoRef}
+              aria-labelledby={tituloPaginaId}
+              onClick={() => fechar(false)}
+            >
+              <h1 className="so-leitor" id={tituloPaginaId}>
+                Cérebro: {retrato.centro} no centro e as áreas em volta
+              </h1>
+              <Rede
+                retrato={retrato}
+                sel={sel}
+                realce={realce}
+                apontada={apontada}
+                painelId={painelId}
+                painelRef={painelRef}
+                aoAbrir={abrir}
+                aoRealcar={setRealce}
+              />
+              <Legenda
+                className="legenda-palco"
+                vivoAteDias={retrato.vivoAteDias}
+                comEstimativa={retrato.aproximado}
+              />
+            </section>
 
-        <aside className={sel === null ? "lateral" : "lateral aberto"}>
-          <Resumo retrato={retrato} realce={realce} aoAbrir={abrir} aoRealcar={setRealce} />
-          <Painel
-            id={painelId}
-            ref={painelRef}
-            tituloRef={tituloDoPainelRef}
-            area={areaMostrada}
-            vivoAteDias={retrato.vivoAteDias}
-            apontada={apontada}
-            aoApontar={setApontada}
-            aoFechar={fechar}
-            conteudo={mostrada ? conteudos[mostrada] : undefined}
-            aoTentarDeNovo={() => mostrada && renovar(mostrada)}
-          />
-        </aside>
+            <aside className={sel === null ? "lateral" : "lateral aberto"}>
+              <Resumo
+                retrato={retrato}
+                realce={realce}
+                aoAbrir={abrir}
+                aoRealcar={setRealce}
+              />
+              <Painel
+                id={painelId}
+                ref={painelRef}
+                tituloRef={tituloDoPainelRef}
+                area={areaMostrada}
+                vivoAteDias={retrato.vivoAteDias}
+                apontada={apontada}
+                aoApontar={setApontada}
+                aoFechar={fechar}
+                conteudo={mostrada ? conteudos[mostrada] : undefined}
+                aoTentarDeNovo={() => mostrada && renovar(mostrada)}
+              />
+            </aside>
+          </>
+        )}
       </main>
     </Moldura>
   );
 }
 
 function focarArea(palco: HTMLElement | null, id: string) {
-  palco?.querySelector<HTMLElement>(`[data-area="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  palco
+    ?.querySelector<HTMLElement>(`[data-area="${CSS.escape(id)}"]`)
+    ?.focus({ preventScroll: true });
 }
