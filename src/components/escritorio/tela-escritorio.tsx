@@ -40,12 +40,12 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
-        <aside className={aberto ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
+        <aside className={aberto?.tipo === "geral" || boneco ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
-            <PainelGeral bonecos={leitura.bonecos} semDono={leitura.semDono} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
+            <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
           )}
           {boneco && aberto?.tipo === "boneco" && (
-            <PainelDoBoneco key={boneco.id} boneco={boneco} aoFechar={() => setAberto(null)} aoVoltar={aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined} />
+            <PainelDoBoneco key={boneco.id} boneco={boneco} blocos={leitura.blocos} aoFechar={() => setAberto(null)} aoVoltar={aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined} />
           )}
         </aside>
       </main>

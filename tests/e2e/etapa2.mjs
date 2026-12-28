@@ -246,6 +246,40 @@ export const escritorio = ({ navegador, placar, porta }) =>
         const deu = banco.escritas().at(-1);
         confere("dar dono acrescenta a origem no participante, sem apagar a antiga", deu?.tabela === "cerebro_participantes" && deu.corpo?.origem === "Instagram Reel,chat avulso", JSON.stringify(deu));
         await pagina.screenshot({ path: captura("e3-painel-geral") });
+        // editar a lista de bonecos pela tela
+        await geral.getByText("Novo boneco").click();
+        const novo = geral.getByRole("form", { name: "Novo boneco" });
+        await novo.getByLabel("Nome", { exact: true }).fill("Chat de Teste");
+        await novo.getByLabel("Sala").selectOption("Tecnologia");
+        await novo.getByLabel("Bloco no Reator").selectOption({ label: "Evoluze" });
+        await novo.getByLabel("Outros nomes de origem").fill("TESTE CHAT, teste chat");
+        await novo.getByRole("button", { name: "Pôr no escritório" }).click();
+        await novo.getByText("Chat de Teste entrou no escritório.").waitFor();
+        const criou = banco.escritas().at(-1);
+        confere(
+          "novo boneco grava nome, sala, bloco e origem com o próprio nome, sem repetir",
+          criou?.tabela === "cerebro_participantes" && criou.metodo === "POST" && criou.corpo?.sala === "Tecnologia" && criou.corpo?.bloco_id === 1 && criou.corpo?.origem === "Chat de Teste,TESTE CHAT" && criou.corpo?.status === "ideia",
+          JSON.stringify(criou),
+        );
+        await pagina.locator(".boneco", { hasText: "Chat de Teste" }).waitFor();
+        confere("o boneco novo aparece no mapa", (await pagina.locator(".boneco").count()) === 7);
+        await pagina.keyboard.press("Escape");
+        await pagina.locator(".boneco", { hasText: "Chat de Teste" }).click();
+        const doNovo = pagina.locator("[data-painel-boneco]");
+        await doNovo.getByText("Nome, sala e mesa").click();
+        const cad = doNovo.getByRole("form", { name: "Cadastro do boneco" });
+        await cad.getByLabel("Sala").selectOption("Conteúdo");
+        await cad.getByLabel("Mesa").fill("Vídeos");
+        await cad.getByRole("button", { name: "Salvar cadastro" }).click();
+        await cad.getByText("Salvo.").waitFor();
+        const mudou = banco.escritas().at(-1);
+        confere("mudar de sala grava a sala, a mesa e a nova ordem", mudou?.metodo === "PATCH" && mudou.corpo?.sala === "Conteúdo" && mudou.corpo?.mesa === "Vídeos" && typeof mudou.corpo?.ordem === "number", JSON.stringify(mudou));
+        await cad.getByRole("button", { name: "Tirar do escritório" }).click();
+        await cad.getByRole("button", { name: "Sim, tirar" }).click();
+        await pagina.locator(".escritorio-lateral:not(.aberto)").waitFor({ state: "attached" });
+        await pagina.waitForFunction(() => document.querySelectorAll(".boneco").length === 6);
+        const tirou = banco.escritas().at(-1);
+        confere("tirar do escritório apaga só aquele participante e fecha o painel", tirou?.metodo === "DELETE" && tirou.tabela === "cerebro_participantes" && tirou.consulta?.id === "eq.7", JSON.stringify(tirou));
       }
       await contexto.close();
     }

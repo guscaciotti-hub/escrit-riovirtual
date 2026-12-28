@@ -16,7 +16,12 @@ const PERMISSOES = {
   cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto"], inserir: true, alterar: false, apagar: false },
   cerebro_salas: { colunas: ["estado", "etapa", "updated_at"], inserir: false, alterar: true, apagar: false },
   cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
-  cerebro_participantes: { colunas: ["etapa", "status", "desempenho", "motivo_desempenho", "url_chat", "origem", "atualizado_em"], inserir: false, alterar: true, apagar: false },
+  cerebro_participantes: {
+    colunas: ["nome", "sala", "mesa", "bloco_id", "ordem", "etapa", "status", "desempenho", "motivo_desempenho", "url_chat", "origem", "atualizado_em"],
+    inserir: true,
+    alterar: true,
+    apagar: true,
+  },
 } as const;
 
 export type TabelaGravavel = keyof typeof PERMISSOES;

@@ -1,19 +1,19 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { DESEMPENHOS, type Desempenho } from "@/lib/escritorio";
-import { acrescentarOrigem } from "@/lib/origem";
+import { DESEMPENHOS, SALAS_DO_ESCRITORIO, type Desempenho } from "@/lib/escritorio";
+import { acrescentarOrigem, origensEscritas } from "@/lib/origem";
 import { lerLinhas, type AcessoBanco } from "@/lib/postgrest";
-import { alterar } from "@/lib/postgrest-escrita";
+import { alterar, apagar, inserir } from "@/lib/postgrest-escrita";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
 import { exigirSessao } from "./sessao";
 
 /**
- * O que o escritório grava: só colunas de cerebro_participantes (etapa,
- * status, desempenho, motivo, link do chat e origem), sempre de um
- * participante pelo id. Toda ação confere a sessão e cada valor recebido.
+ * O que o escritório grava: só cerebro_participantes (a lista de bonecos,
+ * tabela do próprio escritório). Toda ação confere a sessão e cada valor
+ * recebido; alterar e apagar são sempre de um participante pelo id.
  */
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
@@ -73,6 +73,78 @@ export async function darDono(participanteId: number, origem: string): Promise<R
     origem: acrescentarOrigem(typeof atual.origem === "string" ? atual.origem : null, nome),
     atualizado_em: new Date().toISOString(),
   });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Nome, sala, mesa, bloco e os nomes de origem de um boneco. */
+export interface CadastroDoBoneco {
+  nome: string;
+  sala: string;
+  mesa: string;
+  blocoId: number | null;
+  /** Os nomes de origem, separados por vírgula. */
+  origem: string;
+}
+
+function conferirCadastro(c: CadastroDoBoneco): { erro: string } | { linha: Record<string, unknown> } {
+  if (typeof c !== "object" || c === null) return { erro: "Cadastro inválido." };
+  const nome = curto(c.nome, 120);
+  if (!nome) return { erro: "Dê um nome ao boneco." };
+  if (!(SALAS_DO_ESCRITORIO as readonly unknown[]).includes(c.sala)) return { erro: "Escolha a sala." };
+  if (c.blocoId !== null && !idValido(c.blocoId)) return { erro: "Bloco inválido." };
+  // a origem sempre inclui o próprio nome, para o boneco receber o que for gravado com ele
+  const origens = origensEscritas(typeof c.origem === "string" ? c.origem : "");
+  const origem = [nome, ...origens].reduce<string>((todas, o) => acrescentarOrigem(todas, o.slice(0, 200)), "");
+  return { linha: { nome, sala: c.sala, mesa: curto(c.mesa, 120) || null, bloco_id: c.blocoId, origem } };
+}
+
+async function proximaOrdem(banco: AcessoBanco, sala: string): Promise<number> {
+  const lido = await lerLinhas(banco, "cerebro_participantes", { select: "ordem", filtros: { sala: `eq.${sala}` }, order: "ordem.desc", limit: 1 });
+  const ultima = lido.ok ? lido.valor[0]?.ordem : undefined;
+  return (typeof ultima === "number" ? ultima : 0) + 1;
+}
+
+export async function criarBoneco(cadastro: CadastroDoBoneco): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  const conferido = conferirCadastro(cadastro);
+  if ("erro" in conferido) return { ok: false, erro: conferido.erro };
+  const ordem = await proximaOrdem(banco, String(conferido.linha.sala));
+  const escrita = await inserir(banco, "cerebro_participantes", { ...conferido.linha, ordem, status: "ideia", atualizado_em: new Date().toISOString() });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+export async function salvarCadastro(id: number, cadastro: CadastroDoBoneco): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id)) return { ok: false, erro: "Boneco inválido." };
+  const conferido = conferirCadastro(cadastro);
+  if ("erro" in conferido) return { ok: false, erro: conferido.erro };
+  const lido = await lerLinhas(banco, "cerebro_participantes", { select: "id,sala", filtros: { id: `eq.${id}` }, order: "id.asc", limit: 1 });
+  const atual = lido.ok ? lido.valor[0] : undefined;
+  if (!atual) return { ok: false, erro: "Não achei esse boneco." };
+  // mudou de sala: vai para a última mesa da sala nova
+  const mudou = atual.sala !== conferido.linha.sala;
+  const escrita = await alterar(banco, "cerebro_participantes", id, {
+    ...conferido.linha,
+    ...(mudou ? { ordem: await proximaOrdem(banco, String(conferido.linha.sala)) } : {}),
+    atualizado_em: new Date().toISOString(),
+  });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Tira o boneco do escritório. Os registros dele continuam no banco; com a origem sem dono, vão para a bandeja Sem dono. */
+export async function tirarBoneco(id: number): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id)) return { ok: false, erro: "Boneco inválido." };
+  const escrita = await apagar(banco, "cerebro_participantes", id);
   if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
   refresh();
   return { ok: true };

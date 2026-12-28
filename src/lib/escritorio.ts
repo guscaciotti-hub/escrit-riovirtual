@@ -28,6 +28,8 @@ export interface RegistroCurto {
 
 export interface Boneco {
   id: number;
+  /** id em cerebro_blocos, ou null. */
+  blocoId: number | null;
   nome: string;
   sala: string;
   mesa: string | null;
@@ -59,8 +61,13 @@ export interface LigacaoEntreSalas {
   registros: number;
 }
 
+export interface BlocoDoEscritorio {
+  id: number;
+  nome: string;
+}
+
 export type LeituraEscritorio =
-  | { ok: true; bonecos: Boneco[]; semDono: RegistroCurto[]; ligacoes: LigacaoEntreSalas[]; lidoEmHora: string }
+  | { ok: true; bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; ligacoes: LigacaoEntreSalas[]; lidoEmHora: string }
   | { ok: false; falha: FalhaGeral };
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -145,6 +152,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       nome: p.nome,
       sala: p.sala,
       mesa: typeof p.mesa === "string" && p.mesa.trim() ? p.mesa.trim() : null,
+      blocoId: typeof p.bloco_id === "number" ? p.bloco_id : null,
       bloco: typeof p.bloco_id === "number" ? (nomeDoBloco.get(p.bloco_id) ?? null) : null,
       origens: origensEscritas(p.origem),
       etapa: typeof p.etapa === "string" && p.etapa.trim() ? p.etapa.trim() : null,
@@ -203,5 +211,6 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       ligacoes.set(chave, l);
     }
 
-  return { ok: true, bonecos, semDono, ligacoes: [...ligacoes.values()], lidoEmHora: formatarHora(agora) };
+  const listaDeBlocos = [...nomeDoBloco].map(([id, nome]) => ({ id, nome }));
+  return { ok: true, bonecos, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], lidoEmHora: formatarHora(agora) };
 }

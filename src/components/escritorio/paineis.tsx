@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { IconExternalLink, IconX } from "@tabler/icons-react";
-import { DESEMPENHOS, ordenarBonecos, type Boneco, type Desempenho, type OrdemDoPainel, type RegistroCurto } from "@/lib/escritorio";
+import { DESEMPENHOS, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
-import { darDono, salvarBoneco } from "@/server/escritorio-acoes";
+import { criarBoneco, darDono, salvarBoneco, salvarCadastro, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
 import { textoDoSinal } from "./mapa";
 
 export const NOME_STATUS: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
@@ -35,8 +35,116 @@ function Registros({ titulo, lista, vazio }: { titulo: string; lista: RegistroCu
   );
 }
 
+/**
+ * Nome, sala, mesa, bloco e origens de um boneco. Serve para criar um boneco
+ * novo (sem `boneco`) e para mudar um que já existe.
+ */
+function Cadastro({ boneco, blocos, aoTerminar }: { boneco?: Boneco; blocos: BlocoDoEscritorio[]; aoTerminar?: () => void }) {
+  const inicial: CadastroDoBoneco = {
+    nome: boneco?.nome ?? "",
+    sala: boneco?.sala ?? "Incubadora",
+    mesa: boneco?.mesa ?? "",
+    blocoId: boneco?.blocoId ?? null,
+    origem: boneco ? boneco.origens.filter((o) => o !== boneco.nome).join(", ") : "",
+  };
+  const [c, setC] = useState<CadastroDoBoneco>(inicial);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  const [gravando, iniciar] = useTransition();
+  const mudou = JSON.stringify(c) !== JSON.stringify(inicial);
+  const prefixo = boneco ? `cad-${boneco.id}` : "cad-novo";
+  return (
+    <form
+      className="pb-form pb-cadastro"
+      aria-label={boneco ? "Cadastro do boneco" : "Novo boneco"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!mudou || gravando) return;
+        iniciar(async () => {
+          const r = boneco ? await salvarCadastro(boneco.id, c) : await criarBoneco(c);
+          if (!r.ok) return setAviso({ ok: false, texto: r.erro });
+          setAviso({ ok: true, texto: boneco ? "Salvo." : `${c.nome.trim()} entrou no escritório.` });
+          if (!boneco) setC({ ...inicial, sala: c.sala, blocoId: c.blocoId });
+          aoTerminar?.();
+        });
+      }}
+    >
+      <label>
+        Nome
+        <input value={c.nome} onChange={(e) => setC({ ...c, nome: e.target.value })} maxLength={120} placeholder="Como o chat se chama" required />
+      </label>
+      <div className="pb-dupla">
+        <label htmlFor={`${prefixo}-sala`}>
+          Sala
+          <select id={`${prefixo}-sala`} value={c.sala} onChange={(e) => setC({ ...c, sala: e.target.value })}>
+            {SALAS_DO_ESCRITORIO.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Mesa
+          <input value={c.mesa} onChange={(e) => setC({ ...c, mesa: e.target.value })} maxLength={120} placeholder="Opcional" />
+        </label>
+      </div>
+      <label htmlFor={`${prefixo}-bloco`}>
+        Bloco no Reator
+        <select id={`${prefixo}-bloco`} value={c.blocoId ?? ""} onChange={(e) => setC({ ...c, blocoId: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">Sem bloco</option>
+          {blocos.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Outros nomes de origem
+        <input value={c.origem} onChange={(e) => setC({ ...c, origem: e.target.value })} placeholder="Separados por vírgula (o próprio nome já vale)" />
+      </label>
+      <div className="pb-salvar">
+        <button type="submit" disabled={!mudou || gravando || !c.nome.trim()}>
+          {gravando ? "Salvando…" : boneco ? "Salvar cadastro" : "Pôr no escritório"}
+        </button>
+        {aviso && (
+          <span role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
+            {aviso.texto}
+          </span>
+        )}
+      </div>
+      {boneco &&
+        (confirmar ? (
+          <div className="pb-tirar" role="group" aria-label="Confirmar">
+            <span>Tirar {boneco.nome} do escritório? Os registros continuam no banco.</span>
+            <button
+              type="button"
+              className="pb-perigo"
+              disabled={gravando}
+              onClick={() =>
+                iniciar(async () => {
+                  const r = await tirarBoneco(boneco.id);
+                  if (!r.ok) return setAviso({ ok: false, texto: r.erro });
+                  aoTerminar?.();
+                })
+              }
+            >
+              Sim, tirar
+            </button>
+            <button type="button" onClick={() => setConfirmar(false)}>
+              Cancelar
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="pb-link-perigo" onClick={() => setConfirmar(true)}>
+            Tirar do escritório
+          </button>
+        ))}
+    </form>
+  );
+}
+
 /** Painel lateral de um boneco: o que ele é, o que registrou e o que dá para mudar nele. */
-export function PainelDoBoneco({ boneco, aoFechar, aoVoltar }: { boneco: Boneco; aoFechar: () => void; aoVoltar?: () => void }) {
+export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar }: { boneco: Boneco; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoVoltar?: () => void }) {
   const [etapa, setEtapa] = useState(boneco.etapa ?? "");
   const [status, setStatus] = useState<Etapa>(boneco.status ?? "ideia");
   const [desempenho, setDesempenho] = useState<Desempenho | null>(boneco.desempenho);
@@ -146,6 +254,10 @@ export function PainelDoBoneco({ boneco, aoFechar, aoVoltar }: { boneco: Boneco;
       <p className="pb-origens">
         Recebe os registros com origem: <strong>{boneco.origens.length ? boneco.origens.join(", ") : "nenhuma ainda"}</strong>
       </p>
+      <details className="pb-secao pb-detalhes">
+        <summary>Nome, sala e mesa</summary>
+        <Cadastro boneco={boneco} blocos={blocos} />
+      </details>
     </div>
   );
 }
@@ -214,7 +326,7 @@ function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: 
 }
 
 /** Minha mesa: todos os bonecos numa lista ordenável, com parados e ruins no topo, e a bandeja "Sem dono". */
-export function PainelGeral({ bonecos, semDono, aoFechar, aoAbrir }: { bonecos: Boneco[]; semDono: RegistroCurto[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
+export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
   const [ordem, setOrdem] = useState<OrdemDoPainel>("situacao");
   const lista = ordenarBonecos(bonecos, ordem);
   return (
@@ -233,6 +345,10 @@ export function PainelGeral({ bonecos, semDono, aoFechar, aoAbrir }: { bonecos: 
         </button>
       </div>
       <SemDono registros={semDono} bonecos={bonecos} />
+      <details className="pb-secao pb-detalhes">
+        <summary>Novo boneco</summary>
+        <Cadastro blocos={blocos} />
+      </details>
       <label className="pg-ordem">
         Ordenar
         <select value={ordem} onChange={(e) => setOrdem(e.target.value as OrdemDoPainel)}>
