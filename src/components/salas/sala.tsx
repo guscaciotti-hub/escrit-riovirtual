@@ -32,6 +32,7 @@ import {
   editarItem,
   marcarResolvido,
   mudarEstado,
+  mudarEtapa,
   type Resultado,
 } from "@/server/salas-acoes";
 
@@ -65,6 +66,13 @@ function Erro({ texto }: { texto: string | null }) {
 }
 
 const ESTADOS = ["aberta", "parcial", "fechada"] as const;
+const ETAPAS = [
+  ["ideia", "ideia"],
+  ["em_teste", "em teste"],
+  ["validado", "validado"],
+  ["pausado", "pausado"],
+  ["abandonado", "abandonado"],
+] as const;
 
 /**
  * Uma sala: resumo no topo, os quatro blocos (o que existe, o que foi
@@ -97,6 +105,7 @@ export function Sala({ sala, hora, atualizando, aoAtualizar }: { sala: SalaCompl
           </span>
           <Estado salaId={sala.id} estado={sala.estado} />
         </div>
+        <EtapaDaSala salaId={sala.id} etapa={sala.etapa} />
         <LevarParaDirecao sala={sala} />
 
         <Participantes salaId={sala.id} itens={participantes} />
@@ -119,6 +128,24 @@ function Estado({ salaId, estado }: { salaId: number; estado: SalaCompleta["esta
         {ESTADOS.map((e) => (
           <button key={e} type="button" aria-pressed={e === estado} disabled={pendente} onClick={() => e !== estado && rodar(() => mudarEstado(salaId, e))}>
             {e}
+          </button>
+        ))}
+      </div>
+      <Erro texto={erro} />
+    </div>
+  );
+}
+
+/** Etapa da frente de trabalho: aparece no balão do boneco, no Escritório. */
+function EtapaDaSala({ salaId, etapa }: { salaId: number; etapa: SalaCompleta["etapa"] }) {
+  const { pendente, erro, rodar } = useAcao();
+  return (
+    <div className="sl-estado sl-etapa">
+      <span className="sl-etapa-rotulo">Etapa</span>
+      <div role="group" aria-label="Etapa da sala" className="sl-segmentos">
+        {ETAPAS.map(([valor, nome]) => (
+          <button key={valor} type="button" data-etapa={valor} aria-pressed={valor === etapa} disabled={pendente} onClick={() => valor !== etapa && rodar(() => mudarEtapa(salaId, valor))}>
+            {nome}
           </button>
         ))}
       </div>

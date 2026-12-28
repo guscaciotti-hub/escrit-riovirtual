@@ -69,7 +69,7 @@ function tabelasDeExemplo(atrasoDataMs) {
   tabelas.cerebro_salas = {
     linhas: 6,
     registros: ["Teste Odonto", "Evoluze Local", "EUA", "SaaS", "Evoluze a empresa", "Base"].map((nome, i) => ({
-      id: i + 1, nome, estado: "aberta", canal: null, ordem: i + 1, arquivada: false,
+      id: i + 1, nome, estado: "aberta", canal: null, ordem: i + 1, arquivada: false, etapa: i === 0 ? "em_teste" : "ideia",
       // EUA criada há 10 dias e SaaS há 20, as duas sem registro: aparecem com zzz no escritório.
       created_at: new Date(agora - ({ 3: 10, 4: 20 }[i + 1] ?? 1) * 86_400_000).toISOString(),
     })),

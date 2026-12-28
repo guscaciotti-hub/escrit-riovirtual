@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { lerLinhas, type AcessoBanco } from "@/lib/postgrest";
 import { alterar, apagar, inserir, type Escrita } from "@/lib/postgrest-escrita";
-import { ESTADOS_SALA, TIPOS_ITEM, TIPOS_LINK } from "@/lib/salas";
+import { ESTADOS_SALA, ETAPAS, TIPOS_ITEM, TIPOS_LINK } from "@/lib/salas";
 import type { TipoItem, TipoLink } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
 import { exigirSessao } from "./sessao";
@@ -141,4 +141,12 @@ export async function apagarLink(linkId: number): Promise<Resultado> {
   const link = id(linkId);
   if (!link) return { ok: false, erro: "Link inválido." };
   return fim(await apagar(banco, "cerebro_links", link));
+}
+
+export async function mudarEtapa(salaId: number, etapa: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  const sala = id(salaId);
+  if (!sala || !(ETAPAS as readonly string[]).includes(etapa)) return { ok: false, erro: "Etapa inválida." };
+  return fim(await alterar(banco, "cerebro_salas", sala, { etapa, updated_at: new Date().toISOString() }));
 }

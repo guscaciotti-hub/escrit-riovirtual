@@ -295,15 +295,15 @@ describe("lista de salas", () => {
       ok: true,
       lidoEmHora: "08:07",
       salas: [
-        { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null, pendencias: 0 },
-        { id: 2, nome: "Evoluze Local", estado: "parcial", canal: "whatsapp", pendencias: 2 },
+        { id: 1, nome: "Teste Odonto", estado: "aberta", canal: null, etapa: null, pendencias: 0 },
+        { id: 2, nome: "Evoluze Local", estado: "parcial", canal: "whatsapp", etapa: null, pendencias: 2 },
       ],
     });
     expect(banco.pedidos).toEqual([
       expect.objectContaining({
         metodo: "GET",
         tabela: "cerebro_salas",
-        consulta: { arquivada: "is.false", select: "id,nome,estado,canal", order: "ordem.asc,id.asc", limit: "200" },
+        consulta: { arquivada: "is.false", select: "id,nome,estado,canal,etapa", order: "ordem.asc,id.asc", limit: "200" },
         prefer: null,
       }),
       expect.objectContaining({ metodo: "GET", tabela: "cerebro_itens", consulta: { tipo: "eq.falta", resolvido: "is.false", select: "sala_id", order: "id.asc", limit: "5000" } }),

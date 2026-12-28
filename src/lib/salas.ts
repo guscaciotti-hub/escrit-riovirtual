@@ -1,9 +1,11 @@
 /** Leitura das salas: a lista e a página de cada uma. Só leitura; a escrita fica em server/salas-acoes.ts. */
 import { formatarDataHora, formatarDiaMes, formatarHora, lerDataDoBanco } from "./formato.ts";
 import { lerLinhas, type AcessoBanco, type ErroLeitura } from "./postgrest.ts";
-import type { FalhaGeral, ItemSala, LeituraSala, LeituraSalas, LinkSala, RegistroSala, SalaNaLista, SalaResumo, TipoItem, TipoLink, TipoRegistro } from "./tipos.ts";
+import type { Etapa, FalhaGeral, ItemSala, LeituraSala, LeituraSalas, LinkSala, RegistroSala, SalaNaLista, SalaResumo, TipoItem, TipoLink, TipoRegistro } from "./tipos.ts";
 
 export const ESTADOS_SALA = ["aberta", "parcial", "fechada"] as const;
+export const ETAPAS: readonly Etapa[] = ["ideia", "em_teste", "validado", "pausado", "abandonado"];
+export const NOME_ETAPA: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
 export const TIPOS_ITEM: readonly TipoItem[] = ["dentro", "definido", "falta", "participante"];
 export const TIPOS_REGISTRO: readonly TipoRegistro[] = ["decisao", "achado", "pendencia", "resultado"];
 export const TIPOS_LINK: readonly TipoLink[] = ["site", "chat", "campanha", "planilha", "outro"];
@@ -21,15 +23,15 @@ function falhaDeLeitura(erro: ErroLeitura, agora: Date, titulo: string): FalhaGe
 }
 
 function lerSalaResumo(linha: Record<string, unknown>): SalaResumo | null {
-  const { id, nome, estado, canal } = linha;
+  const { id, nome, estado, canal, etapa } = linha;
   if (typeof id !== "number" || typeof nome !== "string" || typeof estado !== "string" || !ESTADOS.has(estado)) return null;
-  return { id, nome, estado: estado as SalaResumo["estado"], canal: typeof canal === "string" && canal ? canal : null };
+  return { id, nome, estado: estado as SalaResumo["estado"], canal: typeof canal === "string" && canal ? canal : null, etapa: (ETAPAS as readonly unknown[]).includes(etapa) ? (etapa as Etapa) : null };
 }
 
 /** A lista de salas, com o número de pendências (itens que faltam decidir e não foram resolvidos). */
 export async function listarSalas(acesso: AcessoBanco, agora: Date): Promise<LeituraSalas> {
   const [lida, pendentes] = await Promise.all([
-    lerLinhas(acesso, "cerebro_salas", { select: "id,nome,estado,canal", filtros: { arquivada: "is.false" }, order: "ordem.asc,id.asc", limit: 200 }),
+    lerLinhas(acesso, "cerebro_salas", { select: "id,nome,estado,canal,etapa", filtros: { arquivada: "is.false" }, order: "ordem.asc,id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_itens", { select: "sala_id", filtros: { tipo: "eq.falta", resolvido: "is.false" }, order: "id.asc", limit: 5000 }),
   ]);
   if (!lida.ok) return { ok: false, falha: falhaDeLeitura(lida.erro, agora, "Não deu para ler as salas agora") };
@@ -48,7 +50,7 @@ export async function listarSalas(acesso: AcessoBanco, agora: Date): Promise<Lei
 export async function lerSalaCompleta(acesso: AcessoBanco, id: number, agora: Date): Promise<LeituraSala> {
   const filtro = { sala_id: `eq.${id}` };
   const [salaLida, itensLidos, registrosLidos, linksLidos] = await Promise.all([
-    lerLinhas(acesso, "cerebro_salas", { select: "id,nome,estado,canal", filtros: { id: `eq.${id}`, arquivada: "is.false" }, order: "id.asc", limit: 1 }),
+    lerLinhas(acesso, "cerebro_salas", { select: "id,nome,estado,canal,etapa", filtros: { id: `eq.${id}`, arquivada: "is.false" }, order: "id.asc", limit: 1 }),
     lerLinhas(acesso, "cerebro_itens", { select: "id,tipo,texto,resolvido", filtros: filtro, order: "ordem.asc,id.asc", limit: 1000 }),
     lerLinhas(acesso, "cerebro_registros", { select: "id,tipo,texto,origem,created_at", filtros: filtro, order: "created_at.desc,id.desc", limit: 200 }),
     lerLinhas(acesso, "cerebro_links", { select: "id,titulo,url,tipo", filtros: filtro, order: "ordem.asc,id.asc", limit: 200 }),

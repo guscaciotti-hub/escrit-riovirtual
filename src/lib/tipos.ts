@@ -110,11 +110,16 @@ export type LeituraCerebro =
   | { ok: false; falha: FalhaGeral };
 
 /** Uma sala, como aparece na lista de salas. */
+/** Em que pé está a frente de trabalho da sala (coluna etapa de cerebro_salas). */
+export type Etapa = "ideia" | "em_teste" | "validado" | "pausado" | "abandonado";
+
 export interface SalaResumo {
   id: number;
   nome: string;
   estado: "aberta" | "parcial" | "fechada";
   canal: string | null;
+  /** null quando o banco não tem a coluna ou o valor é desconhecido. */
+  etapa: Etapa | null;
 }
 
 export type LeituraSalas = { ok: true; salas: SalaNaLista[]; lidoEmHora: string } | { ok: false; falha: FalhaGeral };
@@ -163,6 +168,7 @@ export interface SalaCompleta {
   nome: string;
   canal: string | null;
   estado: SalaResumo["estado"];
+  etapa: SalaResumo["etapa"];
   itens: ItemSala[];
   registros: RegistroSala[];
   links: LinkSala[];

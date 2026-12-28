@@ -192,6 +192,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
       if (largura > 1000) {
         const sinais = await baloes.evaluateAll((els) => els.map((e) => `${e.dataset.sala}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz") ? "zzz" : ""}`));
         confere("sinal pelos dias sem registro: 3 dias verde, 10 amarelo com zzz, 20 vermelho com zzz", sinais.includes("1:ok:") && sinais.includes("3:atencao:zzz") && sinais.includes("4:parado:zzz"), sinais.join(" "));
+        confere("o balão mostra a etapa", (await baloes.first().getAttribute("data-etapa")) === "em_teste" && (await baloes.first().innerText()).includes("em teste"));
         confere("o crédito da arte aparece", (await pagina.getByRole("link", { name: /LimeZu/ }).count()) === 1);
       }
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
@@ -200,6 +201,11 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await baloes.nth(2).click();
         await pagina.waitForURL(BASE + "/salas/3");
         confere("tocar no balão abre a sala", true);
+        await pagina.getByRole("group", { name: "Etapa da sala" }).getByRole("button", { name: "validado" }).click();
+        await pagina.locator('[data-etapa="validado"][aria-pressed="true"]').waitFor();
+        const gravou = banco.escritas().at(-1);
+        confere("a etapa muda na página da sala e grava só a coluna etapa", gravou?.tabela === "cerebro_salas" && gravou.corpo?.etapa === "validado" && gravou.corpo?.estado === undefined, JSON.stringify(gravou?.corpo));
+        await pagina.screenshot({ path: captura("e3-etapa-na-sala") });
       }
       await contexto.close();
     }

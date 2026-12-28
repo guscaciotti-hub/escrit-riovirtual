@@ -5,7 +5,7 @@ import { useLeitura } from "@/components/comum/use-leitura";
 import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
 import { Moldura } from "@/components/moldura/moldura";
 import type { LeituraEscritorio } from "@/lib/escritorio";
-import { Mapa } from "./mapa";
+import { Mapa, NOME_ETAPA } from "./mapa";
 
 /** Página Escritório: espera a leitura e mostra o mapa com um boneco por sala. */
 export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio> }) {
@@ -21,6 +21,14 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
           <span className="luz" data-sinal="ok" /> registro nos últimos 7 dias
           <span className="luz" data-sinal="atencao" /> 7 a 13 dias sem registro
           <span className="luz" data-sinal="parado" /> 14 dias ou mais
+        </p>
+        <p className="escritorio-legenda">
+          Etapa:
+          {Object.entries(NOME_ETAPA).map(([valor, nome]) => (
+            <span key={valor} className="etapa-amostra" data-etapa={valor}>
+              {nome}
+            </span>
+          ))}
         </p>
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>

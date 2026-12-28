@@ -89,6 +89,7 @@ describe("sala", () => {
       nome: "SaaS",
       canal: null,
       estado: "aberta",
+      etapa: "ideia",
       itens: [
         { id: 1, tipo: "definido", texto: "Nome: Evoluze App", resolvido: true },
         { id: 2, tipo: "falta", texto: "Preço", resolvido: false },

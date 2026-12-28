@@ -813,7 +813,6 @@
   max-width: 8.5cqw;
   padding: 0.3em 0.5em;
   border-radius: 0.6em;
-  background: #fff;
   color: #10262e;
   font: 700 clamp(9px, 0.95cqw, 13px) / 1.15 var(--fonte-texto, inherit);
   text-decoration: none;
@@ -826,13 +825,54 @@
   bottom: -0.35em;
   width: 0.7em;
   height: 0.7em;
-  background: #fff;
   transform: translateX(-50%) rotate(45deg);
 }
 .balao:hover,
 .balao:focus-visible {
   z-index: 2;
   max-width: none;
+}
+/* A cor do balão é a etapa; a bolinha é o sinal dos dias sem registro. */
+.balao,
+.balao::after,
+.etapa-amostra {
+  --cor-etapa: #fff;
+  background: var(--cor-etapa);
+}
+[data-etapa="ideia"] {
+  --cor-etapa: #dbe9ff;
+}
+[data-etapa="em_teste"] {
+  --cor-etapa: #ffe1b8;
+}
+[data-etapa="validado"] {
+  --cor-etapa: #c9f2dc;
+}
+[data-etapa="pausado"] {
+  --cor-etapa: #dde3e5;
+}
+[data-etapa="abandonado"] {
+  --cor-etapa: #f6cfcb;
+}
+.balao::after {
+  background: inherit;
+}
+.balao-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.balao-etapa {
+  font-weight: 600;
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+.etapa-amostra {
+  padding: 1px 8px;
+  border-radius: 6px;
+  color: #10262e;
+  font-weight: 700;
+  font-size: 12px;
 }
 .balao-nome {
   overflow: hidden;
@@ -899,4 +939,29 @@
   margin: 8px auto 0;
   font-size: 12px;
   color: var(--color-tinta-suave);
+}
+
+/* Etapa da sala: cinco opções, que quebram linha no celular. */
+.sl-etapa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.sl-etapa-rotulo {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+}
+.sl-etapa .sl-segmentos {
+  flex-wrap: wrap;
+  max-width: 100%;
+  border-radius: 20px;
+}
+.sl-etapa .sl-segmentos button {
+  min-width: 0;
+  padding: 0 12px;
+  white-space: nowrap;
+  flex: 1 0 auto;
 }

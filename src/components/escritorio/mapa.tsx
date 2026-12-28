@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import mapa from "@/mapa/escritorio.json";
 import type { SalaNoEscritorio } from "@/lib/escritorio";
+import type { Etapa } from "@/lib/tipos";
+
+export const NOME_ETAPA: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
 
 /** Folha com um boneco por linha (você na primeira, depois um por sala): parado olhando para baixo e para cima. */
 const BONECOS = "Bonecos_32x32.png";
@@ -119,11 +122,15 @@ export function Mapa({ salas }: { salas: SalaNoEscritorio[] }) {
                 className="balao"
                 data-sala={sala.id}
                 data-sinal={sala.sinal ?? undefined}
+                data-etapa={sala.etapa ?? undefined}
                 style={{ left: `${((lugar.x + t / 2) / (largura * t)) * 100}%`, top: `${(lugar.y / (altura * t)) * 100}%` }}
-                title={`${sala.nome}: ${textoDoSinal(sala)}`}
+                title={`${sala.nome}${sala.etapa ? ` (${NOME_ETAPA[sala.etapa]})` : ""}: ${textoDoSinal(sala)}`}
               >
                 <span className="luz" data-sinal={sala.sinal ?? undefined} aria-hidden="true" />
-                <span className="balao-nome">{sala.nome}</span>
+                <span className="balao-texto">
+                  <span className="balao-nome">{sala.nome}</span>
+                  {sala.etapa && <span className="balao-etapa">{NOME_ETAPA[sala.etapa]}</span>}
+                </span>
                 <span className="so-leitor">, {textoDoSinal(sala)}</span>
                 {parado && (
                   <span className="zzz" aria-hidden="true">

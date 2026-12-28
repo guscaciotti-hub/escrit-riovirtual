@@ -14,7 +14,7 @@ import type { AcessoBanco } from "./postgrest.ts";
 const PERMISSOES = {
   cerebro_itens: { colunas: ["sala_id", "tipo", "texto", "ordem", "resolvido", "updated_at"], inserir: true, alterar: true, apagar: true },
   cerebro_registros: { colunas: ["sala_id", "origem", "tipo", "texto"], inserir: true, alterar: false, apagar: false },
-  cerebro_salas: { colunas: ["estado", "updated_at"], inserir: false, alterar: true, apagar: false },
+  cerebro_salas: { colunas: ["estado", "etapa", "updated_at"], inserir: false, alterar: true, apagar: false },
   cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
 } as const;
 
