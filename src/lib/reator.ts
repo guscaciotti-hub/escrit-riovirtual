@@ -130,7 +130,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat", order: "ordem.asc,id.asc", limit: 500 }),
-    lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
+    lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,bloco,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
     lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "nome.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
     lerLinhas(acesso, "leads", { select: "id", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
@@ -221,11 +221,13 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
   // Registros: cada um no seu bloco, do mais novo para o mais velho.
   const contagem = new Map<number, number>();
   if (registros.ok) {
-    for (const { id, sala_id, origem, tipo, texto, created_at } of registros.valor) {
+    for (const { id, sala_id, origem, bloco: blocoMarcado, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem : "";
-      let blocoId: number | undefined = typeof sala_id === "number" ? blocoDaSala.get(sala_id) : undefined;
+      // o bloco escrito no próprio registro vale primeiro; depois a sala; depois a origem
+      let blocoId: number | undefined = typeof blocoMarcado === "string" ? porNome.get(blocoMarcado.trim())?.id : undefined;
+      if (blocoId === undefined && typeof sala_id === "number") blocoId = blocoDaSala.get(sala_id);
       blocoId ??= blocoDaOrigem.get(origemTexto.trim().toLowerCase());
       if (blocoId === undefined && sala_id == null && origemTexto.trim() === "Direção") blocoId = direcao?.id;
       const bloco = blocoId === undefined ? undefined : blocos.get(blocoId);
@@ -291,6 +293,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
         "Leads do mês: leads que entraram desde o dia 1.",
       );
     if (!bloco.fontes.length) bloco.fontes.push("Nada ligado ainda: nenhum chat nem sala aponta para este bloco.");
+    bloco.fontes.unshift(`Registros que os chats gravam marcados com o bloco ${bloco.nome}.`);
   }
 
   // Ligações entre salas, para o mapa do centro. Se a tabela não responder, o mapa fica sem elas.
