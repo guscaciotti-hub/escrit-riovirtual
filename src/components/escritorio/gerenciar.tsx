@@ -6,7 +6,8 @@ import { SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco } from "@/lib/
 import { normalizarOrigem } from "@/lib/origem";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
-import { arquivarBoneco, convidarParaSala, criarBoneco, moverParaSala, tirarDaSala, type Resultado } from "@/server/escritorio-acoes";
+import type { MetaMedida } from "@/lib/metas";
+import { arquivarBoneco, convidarParaSala, criarBoneco, moverParaSala, salvarMeta, tirarDaSala, type Resultado } from "@/server/escritorio-acoes";
 import { textoDoSinal } from "./mapa";
 import { NOME_STATUS } from "./paineis";
 
@@ -341,6 +342,96 @@ export function TabelaDeChats({ bonecos, aoAbrir }: { bonecos: Boneco[]; aoAbrir
         </table>
       </div>
       {!lista.length && <p className="pb-vazio">Nenhum chat com “{busca}”.</p>}
+    </section>
+  );
+}
+
+const numeroDoCampo = (t: string): number | null => {
+  const limpo = t.replace(/\s|R\$/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  if (!limpo) return null;
+  const n = Number(limpo);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+/** Uma meta na aba Metas: o real de hoje contra ela, o valor, a subida e o teto (se houver) e ligar/desligar. */
+function LinhaDaMeta({ m }: { m: MetaMedida }) {
+  const { meta } = m;
+  const inicial = { valor: String(meta.valorMeta), subida: meta.subidaMensal === null ? "" : String(meta.subidaMensal), teto: meta.teto === null ? "" : String(meta.teto), ativa: meta.ativa };
+  const [c, setC] = useState(inicial);
+  const { aviso, gravando, rodar } = useAcao();
+  const mudou = JSON.stringify(c) !== JSON.stringify(inicial);
+  const comSubida = meta.indicador === "mensalidade_ativa" || meta.subidaMensal !== null;
+  const doRecebido = meta.indicador === "recebido_mes";
+  return (
+    <li data-meta={meta.id} data-ativa={meta.ativa || undefined}>
+      <form
+        className="gs-meta"
+        aria-label={`Meta ${m.nome} (${meta.sala})`}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const valor = numeroDoCampo(c.valor);
+          const subida = numeroDoCampo(c.subida);
+          const teto = numeroDoCampo(c.teto);
+          rodar(() => salvarMeta(meta.id, { valorMeta: valor ?? NaN, ativa: c.ativa, subidaMensal: comSubida ? subida : meta.subidaMensal, teto: comSubida ? teto : meta.teto }), "Meta salva.");
+        }}
+      >
+        <p className="gs-meta-topo">
+          <strong>{m.nome}</strong> <span>{meta.sentido === "minimo" ? "mínimo" : "máximo"} · {meta.periodo === "semana" ? "semana" : "mês"}</span>
+        </p>
+        <p className="gs-meta-agora" data-dentro={m.fora === null ? undefined : String(m.fora === 0)}>
+          Hoje: <b>{m.textoReal}</b> / {m.textoAlvo} {m.fora === null ? "" : m.fora === 0 ? "✓ dentro" : `✗ ${Math.round(m.fora * 100)}% fora`}
+        </p>
+        <div className="pb-dupla">
+          <label>
+            {doRecebido ? "Valor (0 = a mensalidade ativa)" : comSubida ? "Valor no início" : "Valor"}
+            <input value={c.valor} onChange={(e) => setC({ ...c, valor: e.target.value })} inputMode="decimal" />
+          </label>
+          <label className="gs-ativa">
+            <input type="checkbox" checked={c.ativa} onChange={(e) => setC({ ...c, ativa: e.target.checked })} /> Ativa
+          </label>
+        </div>
+        {comSubida && (
+          <div className="pb-dupla">
+            <label>
+              Sobe por mês
+              <input value={c.subida} onChange={(e) => setC({ ...c, subida: e.target.value })} inputMode="decimal" placeholder="Sem subida" />
+            </label>
+            <label>
+              Até (teto)
+              <input value={c.teto} onChange={(e) => setC({ ...c, teto: e.target.value })} inputMode="decimal" placeholder="Sem teto" />
+            </label>
+          </div>
+        )}
+        <div className="pb-salvar">
+          <button type="submit" disabled={!mudou || gravando}>
+            Salvar meta
+          </button>
+          <AvisoDaAcao aviso={aviso} />
+        </div>
+      </form>
+    </li>
+  );
+}
+
+/** Aba "Metas" da minha mesa: as metas de cada sala, para mudar sem código. */
+export function AbaDeMetas({ metas }: { metas: MetaMedida[] }) {
+  if (!metas.length) return <p className="pb-vazio">Nenhuma meta no banco ainda: a tabela das metas está vazia ou não foi criada.</p>;
+  const salas = [...new Set(metas.map((m) => m.meta.sala))];
+  return (
+    <section className="gs-metas" aria-label="Metas">
+      <p className="pb-vazio">A cor de cada sala vem destas metas: verde com todas dentro, amarela com alguma fora por até 20%, vermelha com alguma fora por mais de 20% ou chat parado há 14 dias.</p>
+      {salas.map((s) => (
+        <div key={s} className="pb-secao">
+          <h3>{s}</h3>
+          <ul className="gs-lista">
+            {metas
+              .filter((m) => m.meta.sala === s)
+              .map((m) => (
+                <LinhaDaMeta key={m.meta.id} m={m} />
+              ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

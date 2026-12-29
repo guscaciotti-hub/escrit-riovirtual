@@ -13,6 +13,7 @@
  */
 import { formatarDataCurta, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
+import { lerMeta, valorNoMes, type Meta } from "./metas.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
 import { TIPOS_REGISTRO } from "./salas.ts";
 import type { FalhaGeral, TipoRegistro } from "./tipos.ts";
@@ -82,6 +83,8 @@ export interface Bloco {
   salasDoEscritorio: string[];
   /** Avisos de leitura (uma tabela que não respondeu), para o painel dizer o que falta. */
   avisos: string[];
+  /** Só no Evoluze, com meta de mensalidade: se a mensalidade está no caminho do teto. */
+  caminho?: { noCaminho: boolean; texto: string };
 }
 
 /** Duas salas do escritório que conversam (um registro de uma cita a outra), pelo nome. */
@@ -111,6 +114,17 @@ export function statusValido(valor: unknown): Status | null {
 }
 
 /** Início do mês corrente em São Paulo, no formato que o banco entende. */
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** " O caminho chega a R$ 35.000,00 em out/2027." (vazio sem subida ou teto). */
+function quandoChega(meta: Meta): string {
+  if (!meta.subidaMensal || !meta.inicio || meta.teto === null || meta.subidaMensal <= 0) return "";
+  const [a, m] = meta.inicio.split("-").map(Number) as [number, number];
+  const passos = Math.max(0, Math.ceil((meta.teto - meta.valorMeta) / meta.subidaMensal));
+  const total = (m - 1) + passos;
+  return ` O caminho chega a ${formatarDinheiro(meta.teto)} em ${MESES[total % 12]}/${a + Math.floor(total / 12)}.`;
+}
+
 export function inicioDoMes(agora: Date): { dia: string; instante: string } {
   const { ano, mes } = hojeEmSaoPaulo(agora);
   const dia = `${ano}-${String(mes).padStart(2, "0")}-01`;
@@ -119,7 +133,7 @@ export function inicioDoMes(agora: Date): { dia: string; instante: string } {
 
 export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<LeituraReator> {
   const mes = inicioDoMes(agora);
-  const [blocosLidos, salas, participantes, registros, clientes, faturas, leads, conexoesLidas] = await Promise.all([
+  const [blocosLidos, salas, participantes, registros, clientes, faturas, leads, conexoesLidas, metasLidas] = await Promise.all([
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat,arquivado", order: "ordem.asc,id.asc", limit: 500 }),
@@ -128,6 +142,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
     lerLinhas(acesso, "leads", { select: "id", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
     lerLinhas(acesso, "cerebro_conexoes", { select: "sala_origem,sala_destino", order: "id.asc", limit: 2000 }),
+    lerLinhas(acesso, "cerebro_metas", { select: "id,sala,indicador,valor_meta,sentido,periodo,ativa,subida_mensal,inicio,teto", filtros: { indicador: "eq.mensalidade_ativa" }, order: "id.asc", limit: 10 }),
   ]);
 
   if (!blocosLidos.ok) {
@@ -271,6 +286,19 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
       { rotulo: "recebido no mês", valor: recebido === null ? "—" : formatarDinheiro(recebido) },
       { rotulo: "leads do mês", valor: doMes === null ? "—" : formatarInteiro(doMes) },
     ];
+    const meta = metasLidas.ok ? metasLidas.valor.map(lerMeta).find((m) => m?.ativa && m.indicador === "mensalidade_ativa") : undefined;
+    if (meta && mensalidade !== null) {
+      const { ano, mes: m } = hojeEmSaoPaulo(agora);
+      const alvo = valorNoMes(meta, ano, m);
+      evoluze.numeros.splice(2, 0, { rotulo: "meta da mensalidade no mês", valor: formatarDinheiro(alvo) });
+      const noCaminho = mensalidade >= alvo;
+      const destino = meta.teto ?? alvo;
+      const falta = Math.max(0, alvo - mensalidade);
+      evoluze.caminho = {
+        noCaminho,
+        texto: `${noCaminho ? "No caminho" : "Abaixo do caminho"} para ${formatarDinheiro(destino)}: mensalidade de ${formatarDinheiro(mensalidade)} contra a meta de ${formatarDinheiro(alvo)} neste mês${noCaminho ? "." : ` (faltam ${formatarDinheiro(falta)}).`}${quandoChega(meta)}`,
+      };
+    }
     if (!clientes.ok) evoluze.avisos.push("Não deu para ler os clientes.");
     if (!faturas.ok) evoluze.avisos.push("Não deu para ler as faturas.");
     if (!leads.ok) evoluze.avisos.push("Não deu para ler os leads.");

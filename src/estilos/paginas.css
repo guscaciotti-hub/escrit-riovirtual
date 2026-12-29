@@ -2116,3 +2116,70 @@ button.gs-nome {
 .gs-tabela td .bolinha {
   margin-right: 4px;
 }
+.placa-meta {
+  opacity: 0.7;
+}
+.placa-sinal {
+  margin-left: 0.3em;
+  font-style: normal;
+  font-weight: 700;
+  color: #43c88a;
+}
+[data-dentro="false"] .placa-sinal {
+  color: #ff6b5f;
+}
+.gs-metas {
+  display: grid;
+  gap: 16px;
+}
+.gs-meta {
+  display: grid;
+  gap: 10px;
+}
+.gs-meta label {
+  display: grid;
+  gap: 6px;
+  font: 500 12px/1.3 var(--fonte-texto);
+  color: var(--color-tinta-suave);
+}
+.gs-meta input:not([type="checkbox"]) {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+  background: var(--color-superficie-escura);
+  color: var(--color-tinta);
+  font: 400 14px var(--fonte-texto);
+}
+.gs-meta .gs-ativa {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--color-tinta);
+  font-size: 14px;
+}
+.gs-meta p {
+  margin: 0;
+}
+.gs-meta-topo span {
+  color: var(--color-tinta-suave);
+  font-size: 12px;
+}
+.gs-meta-agora {
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+}
+.gs-meta-agora[data-dentro="true"] {
+  color: #43c88a;
+}
+.gs-meta-agora[data-dentro="false"] {
+  color: #ff8a80;
+}
+.gs-meta-agora b {
+  color: var(--color-tinta);
+}
+.gs-lista li:not([data-ativa]):has(.gs-meta) {
+  opacity: 0.6;
+}

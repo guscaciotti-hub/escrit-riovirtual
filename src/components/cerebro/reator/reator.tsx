@@ -211,6 +211,11 @@ function PainelDoBloco({
           ))}
         </dl>
       )}
+      {bloco.caminho && (
+        <p className="rp-caminho" data-caminho={bloco.caminho.noCaminho ? "no" : "abaixo"}>
+          {bloco.caminho.texto}
+        </p>
+      )}
 
       {bloco.frentes.length > 0 && (
         <>

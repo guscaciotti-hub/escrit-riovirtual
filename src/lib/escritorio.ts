@@ -4,6 +4,7 @@
  * sinal de dias parado, as ligações entre salas e a bandeja "Sem dono".
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
+import { medirMeta, lerMeta, textoDaMeta, type Meta, type MetaMedida, type ValoresDasMetas } from "./metas.ts";
 import { formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { BLOCOS_DE_REGISTRO, normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
@@ -57,6 +58,9 @@ export const QUADRO_2027: readonly { sala: string; boneco: string }[] = [
 export interface NumeroDaPlaca {
   rotulo: string;
   valor: string;
+  /** Com meta: o alvo ("15", "máx. R$ 1.000,00") e se o real está dentro dela (undefined: não deu para ler). */
+  meta?: string;
+  dentro?: boolean;
 }
 
 /** A placa na porta de uma sala: os números, a cor e o porquê. */
@@ -129,6 +133,8 @@ export type LeituraEscritorio =
       semDono: RegistroCurto[];
       ligacoes: LigacaoEntreSalas[];
       placas: PlacaDaSala[];
+      /** Todas as metas (ativas e não), já medidas, para a aba Metas. */
+      metas: MetaMedida[];
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -162,6 +168,10 @@ export interface DadosDasPlacas {
   leadsDoMes: number | null;
   propostasDoMes: number | null;
   fechadosNoMes: number | null;
+  /** Soma da mensalidade dos clientes que saíram no mês. */
+  perdaNoMes?: number | null;
+  /** Leads com proposta nos últimos 7 dias. */
+  propostasDaSemana?: number | null;
 }
 
 interface ContagemDaSala {
@@ -169,10 +179,12 @@ interface ContagemDaSala {
   pendencias: number;
 }
 
+const REGRA_METAS = "Verde: todos os indicadores dentro da meta. Amarela: algum fora da meta por até 20%. Vermelha: algum fora por mais de 20%, ou chat da sala parado há 14 dias ou mais (ou que nunca gravou). As metas mudam na minha mesa, aba Metas.";
 const REGRA_BOLINHAS = "A cor nunca é melhor que a pior bolinha dos bonecos da sala (verde: registro nos últimos 7 dias; amarela: 7 a 13 dias; vermelha: 14 dias ou mais, ou nunca gravou).";
 
 /** As placas das salas: números reais e a cor pela pior bolinha e pelas regras de cada sala. */
-export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemDaSala>, d: DadosDasPlacas): PlacaDaSala[] {
+export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemDaSala>, d: DadosDasPlacas, metas: Meta[] = [], agora: Date = new Date()): PlacaDaSala[] {
+  const { ano, mes } = hojeEmSaoPaulo(agora);
   const valor = (n: number | null, dinheiro = false) => (n === null ? "—" : dinheiro ? formatarDinheiro(n) : formatarInteiro(n));
   return SALAS_DO_ESCRITORIO.map((sala) => {
     const deles = bonecos.filter((b) => b.sala === sala);
@@ -240,6 +252,47 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       regra.push("Sala sem placa de números: a cor vem só das bolinhas.");
     }
     regra.push(REGRA_BOLINHAS);
+    // Sala com meta ativa: a cor passa a vir das metas (e dos chats parados há 14 dias ou mais).
+    const daSala = metas.filter((m) => m.ativa && m.sala === sala);
+    if (daSala.length) {
+      const valores: ValoresDasMetas = {
+        perda_saidas_mes: d.perdaNoMes ?? null,
+        clientes_ativos: d.clientesAtivos,
+        propostas_semana: d.propostasDaSemana ?? null,
+        fechados_mes: d.fechadosNoMes,
+        mensalidade_ativa: d.mensalidadeAtiva,
+        recebido_mes: d.recebidoNoMes,
+        frentes_em_teste: deles.filter((b) => b.status === "em_teste").length,
+      };
+      const medidas = daSala.map((m) => medirMeta(m, valores, ano, mes));
+      saude = "verde";
+      const porMeta: string[] = [];
+      for (const m of medidas) {
+        if (m.fora === null || m.fora === 0) continue;
+        const pct = Math.round(m.fora * 100);
+        saude = piorSaude(saude, m.fora > 0.2 ? "vermelho" : "amarelo");
+        porMeta.push(`${m.nome}: ${m.textoReal} contra ${m.textoAlvo}, ${pct}% fora da meta.`);
+      }
+      if (vermelhos) {
+        saude = "vermelho";
+        porMeta.push(`${vermelhos} ${vermelhos === 1 ? "chat parado" : "chats parados"} há 14 dias ou mais (ou que nunca gravou).`);
+      }
+      numeros = [
+        ...numeros.map((n) => {
+          const m = medidas.find((x) => x.nome === n.rotulo);
+          return m ? { ...n, meta: m.textoAlvo, ...(m.fora === null ? {} : { dentro: m.fora === 0 }) } : n;
+        }),
+        ...medidas.filter((m) => !numeros.some((n) => n.rotulo === m.nome)).map((m) => ({ rotulo: m.nome, valor: m.textoReal, meta: m.textoAlvo, ...(m.fora === null ? {} : { dentro: m.fora === 0 }) })),
+      ];
+      const definicoes = regra.filter((r) => !/^(Amarela|Vermelha|Sala sem placa)/.test(r) && r !== REGRA_BOLINHAS);
+      return {
+        sala,
+        numeros,
+        saude,
+        regra: [...medidas.map(textoDaMeta), REGRA_METAS, ...definicoes],
+        motivos: saude === "verde" ? [] : porMeta,
+      };
+    }
     return { sala, numeros, saude, regra, motivos: saude === "verde" ? [] : motivos };
   });
 }
@@ -290,7 +343,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const mes = inicioDoMes(agora);
   const hoje = hojeEmSaoPaulo(agora);
   const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links] = await Promise.all([
+  const semanaPassada = new Date(agora.getTime() - 7 * DIA);
+  const desdeLeads = Math.min(Date.parse(mes.instante), semanaPassada.getTime());
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -301,13 +356,15 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_conexoes", { select: "registro_id,sala_origem,sala_destino", order: "id.asc", limit: 2000 }),
     // números das placas: só valores e datas, nunca nomes de clientes
     lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "created_at.asc", limit: 2000 }),
-    lerLinhas(acesso, "clientes", { select: "churn_data", filtros: { churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
+    lerLinhas(acesso, "clientes", { select: "churn_data,valor_mensal", filtros: { churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
     lerLinhas(acesso, "faturas", { select: "vencimento", filtros: { status: "eq.pendente" }, order: "vencimento.asc", limit: 5000 }),
-    lerLinhas(acesso, "leads", { select: "status,proposta_valor", filtros: { created_at: `gte.${mes.instante}` }, order: "created_at.asc", limit: 10000 }),
+    lerLinhas(acesso, "leads", { select: "status,proposta_valor,created_at", filtros: { created_at: `gte.${new Date(desdeLeads).toISOString()}` }, order: "created_at.asc", limit: 10000 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_itens", { select: "sala_id,tipo,texto,resolvido", order: "ordem.asc,id.asc", limit: 5000 }),
     lerLinhas(acesso, "cerebro_links", { select: "sala_id,titulo,url", order: "ordem.asc,id.asc", limit: 2000 }),
+    // sem a tabela de metas, as salas ficam com as regras de antes
+    lerLinhas(acesso, "cerebro_metas", { select: "id,sala,indicador,valor_meta,sentido,periodo,ativa,subida_mensal,inicio,teto", order: "id.asc", limit: 200 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -426,7 +483,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   }
 
   const contagens = new Map<string, ContagemDaSala>(SALAS_DO_ESCRITORIO.map((s) => [s, { registrosDaSemana: daSemana.get(s)?.size ?? 0, pendencias: pendenciasDaSala.get(s)?.size ?? 0 }]));
-  const listaDeLeads = leads.ok ? leads.valor : null;
+  const inicioDoMesMs = Date.parse(mes.instante);
+  const criadoMs = (l: Record<string, unknown>) => (typeof l.created_at === "string" ? Date.parse(l.created_at) : NaN);
+  // sem data (dados antigos), o lead conta no mês
+  const listaDeLeads = leads.ok ? leads.valor.filter((l) => !(criadoMs(l) < inicioDoMesMs)) : null;
+  const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
+  const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
   const ativos_ = bonecos.filter((b) => !b.arquivado);
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
@@ -442,9 +504,11 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       : null,
     saidasNoMes: saidas.ok ? saidas.valor.length : null,
     leadsDoMes: listaDeLeads ? listaDeLeads.length : null,
-    propostasDoMes: listaDeLeads ? listaDeLeads.filter((l) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0).length : null,
+    propostasDoMes: listaDeLeads ? listaDeLeads.filter(comProposta).length : null,
     fechadosNoMes: listaDeLeads ? listaDeLeads.filter((l) => l.status === "convertido").length : null,
-  });
+    perdaNoMes: saidas.ok ? saidas.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
+    propostasDaSemana: leads.ok ? leads.valor.filter((l) => criadoMs(l) >= semanaPassada.getTime() && comProposta(l)).length : null,
+  }, metas, agora);
 
   const ligacoes = new Map<string, LigacaoEntreSalas>();
   if (conexoes.ok)
@@ -459,5 +523,15 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     }
 
   const listaDeBlocos = [...nomeDoBloco].map(([id, nome]) => ({ id, nome }));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado), blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
+  const { ano, mes: mesAtual } = hoje;
+  const valores: ValoresDasMetas = {
+    perda_saidas_mes: saidas.ok ? saidas.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
+    clientes_ativos: ativos.ok ? ativos.valor.length : null,
+    propostas_semana: leads.ok ? leads.valor.filter((l) => criadoMs(l) >= semanaPassada.getTime() && comProposta(l)).length : null,
+    fechados_mes: listaDeLeads ? listaDeLeads.filter((l) => l.status === "convertido").length : null,
+    mensalidade_ativa: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
+    recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
+  };
+  const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado), metas: medidas, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
 }

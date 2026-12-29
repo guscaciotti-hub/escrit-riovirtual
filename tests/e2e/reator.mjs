@@ -48,6 +48,8 @@ export const reator = ({ navegador, placar, porta }) =>
       await painel.waitFor();
       const texto = await painel.innerText();
       confere(`painel da Evoluze: mensalidade, recebido no mês e leads (${largura}px)`, texto.includes("R$ 3.700,00") && texto.includes("R$ 1.500,00") && texto.includes("leads do mês"), texto.slice(0, 300));
+      const caminho = await painel.locator("[data-caminho]").innerText();
+      confere(`painel da Evoluze mostra a meta do mês e se está no caminho dos R$ 35 mil (${largura}px)`, texto.includes("meta da mensalidade no mês") && /Abaixo do caminho para R\$ 35\.000,00/.test(caminho) && caminho.includes("nov/2027"), caminho);
       confere(`painel da Evoluze tem o botão para o escritório (${largura}px)`, (await painel.getByRole("link", { name: "Abrir no escritório" }).count()) === 1);
       await pagina.waitForTimeout(400);
       await pagina.screenshot({ path: captura(`${nome}-evoluze`) });

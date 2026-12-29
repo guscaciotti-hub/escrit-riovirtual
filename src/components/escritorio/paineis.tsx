@@ -8,7 +8,8 @@ import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarBoneco, salvarCadastro, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
 import { normalizarOrigem } from "@/lib/origem";
-import { TabelaDeChats } from "./gerenciar";
+import type { MetaMedida } from "@/lib/metas";
+import { AbaDeMetas, TabelaDeChats } from "./gerenciar";
 import { textoDoSinal } from "./mapa";
 
 export const NOME_STATUS: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
@@ -460,9 +461,9 @@ function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: 
 }
 
 /** Minha mesa: todos os bonecos numa lista ordenável, com parados e ruins no topo, e a bandeja "Sem dono". */
-export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
+export function PainelGeral({ bonecos, blocos, semDono, metas = [], aoFechar, aoAbrir }: { bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; metas?: MetaMedida[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
   const [ordem, setOrdem] = useState<OrdemDoPainel>("situacao");
-  const [aba, setAba] = useState<"painel" | "chats">("painel");
+  const [aba, setAba] = useState<"painel" | "chats" | "metas">("painel");
   const lista = ordenarBonecos(bonecos, ordem);
   return (
     <div className="painel-geral" data-aba={aba}>
@@ -486,9 +487,14 @@ export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { b
         <button type="button" role="tab" aria-selected={aba === "chats"} onClick={() => setAba("chats")}>
           Chats <span>{bonecos.length}</span>
         </button>
+        <button type="button" role="tab" aria-selected={aba === "metas"} onClick={() => setAba("metas")}>
+          Metas <span>{metas.filter((m) => m.meta.ativa).length}</span>
+        </button>
       </div>
       {aba === "chats" ? (
         <TabelaDeChats bonecos={bonecos} aoAbrir={aoAbrir} />
+      ) : aba === "metas" ? (
+        <AbaDeMetas metas={metas} />
       ) : (
         <>
       <SemDono registros={semDono} bonecos={bonecos} />

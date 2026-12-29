@@ -207,9 +207,13 @@ export const escritorio = ({ navegador, placar, porta }) =>
         const incubadora = await pagina.locator('[data-placa-porta="Incubadora"]').innerText();
         confere("a placa da Incubadora conta frentes em teste, registros da semana e pendências", /frentes em teste/.test(incubadora) && /registros da semana/.test(incubadora) && /pendências abertas/.test(incubadora), incubadora.replace(/\n/g, " "));
         confere("a sala ganha a cor da pior bolinha", (await pagina.locator('[data-sala-luz="Incubadora"]').getAttribute("data-saude")) === "vermelho");
+        const fechados = await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').innerText();
+        confere("a placa mostra real / meta com o sinal", /0\s*\/\s*2 fechados no mês\s*✗/.test(fechados) && (await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').getAttribute("data-dentro")) === "false", fechados);
         await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();
         const regra = await pagina.locator(".placa-regra").innerText();
-        confere("o “i” explica a regra da sala", /Leads do mês/.test(regra) && /pior bolinha/.test(regra), regra.slice(0, 200).replace(/\n/g, " | "));
+        confere("o “i” explica a regra da sala pelas metas", /Leads do mês/.test(regra) && /Meta de propostas na semana: no mínimo 5/.test(regra) && /por mais de 20%/.test(regra), regra.slice(0, 200).replace(/\n/g, " | "));
+        const fechadosNaPlaca = await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').innerText();
+        confere("a placa mostra real / meta com o sinal", /0\s*\/\s*2 fechados no mês\s*✗/.test(fechadosNaPlaca) && (await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').getAttribute("data-dentro")) === "false", fechadosNaPlaca);
         await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();
         const menu = await pagina.locator(".nav").first().innerText();
         confere("o menu tem Cérebro, Escritório e James, sem Salas", /Cérebro/.test(menu) && /Escritório/.test(menu) && /James/.test(menu) && !/Salas/.test(menu), menu.replace(/\n/g, " "));
@@ -368,6 +372,33 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await sala.locator('[data-gs-convidado="5"]').getByRole("button", { name: "Tirar desta sala" }).click();
         await pagina.locator('[data-boneco-convidado="5"]').waitFor({ state: "detached" });
         await pagina.waitForFunction(() => document.querySelectorAll(".boneco").length === 6);
+        await pagina.keyboard.press("Escape");
+        // aba Metas na minha mesa
+        await pagina.locator('[data-boneco="6"]').click();
+        await geral.getByRole("tab", { name: /Metas/ }).click();
+        const doClientes = geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" });
+        await doClientes.waitFor();
+        confere("a aba Metas mostra o real de hoje contra a meta", (await doClientes.innerText()).includes("Hoje:"), await doClientes.innerText());
+        await pagina.screenshot({ path: captura("e5-metas") });
+        await doClientes.getByLabel("Valor", { exact: true }).fill("1");
+        await doClientes.getByRole("button", { name: "Salvar meta" }).click();
+        await geral.getByText("Meta salva.").waitFor();
+        const salvou = ultima();
+        confere("salvar meta grava só o valor, a subida, o teto e se está ativa", salvou?.tabela === "cerebro_metas" && salvou.metodo === "PATCH" && salvou.consulta?.id === "eq.2" && salvou.corpo?.valor_meta === 1 && salvou.corpo?.ativa === true && salvou.corpo?.sala === undefined, JSON.stringify(salvou));
+        await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"][data-dentro="true"]').waitFor();
+        confere("a placa passa a usar a meta nova", (await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"]').innerText()).includes("/ 1"));
+        const daMensalidade = geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" });
+        await daMensalidade.getByLabel("Ativa").uncheck();
+        await daMensalidade.getByRole("button", { name: "Salvar meta" }).click();
+        await pagina.waitForFunction(() => !document.querySelector('[data-placa-porta="Financeiro"] [data-numero="mensalidade ativa"] .placa-meta'));
+        confere("desativar a meta tira ela da placa", ultima()?.corpo?.ativa === false && ultima()?.consulta?.id === "eq.5", JSON.stringify(ultima()));
+        // volta como estava
+        await geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" }).getByLabel("Ativa").check();
+        await geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" }).getByRole("button", { name: "Salvar meta" }).click();
+        await pagina.locator('[data-placa-porta="Financeiro"] [data-numero="mensalidade ativa"] .placa-meta').waitFor();
+        await geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" }).getByLabel("Valor", { exact: true }).fill("15");
+        await geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" }).getByRole("button", { name: "Salvar meta" }).click();
+        await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"][data-dentro="false"]').waitFor();
       }
       await contexto.close();
     }

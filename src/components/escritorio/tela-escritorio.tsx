@@ -46,7 +46,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         </p>
         <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || boneco ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
-            <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
+            <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} metas={leitura.metas} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
           )}
           {aberto?.tipo === "sala" && (
             <PainelDaSala

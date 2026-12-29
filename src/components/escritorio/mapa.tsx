@@ -206,8 +206,14 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sa
       {placa && placa.numeros.length > 0 && (
         <span className="placa-porta" data-placa-porta={sala.sala} data-saude={placa.saude} style={{ left: pct(sala.portaX, largura), top: pct(sala.portaY, altura) }}>
           {placa.numeros.map((n) => (
-            <span key={n.rotulo} data-numero={n.rotulo}>
-              <b>{n.valor}</b> {n.rotulo}
+            <span key={n.rotulo} data-numero={n.rotulo} data-dentro={n.dentro === undefined ? undefined : String(n.dentro)}>
+              <b>{n.valor}</b>
+              {n.meta && <span className="placa-meta"> / {n.meta}</span>} {n.rotulo}
+              {n.dentro !== undefined && (
+                <i className="placa-sinal" aria-label={n.dentro ? "dentro da meta" : "fora da meta"}>
+                  {n.dentro ? "✓" : "✗"}
+                </i>
+              )}
             </span>
           ))}
         </span>

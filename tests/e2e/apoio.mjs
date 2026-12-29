@@ -124,6 +124,20 @@ function tabelasDeExemplo(atrasoDataMs) {
     ].map((p) => ({ etapa: null, desempenho: null, motivo_desempenho: null, url_chat: null, atualizado_em: null, salas_convidado: [], arquivado: false, ...p })),
     gravavel: true,
   };
+  // Metas das salas (as mesmas que o banco começou).
+  tabelas.cerebro_metas = {
+    linhas: 7,
+    registros: [
+      { id: 1, sala: "Clientes", indicador: "perda_saidas_mes", valor_meta: 1000, sentido: "maximo", periodo: "mes", ativa: true },
+      { id: 2, sala: "Clientes", indicador: "clientes_ativos", valor_meta: 15, sentido: "minimo", periodo: "mes", ativa: true },
+      { id: 3, sala: "Aquisição", indicador: "propostas_semana", valor_meta: 5, sentido: "minimo", periodo: "semana", ativa: true },
+      { id: 4, sala: "Aquisição", indicador: "fechados_mes", valor_meta: 2, sentido: "minimo", periodo: "mes", ativa: true },
+      { id: 5, sala: "Financeiro", indicador: "mensalidade_ativa", valor_meta: 20000, sentido: "minimo", periodo: "mes", ativa: true, subida_mensal: 1500, inicio: "2027-01-01", teto: 35000 },
+      { id: 6, sala: "Financeiro", indicador: "recebido_mes", valor_meta: 0, sentido: "minimo", periodo: "mes", ativa: true },
+      { id: 7, sala: "Incubadora", indicador: "frentes_em_teste", valor_meta: 2, sentido: "maximo", periodo: "mes", ativa: true },
+    ].map((m) => ({ subida_mensal: null, inicio: null, teto: null, ...m })),
+    gravavel: true,
+  };
   // Conexões: um registro do Financeiro cita a Incubadora.
   tabelas.cerebro_conexoes = { linhas: 1, registros: [{ id: 1, registro_id: 5, sala_origem: "Financeiro", sala_destino: "Incubadora" }] };
   tabelas.faturas = {

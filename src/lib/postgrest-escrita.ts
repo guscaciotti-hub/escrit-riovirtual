@@ -23,6 +23,8 @@ const PERMISSOES = {
     apagar: true,
   },
   // o site só grava o link da conversa com o James; retratos e promessas são do próprio James
+  // metas: a tela só muda valor, subida, teto e se está ativa
+  cerebro_metas: { colunas: ["valor_meta", "subida_mensal", "teto", "ativa"], inserir: false, alterar: true, apagar: false },
   cerebro_reunioes: { colunas: ["pauta", "participantes", "transcricao", "consideracoes", "conclusao", "status", "custo_usd"], inserir: true, alterar: true, apagar: false },
   cerebro_james_config: { colunas: ["link_conversa", "atualizado_em"], inserir: true, alterar: true, apagar: false },
 } as const;

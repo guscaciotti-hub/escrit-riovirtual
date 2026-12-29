@@ -225,3 +225,25 @@ export async function arquivarBoneco(id: number, arquivado: boolean): Promise<Re
   refresh();
   return { ok: true };
 }
+
+export interface MudancaDaMeta {
+  valorMeta: number;
+  ativa: boolean;
+  subidaMensal: number | null;
+  teto: number | null;
+}
+
+const valorOk = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e9;
+
+/** Muda o valor, a subida, o teto ou se a meta está ativa. Sala e indicador não mudam pela tela. */
+export async function salvarMeta(id: number, m: MudancaDaMeta): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id) || typeof m !== "object" || m === null || typeof m.ativa !== "boolean") return { ok: false, erro: "Meta inválida." };
+  if (!valorOk(m.valorMeta)) return { ok: false, erro: "O valor da meta precisa ser um número de 0 para cima." };
+  if ((m.subidaMensal !== null && !valorOk(m.subidaMensal)) || (m.teto !== null && !valorOk(m.teto))) return { ok: false, erro: "Subida e teto precisam ser números de 0 para cima." };
+  const escrita = await alterar(banco, "cerebro_metas", id, { valor_meta: m.valorMeta, ativa: m.ativa, subida_mensal: m.subidaMensal, teto: m.teto });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
