@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconHelp } from "@tabler/icons-react";
 import { ANDARES, type Andar } from "@/lib/planta";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
@@ -14,8 +14,9 @@ import { PainelDoBoneco, PainelGeral } from "./paineis";
 import { PainelDoCliente } from "./painel-cliente";
 import { moverCliente } from "@/server/escritorio-acoes";
 import { PainelDaReuniao } from "./reuniao";
+import { PainelDaAquisicao } from "./painel-aquisicao";
 
-type Aberto = { tipo: "cliente"; id: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string } | null;
+type Aberto = { tipo: "cliente"; id: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "aquisicao" } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string; doPainelDaSala?: boolean } | null;
 
 /** Página Escritório: o mapa com um boneco por chat; tocar num boneco abre o painel dele, e a minha mesa abre o painel geral. */
 export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio> }) {
@@ -36,6 +37,17 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
     setAndarJa(a);
     localStorage.setItem("escritorio-andar", a);
   };
+  // com o painel da Aquisição aberto, a leitura se renova a cada minuto
+  const atualizarAgora = useRef(atualizar);
+  useEffect(() => {
+    atualizarAgora.current = atualizar;
+  });
+  const painelDaSalaAberto = aberto?.tipo === "aquisicao";
+  useEffect(() => {
+    if (!painelDaSalaAberto) return;
+    const relogio = window.setInterval(() => atualizarAgora.current(), 60_000);
+    return () => window.clearInterval(relogio);
+  }, [painelDaSalaAberto]);
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && setAberto(null);
     window.addEventListener("keydown", aoTeclar);
@@ -83,7 +95,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             </div>
           )}
         </div>
-        <Mapa andar={andar} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <Mapa andar={andar} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         {avisoDaCadeira && (
           <p className="mapa-aviso-cadeira" role="alert">
             Não deu para trocar o cliente de cadeira: {avisoDaCadeira}
@@ -92,7 +104,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
-        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
+        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || aberto?.tipo === "aquisicao" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
             <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} metas={leitura.metas} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
           )}
@@ -108,11 +120,20 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
               aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: false, daSala: aberto.sala })}
             />
           )}
+          {aberto?.tipo === "aquisicao" && (
+            <PainelDaAquisicao
+              painel={leitura.painelDaAquisicao}
+              lidoEmHora={leitura.lidoEmHora}
+              aoFechar={() => setAberto(null)}
+              aoAbrir={(id) => setAberto({ tipo: "boneco", id, doGeral: false, doPainelDaSala: true })}
+              aoGerenciar={() => setAberto({ tipo: "sala", sala: "Aquisição" })}
+            />
+          )}
           {cliente && <PainelDoCliente key={cliente.id} cliente={cliente} aoFechar={() => setAberto(null)} />}
           {aberto?.tipo === "reuniao" && <PainelDaReuniao bonecos={leitura.bonecos} aoFechar={() => setAberto(null)} aoSentar={(ids) => (setNaReuniao(ids), ids.length > 0 && setAndar("projetos"))} />}
           {boneco && aberto?.tipo === "boneco" && (
-            <PainelDoBoneco key={boneco.id} boneco={boneco} blocos={leitura.blocos} aoFechar={() => setAberto(null)} aoVoltar={aberto.daSala ? () => setAberto({ tipo: "sala", sala: aberto.daSala! }) : aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined}
-              voltarPara={aberto.daSala ? `Sala ${aberto.daSala}` : undefined}
+            <PainelDoBoneco key={boneco.id} boneco={boneco} blocos={leitura.blocos} aoFechar={() => setAberto(null)} aoVoltar={aberto.doPainelDaSala ? () => setAberto({ tipo: "aquisicao" }) : aberto.daSala ? () => setAberto({ tipo: "sala", sala: aberto.daSala! }) : aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined}
+              voltarPara={aberto.doPainelDaSala ? "Painel da sala Aquisição" : aberto.daSala ? `Sala ${aberto.daSala}` : undefined}
             />
           )}
         </aside>

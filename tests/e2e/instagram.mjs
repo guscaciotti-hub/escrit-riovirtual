@@ -1,5 +1,5 @@
 // Painel do Agente Muse Instagram na Aquisição (Exemplo ilustrativo).
-import { captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
+import { confereEstadoDeHoje, estadoEsperadoDeHoje, captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
 
 const ORIGEM = "Agente Muse Instagram";
 const horasAtras = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -52,8 +52,9 @@ export const instagram = async ({ navegador, placar, porta }) => {
     const sp = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(new Date());
     const hora = Number(sp.find((p) => p.type === "hour").value);
     const util = !["Sat", "Sun"].includes(sp.find((p) => p.type === "weekday").value);
-    const aviso = await rodada.locator("[data-nao-rodou]").count();
-    confere("“Não rodou hoje” só em dia útil depois das 10h", util && hora >= 10 ? aviso === 1 : aviso === 0, `hora ${hora}, útil ${util}`);
+    void [hora, util];
+    // o registro mais novo é de 0,3h atrás
+    await confereEstadoDeHoje(confere, rodada, "“Rodando hoje · último registro às HH:MM” com registro de hoje; “Não rodou hoje” só sem nenhum", estadoEsperadoDeHoje(0.3, true));
     await pagina.waitForTimeout(600);
     const larg = await pagina.locator('[data-painel-boneco="95"]').evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
     confere("o painel cabe na largura, sem rolar de lado", larg.sw <= larg.cw + 1, JSON.stringify(larg));

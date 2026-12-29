@@ -345,7 +345,9 @@ export interface DesempenhoInstagram {
   /** Diagnósticos ÷ respostas, sobre o total; null sem respostas. */
   taxaDeDiagnostico: number | null;
   ultima: RodadaAutomatica | null;
-  /** Dia útil, já passou das 10h (São Paulo) e não houve "Rodada automática: Instagram" hoje. */
+  /** Hora (HH:MM) do último registro de hoje do agente, de qualquer tipo; null sem registro hoje. */
+  ultimoHoje: string | null;
+  /** Dia útil, já passou das 10h (São Paulo) e o agente não gravou nada hoje. */
   naoRodouHoje: boolean;
 }
 
@@ -393,6 +395,130 @@ export function estadoDaTaxaInstagram(abordagens: number, respostas: number): Es
 }
 export const ehRodadaDoInstagram = (texto: string) => /^rodada automatica\s*:\s*instagram\b/.test(normalizarOrigem(texto.slice(0, 50)));
 
+// ---- Painel da sala Aquisição: o núcleo inteiro, somando todos os bonecos da sala
+export const META_DE_RESPOSTA_DA_SALA = 0.1;
+export type TipoNaSala = "envio" | "seguimento" | "resposta" | "call" | "fechada" | "perdida";
+export interface NumerosDaSala {
+  envios: number;
+  seguimento: number;
+  respostas: number;
+  calls: number;
+  fechadas: number;
+  perdidas: number;
+  /** Soma do "R$X/mês" das fechadas. */
+  reais: number;
+}
+export const numerosDaSalaVazios = (): NumerosDaSala => ({ envios: 0, seguimento: 0, respostas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0 });
+export const PERIODOS_DA_SALA = [
+  { id: "hoje", nome: "Hoje", anterior: "ontem" },
+  { id: "ontem", nome: "Ontem", anterior: "anteontem" },
+  { id: "d7", nome: "7 dias", anterior: "7 dias anteriores" },
+  { id: "d30", nome: "30 dias", anterior: "30 dias anteriores" },
+] as const;
+export type PeriodoDaSala = (typeof PERIODOS_DA_SALA)[number]["id"];
+/** Primeiro e último dia (aaaa-mm-dd, São Paulo) de cada período e do período anterior equivalente. */
+export function diasDoPeriodo(periodo: PeriodoDaSala, agora: Date): { atual: [string, string]; anterior: [string, string] } {
+  const d = (n: number) => dataIsoEmSaoPaulo(agora, n);
+  switch (periodo) {
+    case "hoje":
+      return { atual: [d(0), d(0)], anterior: [d(-1), d(-1)] };
+    case "ontem":
+      return { atual: [d(-1), d(-1)], anterior: [d(-2), d(-2)] };
+    case "d7":
+      return { atual: [d(-6), d(0)], anterior: [d(-13), d(-7)] };
+    default:
+      return { atual: [d(-29), d(0)], anterior: [d(-59), d(-30)] };
+  }
+}
+/** O tipo do registro pelo começo do texto; null para rodadas, decisões e avisos. */
+export function tipoNaSala(texto: string): { tipo: TipoNaSala; quantos: number } | null {
+  const t = normalizarOrigem(texto.slice(0, 40));
+  const m = /^(proposta enviada|abordagem enviada|convite enviado|convites enviados|mensagem enviada|pdf enviado|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:/.exec(t);
+  if (!m) return null;
+  switch (m[1]) {
+    case "convites enviados": {
+      const n = /\d+/.exec(texto.slice(texto.indexOf(":") + 1));
+      return { tipo: "envio", quantos: n ? Number(n[0]) : 1 };
+    }
+    case "proposta enviada":
+    case "abordagem enviada":
+    case "convite enviado":
+      return { tipo: "envio", quantos: 1 };
+    case "mensagem enviada":
+    case "pdf enviado":
+      return { tipo: "seguimento", quantos: 1 };
+    case "proposta respondida":
+      return { tipo: "resposta", quantos: 1 };
+    case "call agendada":
+      return { tipo: "call", quantos: 1 };
+    case "proposta fechada":
+      return { tipo: "fechada", quantos: 1 };
+    default:
+      return { tipo: "perdida", quantos: 1 };
+  }
+}
+export function somarNaSala(n: NumerosDaSala, texto: string): boolean {
+  const t = tipoNaSala(texto);
+  if (!t) return false;
+  if (t.tipo === "envio") n.envios += t.quantos;
+  else if (t.tipo === "seguimento") n.seguimento++;
+  else if (t.tipo === "resposta") n.respostas++;
+  else if (t.tipo === "call") n.calls++;
+  else if (t.tipo === "fechada") {
+    n.fechadas++;
+    n.reais += valorEmReais(texto.slice(texto.indexOf(":") + 1));
+  } else n.perdidas++;
+  return true;
+}
+export interface AgenteDaSala {
+  id: number;
+  nome: string;
+  /** Hora (HH:MM) do último registro de hoje, de qualquer tipo; null sem registro hoje. */
+  ultimoHoje: string | null;
+  periodos: Record<PeriodoDaSala, NumerosDaSala>;
+}
+export interface PainelDaAquisicao {
+  periodos: Record<PeriodoDaSala, { atual: NumerosDaSala; anterior: NumerosDaSala }>;
+  agentes: AgenteDaSala[];
+}
+/** Um registro de um boneco da Aquisição: o id evita contar duas vezes um registro de dois bonecos. */
+export interface RegistroDaSala {
+  id: number;
+  boneco: number;
+  texto: string;
+  quando: Date;
+}
+/** Soma os registros de todos os bonecos da sala, por período, no total e por agente. */
+export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
+  const hojeIso = dataIsoEmSaoPaulo(agora);
+  const limites = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, diasDoPeriodo(p.id, agora)])) as Record<PeriodoDaSala, ReturnType<typeof diasDoPeriodo>>;
+  const dentro = (dia: string, [de, ate]: [string, string]) => dia >= de && dia <= ate;
+  const periodos = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, { atual: numerosDaSalaVazios(), anterior: numerosDaSalaVazios() }])) as PainelDaAquisicao["periodos"];
+  const agentes = new Map<number, AgenteDaSala & { ultimoMs: number }>();
+  for (const b of bonecos)
+    agentes.set(b.id, { id: b.id, nome: b.nome, ultimoHoje: null, ultimoMs: 0, periodos: Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, numerosDaSalaVazios()])) as Record<PeriodoDaSala, NumerosDaSala> });
+  const vistos = new Set<number>();
+  for (const r of registros) {
+    const a = agentes.get(r.boneco);
+    if (!a) continue;
+    const dia = dataIsoEmSaoPaulo(r.quando);
+    if (dia === hojeIso && r.quando.getTime() > a.ultimoMs) {
+      a.ultimoMs = r.quando.getTime();
+      a.ultimoHoje = formatarHora(r.quando);
+    }
+    if (!tipoNaSala(r.texto)) continue;
+    const novo = !vistos.has(r.id);
+    vistos.add(r.id);
+    for (const p of PERIODOS_DA_SALA) {
+      if (dentro(dia, limites[p.id].atual)) {
+        somarNaSala(a.periodos[p.id], r.texto);
+        if (novo) somarNaSala(periodos[p.id].atual, r.texto);
+      } else if (novo && dentro(dia, limites[p.id].anterior)) somarNaSala(periodos[p.id].anterior, r.texto);
+    }
+  }
+  return { periodos, agentes: [...agentes.values()].map(({ ultimoMs: _, ...a }) => a) };
+}
+
 // ---- Agente LinkedIn Parceiros
 export const AGENTE_LINKEDIN = "Agente LinkedIn Parceiros";
 export const META_DO_LINKEDIN = 0.15;
@@ -426,7 +552,9 @@ export interface DesempenhoLinkedIn {
   /** Calls ÷ respostas, sobre o total; null sem respostas. */
   taxaDeCall: number | null;
   ultima: RodadaAutomatica | null;
-  /** Dia útil, já passou das 10h (São Paulo) e não houve "Rodada automática: LinkedIn" hoje. */
+  /** Hora (HH:MM) do último registro de hoje do agente, de qualquer tipo; null sem registro hoje. */
+  ultimoHoje: string | null;
+  /** Dia útil, já passou das 10h (São Paulo) e o agente não gravou nada hoje. */
   naoRodouHoje: boolean;
 }
 
@@ -509,7 +637,9 @@ export interface NumerosDaPlataforma {
 export interface RodadaDaPlataforma {
   plataforma: Plataforma;
   ultima: RodadaAutomatica | null;
-  /** Já passou das 10h (São Paulo) e não houve rodada da plataforma hoje. */
+  /** Hora (HH:MM) do último registro de hoje desta plataforma (ou sem plataforma no texto); null sem registro hoje. */
+  ultimoHoje: string | null;
+  /** Já passou das 10h (São Paulo) e o agente não gravou nada desta plataforma hoje. */
   naoRodouHoje: boolean;
 }
 export interface DesempenhoDePropostas {
@@ -689,6 +819,8 @@ export type LeituraEscritorio =
       lugaresDeClientes: number;
       /** As faixas A, B e C da sala Clientes, nessa ordem. */
       faixasDeClientes: FaixaDaSala[];
+      /** O painel da sala Aquisição (null: os registros não puderam ser lidos). */
+      painelDaAquisicao: PainelDaAquisicao | null;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -761,6 +893,9 @@ export interface DadosDasPlacas {
   perdaNoMes?: number | null;
   /** Leads com proposta nos últimos 7 dias. */
   propostasDaSemana?: number | null;
+  /** Envios e respostas de todos os bonecos da sala Aquisição nos últimos 7 dias (o selo da sala). */
+  enviosDaSalaNaSemana?: number | null;
+  respostasDaSalaNaSemana?: number | null;
   /** Registros do bloco Evoluze que começam com "Proposta respondida:" nos últimos 7 dias. */
   respondidasDaSemana?: number | null;
   /** Os motivos (churn_motivo) das últimas saídas, da mais nova para a mais velha. */
@@ -888,7 +1023,10 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
     const n = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatarInteiro(v));
     const selo: Record<string, string> = {
       Financeiro: d.mensalidadeAtiva === null ? "—" : dinheiroCurto(d.mensalidadeAtiva),
-      Aquisição: `${n(d.propostasDaSemana)} propostas/semana`,
+      Aquisição:
+        d.enviosDaSalaNaSemana === undefined || d.enviosDaSalaNaSemana === null
+          ? `${n(d.propostasDaSemana)} propostas/semana`
+          : `${n(d.enviosDaSalaNaSemana)} ${d.enviosDaSalaNaSemana === 1 ? "envio" : "envios"} · ${n(d.respostasDaSalaNaSemana)} ${d.respostasDaSalaNaSemana === 1 ? "resposta" : "respostas"} (7d)`,
       Retenção: `${n(d.saidasNoMes)} ${d.saidasNoMes === 1 ? "saída" : "saídas"} no mês`,
       Clientes: `${n(d.clientesAtivos)} ativos${(d.faixasDeClientes ?? []).map((f) => ` · ${f.faixa} ${pctInteiro(f.parte)}`).join("")}${concentrado ? " · concentração" : ""}`,
       Incubadora: ((k) => `${k} ${k === 1 ? "frente" : "frentes"}`)(deles.filter((b) => b.status === "em_teste").length),
@@ -1168,18 +1306,20 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const catorzeDias = dataIsoEmSaoPaulo(agora, -13);
   type Balde = { hoje: ContagemDePropostas; d7: ContagemDePropostas; d30: ContagemDePropostas; eventos: { tipo: "enviada" | "fecha"; chave: string }[] };
-  type DadosDoPainel = { baldes: Record<Plataforma | "Total", Balde>; porDia: Map<string, number>; rodadas: Partial<Record<Plataforma, RodadaAutomatica & { dia: string }>> };
+  type DadosDoPainel = { baldes: Record<Plataforma | "Total", Balde>; porDia: Map<string, number>; rodadas: Partial<Record<Plataforma, RodadaAutomatica & { dia: string }>>; ultimoHoje: Partial<Record<Plataforma, string>> };
   const baldeVazio = (): Balde => ({ hoje: contagemVazia(), d7: contagemVazia(), d30: contagemVazia(), eventos: [] });
   const dadosDoPainel = new Map<number, DadosDoPainel>();
   const dadosDe = (id: number) => {
     let d = dadosDoPainel.get(id);
-    if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {} }));
+    if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {}, ultimoHoje: {} }));
     return d;
   };
   /** Os registros do Agente Instagram, do mais novo para o mais velho; contados no fim (a resposta precisa da abordagem, mais velha). */
   const registrosDoInstagram = new Map<number, { texto: string; ms: number; dia: string; quando: Date }[]>();
-  const dadosDoLinkedIn = new Map<number, { hoje: ContagemLinkedIn; d7: ContagemLinkedIn; d30: ContagemLinkedIn; total: ContagemLinkedIn; ultima: (RodadaAutomatica & { dia: string }) | null }>();
+  const dadosDoLinkedIn = new Map<number, { hoje: ContagemLinkedIn; d7: ContagemLinkedIn; d30: ContagemLinkedIn; total: ContagemLinkedIn; ultima: (RodadaAutomatica & { dia: string }) | null; ultimoHoje: string | null }>();
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
+  /** Os registros de todos os bonecos (não arquivados) da sala Aquisição, para o painel da sala. */
+  const registrosDaSala: RegistroDaSala[] = [];
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
@@ -1190,6 +1330,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       // termômetro: os bonecos da Aquisição contam os próprios registros (pela origem)
       for (const b of pelaOrigem) {
         if (b.sala !== "Aquisição") continue;
+        if (!b.arquivado) registrosDaSala.push({ id, boneco: b.id, texto, quando });
         const t = (b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 });
         primeiroDe.set(b.id, quando.getTime());
         const ms = quando.getTime();
@@ -1199,6 +1340,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           const dp = dadosDe(b.id);
           const plataforma = plataformaDoTexto(texto);
           const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+          // o registro mais novo de hoje (vêm do mais novo para o mais velho) diz que o agente está rodando
+          if (diaDoRegistro === hojeIso) for (const pl of plataforma ? [plataforma] : PLATAFORMAS) dp.ultimoHoje[pl] ??= formatarHora(quando);
           if (ehRodadaAutomatica(texto)) {
             const corpo = texto.slice(texto.indexOf(":") + 1).trim();
             // uma rodada sem plataforma no texto vale para as duas
@@ -1222,8 +1365,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         if (ehAgenteInstagram(b)) registrosDoInstagram.set(b.id, [...(registrosDoInstagram.get(b.id) ?? []), { texto, ms, dia: dataIsoEmSaoPaulo(quando), quando }]);
         if (ehAgenteLinkedIn(b)) {
           let dl = dadosDoLinkedIn.get(b.id);
-          if (!dl) dadosDoLinkedIn.set(b.id, (dl = { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null }));
+          if (!dl) dadosDoLinkedIn.set(b.id, (dl = { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null, ultimoHoje: null }));
           const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+          if (diaDoRegistro === hojeIso) dl.ultimoHoje ??= formatarHora(quando);
           // os registros vêm do mais novo para o mais velho: a primeira rodada é a última
           if (!dl.ultima && ehRodadaDoLinkedIn(texto)) {
             const corpo = texto.slice(texto.indexOf(":") + 1).trim();
@@ -1308,7 +1452,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           plataformas: [numeros("Workana"), numeros("99Freelas"), numeros("Total")],
           rodadas: PLATAFORMAS.map((pl) => {
             const r = d.rodadas[pl];
-            return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && r?.dia !== hojeIso };
+            return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, ultimoHoje: d.ultimoHoje[pl] ?? null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !d.ultimoHoje[pl] };
           }),
           daSemana: total.d7.enviadas,
           estadoDoVolume: estadoDoVolume(total.d7.enviadas),
@@ -1321,7 +1465,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         b.termometro.estado = b.termometro.desempenho.plataformas[2]!.estadoDaTaxa;
       }
       if (ehAgenteLinkedIn(b)) {
-        const dl = dadosDoLinkedIn.get(b.id) ?? { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null };
+        const dl = dadosDoLinkedIn.get(b.id) ?? { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null, ultimoHoje: null };
         const tt = dl.total;
         b.termometro.linkedin = {
           hoje: dl.hoje,
@@ -1334,7 +1478,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           estadoDaResposta: estadoDaTaxaLinkedIn(tt.aceites, tt.respostas),
           taxaDeCall: tt.respostas ? tt.calls / tt.respostas : null,
           ultima: dl.ultima ? { quando: dl.ultima.quando, texto: dl.ultima.texto, problema: dl.ultima.problema } : null,
-          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && dl.ultima?.dia !== hojeIso,
+          ultimoHoje: dl.ultimoHoje,
+          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !dl.ultimoHoje,
         };
         // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 aceites)
         b.termometro.estado = b.termometro.linkedin.estadoDaResposta;
@@ -1352,6 +1497,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           if (pessoa) segmentoDe.set(pessoa, ehOdonto(r.texto) ? "odonto" : "outras");
         }
         let ultima: (RodadaAutomatica & { dia: string }) | null = null;
+        // doInstagram vai do mais velho para o mais novo: o último de hoje fica por último
+        const deHoje = doInstagram.filter((r) => r.dia === hojeIso);
+        const ultimoHoje = deHoje.length ? formatarHora(deHoje[deHoje.length - 1]!.quando) : null;
         for (const r of doInstagram) {
           if (ehRodadaDoInstagram(r.texto)) {
             const corpo = r.texto.slice(r.texto.indexOf(":") + 1).trim();
@@ -1376,7 +1524,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           estadoDaResposta: estadoDaTaxaInstagram(total.abordagens, total.respostas),
           taxaDeDiagnostico: total.respostas ? total.diagnosticos / total.respostas : null,
           ultima: ultima ? { quando: ultima.quando, texto: ultima.texto, problema: ultima.problema } : null,
-          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && ultima?.dia !== hojeIso,
+          ultimoHoje,
+          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !ultimoHoje,
         };
         // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 abordagens)
         b.termometro.estado = b.termometro.instagram.estadoDaResposta;
@@ -1396,6 +1545,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
   const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
   const ativos_ = bonecos.filter((b) => !b.arquivado && !virouCliente.has(b));
+  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição"), registrosDaSala, agora) : null;
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
@@ -1424,6 +1574,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       : null,
     propostasDaSemana: contouPropostas ? propostas.enviadas : null,
     respondidasDaSemana: contouPropostas ? propostas.respondidas : null,
+    enviosDaSalaNaSemana: painelDaAquisicao ? painelDaAquisicao.periodos.d7.atual.envios : null,
+    respostasDaSalaNaSemana: painelDaAquisicao ? painelDaAquisicao.periodos.d7.atual.respostas : null,
   }, metas, agora);
 
   const ligacoes = new Map<string, LigacaoEntreSalas>();
@@ -1449,5 +1601,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
   };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, lidoEmHora: formatarHora(agora) };
 }

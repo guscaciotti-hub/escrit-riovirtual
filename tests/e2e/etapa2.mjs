@@ -211,7 +211,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
       confere(`Clientes: um boneco por cliente ativo e cadeiras tracejadas até 25 (${largura}px)`, (await pagina.locator("[data-cliente]").count()) === 2 && (await pagina.locator("[data-cadeira-vazia]").count()) === 23);
       confere(`sem placas de texto embaixo das salas nem quadro de saídas no mapa (${largura}px)`, (await pagina.locator("[data-placa-porta], .mapa [data-placa-linhas], .mapa-dica:visible, .escritorio-legenda:visible").count()) === 0);
       const selos = await pagina.locator("[data-selo]").evaluateAll((els) => els.map((e) => `${e.dataset.selo}=${e.textContent}`).join(" | "));
-      confere(`selos do Negócio: Financeiro, Aquisição, Retenção e Clientes (${largura}px)`, selos === "Financeiro=R$ 3,7 mil | Aquisição=0 propostas/semana | Retenção=1 saída no mês | Clientes=2 ativos · A 100% · B 0% · C 0% · concentração", selos);
+      confere(`selos do Negócio: Financeiro, Aquisição, Retenção e Clientes (${largura}px)`, selos === "Financeiro=R$ 3,7 mil | Aquisição=0 envios · 0 respostas (7d) | Retenção=1 saída no mês | Clientes=2 ativos · A 100% · B 0% · C 0% · concentração", selos);
       await pagina.locator('[data-andar-botao="projetos"]').click();
       await pagina.locator('.placa[data-sala="Reunião"]').waitFor();
       const ordem2 = await pagina.locator(".placa[data-sala]").evaluateAll((els) => els.map((e) => e.dataset.sala).join(","));

@@ -1,5 +1,5 @@
 // Painel de desempenho do Agente de Propostas da Aquisição: Workana | 99Freelas | Total (Exemplo ilustrativo).
-import { captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
+import { confereEstadoDeHoje, estadoEsperadoDeHoje, captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
 
 const ORIGEM = "Agente de Propostas";
 const horasAtras = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -42,8 +42,10 @@ export const desempenho = async ({ navegador, placar, porta }) => {
     const rw = painel.locator('[data-rodada-de="Workana"]');
     const rn = painel.locator('[data-rodada-de="99Freelas"]');
     confere("última rodada de cada plataforma, com o problema marcado", (await rw.innerText()).includes("falhou no login") && (await rw.getAttribute("data-rodada")) === "problema" && (await rn.getAttribute("data-rodada")) === "nenhuma");
-    const avisos = (await rw.locator("[data-nao-rodou]").count()) + (await rn.locator("[data-nao-rodou]").count());
-    confere("aviso “Não rodou hoje” por plataforma só depois das 10h", hora >= 10 ? avisos === 2 : avisos === 0, `hora ${hora}, avisos ${avisos}`);
+    void hora;
+    // o registro mais novo da Workana é de 1h atrás; o da 99Freelas, de 2h atrás
+    await confereEstadoDeHoje(confere, rw, "Workana: “Rodando hoje” com registro de hoje, senão “Não rodou hoje” depois das 10h", estadoEsperadoDeHoje(1));
+    await confereEstadoDeHoje(confere, rn, "99Freelas: “Rodando hoje” com registro de hoje, senão “Não rodou hoje” depois das 10h", estadoEsperadoDeHoje(2));
     const cab = await painel.locator("thead").innerText();
     confere("colunas Workana | 99Freelas | Total", /Workana\s+99Freelas\s+Total/.test(cab), cab);
     const linha = async (k) => (await painel.locator(`[data-linha="${k}"]`).innerText()).replace(/\s+/g, " ");

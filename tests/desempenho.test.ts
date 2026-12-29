@@ -89,9 +89,10 @@ describe("painel de desempenho dos bonecos de proposta", () => {
     expect([w!.d30.calls, t!.d30.calls, t!.d30.enviadas]).toEqual([0, 1, 24]);
     expect([w!.emAberto, n!.emAberto, t!.emAberto]).toEqual([18, 4, 22]);
     expect([w!.estadoDaTaxa, n!.estadoDaTaxa, t!.estadoDaTaxa, ag.estado]).toEqual(["amarelo", "aprendendo", "vermelho", "vermelho"]);
-    expect(d.rodadas.map((x) => [x.plataforma, x.ultima?.problema, x.naoRodouHoje])).toEqual([
-      ["Workana", false, true],
-      ["99Freelas", true, false],
+    // regra de 29/12: qualquer registro de hoje da plataforma = "Rodando hoje", mesmo sem a linha da rodada
+    expect(d.rodadas.map((x) => [x.plataforma, x.ultima?.problema, Boolean(x.ultimoHoje), x.naoRodouHoje])).toEqual([
+      ["Workana", false, true, false],
+      ["99Freelas", true, true, false],
     ]);
     expect([d.daSemana, d.estadoDoVolume, d.porDia.at(-1)]).toEqual([12, "verde", { dia: "28/12", enviadas: 10 }]);
     // os outros bonecos da Aquisição não têm o painel

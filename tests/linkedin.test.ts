@@ -63,7 +63,8 @@ describe("painel do Agente LinkedIn Parceiros", () => {
     expect(d.d7.toques).toEqual([1, 0, 0]);
     expect([d.taxaDeAceite, d.taxaDeResposta, d.taxaDeCall]).toEqual([0.5, 0.1, 0.5]);
     expect([d.estadoDoAceite, d.estadoDaResposta, ag.estado]).toEqual(["verde", "amarelo", "amarelo"]);
-    expect([d.ultima?.problema, d.naoRodouHoje]).toEqual([true, true]);
+    // houve convites hoje: está rodando, mesmo sem a linha da rodada de hoje
+    expect([d.ultima?.problema, Boolean(d.ultimoHoje), d.naoRodouHoje]).toEqual([true, true, false]);
     // o boneco antigo segue como estava, sem o painel
     expect(l.bonecos.find((b) => b.id === 11)!.termometro?.linkedin).toBeUndefined();
   });

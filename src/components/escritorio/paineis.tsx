@@ -350,11 +350,7 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
             ) : (
               <p>Nenhuma “Rodada automática:” ainda.</p>
             )}
-            {r.naoRodouHoje && (
-              <p className="pd-aviso" role="alert" data-nao-rodou>
-                Não rodou hoje
-              </p>
-            )}
+            <EstadoDeHoje ultimoHoje={r.ultimoHoje} naoRodouHoje={r.naoRodouHoje} />
           </div>
         ))}
       </div>
@@ -413,6 +409,21 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
   );
 }
 
+/** Embaixo da última rodada: "Rodando hoje" se o agente gravou qualquer coisa hoje; "Não rodou hoje" só sem nenhum registro do dia. */
+function EstadoDeHoje({ ultimoHoje, naoRodouHoje }: { ultimoHoje: string | null; naoRodouHoje: boolean }) {
+  if (ultimoHoje)
+    return (
+      <p className="pd-rodando" role="status" data-rodando-hoje={ultimoHoje}>
+        Rodando hoje · último registro às {ultimoHoje}
+      </p>
+    );
+  return naoRodouHoje ? (
+    <p className="pd-aviso" role="alert" data-nao-rodou>
+      Não rodou hoje
+    </p>
+  ) : null;
+}
+
 /** O painel do Agente LinkedIn Parceiros: Hoje | 7 dias | 30 dias | Total, as taxas e a última rodada. */
 function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
   const colunas: { nome: string; c: ContagemLinkedIn }[] = [
@@ -449,11 +460,7 @@ function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
           ) : (
             <p>Nenhuma “Rodada automática: LinkedIn” ainda.</p>
           )}
-          {d.naoRodouHoje && (
-            <p className="pd-aviso" role="alert" data-nao-rodou>
-              Não rodou hoje
-            </p>
-          )}
+          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
         </div>
       </div>
 
@@ -540,11 +547,7 @@ function PainelDoInstagram({ d }: { d: DesempenhoInstagram }) {
           ) : (
             <p>Nenhuma “Rodada automática: Instagram” ainda.</p>
           )}
-          {d.naoRodouHoje && (
-            <p className="pd-aviso" role="alert" data-nao-rodou>
-              Não rodou hoje
-            </p>
-          )}
+          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
         </div>
       </div>
 

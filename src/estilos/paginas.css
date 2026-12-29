@@ -2675,6 +2675,14 @@ button.gs-nome {
 .pd-rodada[data-rodada="problema"] {
   border-color: #f2c14e;
 }
+.pd-rodando {
+  margin-top: 0.4rem !important;
+  padding: 0.3rem 0.55rem;
+  border-radius: 8px;
+  background: rgb(48 164 108 / 18%);
+  color: #6fdca5;
+  font-weight: 700;
+}
 .pd-aviso {
   margin-top: 0.4rem !important;
   padding: 0.3rem 0.55rem;
@@ -2882,4 +2890,223 @@ button.gs-nome {
 }
 .pd-taxas dt {
   min-width: 0;
+}
+
+/* ---- Painel da sala Aquisição */
+.painel-aquisicao {
+  display: grid;
+  gap: 14px;
+  padding: 20px 20px 28px;
+  min-width: 0;
+}
+.painel-aquisicao h3 {
+  margin: 0 0 8px;
+  font: 600 13px/1.3 var(--fonte-texto);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-tinta-suave);
+}
+.pa-abas {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-linha);
+  border-radius: 12px;
+  background: var(--color-fundo-suave);
+}
+.pa-abas button {
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--color-tinta-suave);
+  font: 600 13px var(--fonte-texto);
+  cursor: pointer;
+}
+.pa-abas button[aria-selected="true"] {
+  background: var(--color-petroleo);
+  color: var(--color-sobre-petroleo);
+}
+.pa-cartoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pa-cartao {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-linha);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 3%);
+  min-width: 0;
+}
+.pa-cartao-nome {
+  font-size: 12px;
+  color: var(--color-tinta-suave);
+}
+.pa-cartao-valor {
+  font: 700 24px/1.15 var(--fonte-titulo);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pa-variacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--color-tinta-suave);
+}
+.pa-variacao[data-variacao="subiu"] {
+  color: #6fdca5;
+}
+.pa-variacao[data-variacao="caiu"] {
+  color: #ff8a8d;
+}
+.pa-meta {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--color-linha);
+  border-radius: 12px;
+}
+.pa-meta p {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+.pa-meta small,
+.pa-nota {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-tinta-suave);
+}
+.pa-meta-barra {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+.pa-meta-taxa {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: #e5a93b;
+}
+.pa-meta[data-meta-resposta="batida"] .pa-meta-taxa {
+  background: #30a46c;
+}
+.pa-meta-marca {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--color-tinta);
+}
+.pa-funil ol {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.pa-funil li {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 40px 40px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.pa-funil li strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pa-funil li small {
+  text-align: right;
+  color: var(--color-ciano);
+  font-variant-numeric: tabular-nums;
+}
+.pa-funil-barra {
+  height: 12px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 6%);
+  overflow: hidden;
+}
+.pa-funil-barra span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 6px;
+  background: var(--color-petroleo);
+}
+.pa-tabela {
+  overflow-x: auto;
+}
+.pa-tabela table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pa-tabela :is(th, td) {
+  padding: 7px 4px;
+  border-bottom: 1px solid var(--color-linha);
+  text-align: right;
+  white-space: nowrap;
+}
+.pa-tabela thead th {
+  font-weight: 600;
+  color: var(--color-tinta-suave);
+}
+.pa-tabela :is(thead th, tbody th):first-child {
+  text-align: left;
+  white-space: normal;
+}
+.pa-tabela tbody tr {
+  cursor: pointer;
+}
+.pa-tabela tbody tr:hover {
+  background: rgb(255 255 255 / 4%);
+}
+.pa-tabela tbody th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-tinta);
+  font: 600 12.5px/1.25 var(--fonte-texto);
+  text-align: left;
+  cursor: pointer;
+}
+.pa-status {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6b7280;
+  vertical-align: middle;
+}
+.pa-status[data-status="hoje"] {
+  background: #30a46c;
+}
+.quadro-sala {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.quadro-sala:hover,
+.quadro-sala:focus-visible {
+  outline: 2px solid var(--color-ciano);
+  outline-offset: 1px;
 }

@@ -239,8 +239,11 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
 const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
 /** O nome da sala (tocar abre o detalhe) e, no canto de baixo à direita, o selo com o número principal na cor da meta. */
-function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void }) {
-  const abrir = aoGerenciar && sala.sala !== "Reunião" ? () => aoGerenciar(sala.sala) : undefined;
+function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbrirPainel }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void; aoAbrirPainel?: (sala: string) => void }) {
+  const gerenciar = aoGerenciar && sala.sala !== "Reunião" ? () => aoGerenciar(sala.sala) : undefined;
+  // na Aquisição, o selo e o quadro da parede abrem o painel da sala (performance); o nome continua gerenciando
+  const painel = aoAbrirPainel && sala.sala === "Aquisição" ? () => aoAbrirPainel(sala.sala) : undefined;
+  const abrir = gerenciar;
   return (
     <>
       <span className="sala-luz" data-sala-luz={sala.sala} data-saude={placa?.saude} aria-hidden="true" style={{ left: pct(sala.x, largura), top: pct(sala.y, altura), width: pct(sala.largura, largura), height: pct(sala.altura, altura) }} />
@@ -261,14 +264,26 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sa
           className="selo-sala"
           data-selo={sala.sala}
           data-saude={placa.saude}
-          aria-label={`Sala ${sala.sala}: ${placa.selo}, ${NOME_DA_SAUDE[placa.saude]}. Abrir o detalhe`}
-          onClick={(e) => (e.stopPropagation(), abrir?.())}
+          aria-label={`Sala ${sala.sala}: ${placa.selo}, ${NOME_DA_SAUDE[placa.saude]}. ${painel ? "Abrir o painel da sala" : "Abrir o detalhe"}`}
+          onClick={(e) => (e.stopPropagation(), (painel ?? abrir)?.())}
           // canto de baixo, na parede: nas salas estreitas o canto de cima é do nome
           // a Clientes é larga e a placa dela é comprida: vai no canto de cima, longe do crédito da arte
           style={{ right: pct(largura - (sala.x + sala.largura) + T * 0.4, largura), top: pct(sala.sala === "Clientes" ? sala.y + T * 0.15 : sala.y + sala.altura - T * 0.95, altura) }}
         >
           {placa.selo}
         </button>
+      )}
+      {painel && (
+        // o quadrinho colorido da parede, no canto de cima à direita (planta.ts: x0 + w - 4, 1 peça por 2)
+        <button
+          type="button"
+          className="quadro-sala"
+          data-quadro={sala.sala}
+          aria-label={`Sala ${sala.sala}: abrir o painel da sala`}
+          title="Painel da sala"
+          onClick={(e) => (e.stopPropagation(), painel())}
+          style={{ left: pct(sala.x + sala.largura - 4 * T, largura), top: pct(sala.y, altura), width: pct(T, largura), height: pct(2 * T, altura) }}
+        />
       )}
     </>
   );
@@ -289,6 +304,7 @@ export function Mapa({
   naReuniao = [],
   aoTocarMesa,
   aoGerenciar,
+  aoAbrirPainel,
   clientes = [],
   lugaresDeClientes = 0,
   faixasDeClientes = [],
@@ -318,6 +334,8 @@ export function Mapa({
   aoTocarMesa?: () => void;
   /** Tocar no nome de uma sala abre o painel Gerenciar sala. */
   aoGerenciar?: (sala: string) => void;
+  /** Abre o painel de performance da sala (só a Aquisição tem). */
+  aoAbrirPainel?: (sala: string) => void;
 }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
@@ -576,7 +594,7 @@ export function Mapa({
                 />
               )}
               {planta.salas.map((s) => (
-                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} />
+                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} />
               ))}
             </>
           )}
