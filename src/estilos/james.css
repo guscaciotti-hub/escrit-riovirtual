@@ -540,3 +540,12 @@
 .jm-voz .jm-copiar {
   justify-self: start;
 }
+.jm-aviso-leitura {
+  flex-basis: 100%;
+  max-width: 420px;
+  margin: 0 0 0 auto;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--jm-branco);
+  text-align: right;
+}

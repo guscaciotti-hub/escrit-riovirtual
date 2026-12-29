@@ -64,6 +64,15 @@ export const james = ({ navegador, placar, porta }) =>
         const gravou = banco.escritas().at(-1);
         confere("guardar o link grava só em cerebro_james_config", gravou?.tabela === "cerebro_james_config" && gravou.metodo === "POST" && gravou.corpo?.link_conversa === "https://claude.ai/project/exemplo", JSON.stringify(gravou));
         confere("o botão Falar com o James abre o link", (await pagina.getByRole("link", { name: /Falar com o James/ }).getAttribute("href")) === "https://claude.ai/project/exemplo");
+        // Nova leitura: copia o pedido e abre a conversa do James (sem API, sem custo)
+        const nova = pagina.locator("[data-nova-leitura]");
+        confere("há o botão Nova leitura, que abre a conversa do James", (await nova.getAttribute("href")) === "https://claude.ai/project/exemplo" && (await nova.getAttribute("target")) === "_blank");
+        const aba = contexto.waitForEvent("page");
+        await nova.click();
+        await (await aba).close();
+        await pagina.locator("[data-aviso-leitura]").waitFor();
+        const pedido = await pagina.evaluate(() => navigator.clipboard.readText());
+        confere("Nova leitura copia o pedido e diz o que fazer", pedido.startsWith("James, faça uma nova leitura agora") && /cole \(Ctrl\+V\) e envie/.test(await pagina.locator("[data-aviso-leitura]").innerText()), pedido.slice(0, 60));
       }
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
       await contexto.close();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { IconArrowDownRight, IconArrowUpRight, IconCopy, IconExternalLink, IconPlayerStopFilled, IconVolume } from "@tabler/icons-react";
+import { IconArrowDownRight, IconArrowUpRight, IconCopy, IconExternalLink, IconPlayerStopFilled, IconRefresh, IconVolume } from "@tabler/icons-react";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
 import { useLeitura } from "@/components/comum/use-leitura";
 import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
@@ -159,6 +159,42 @@ function ConfigurarJames({ instrucoes, link, voz }: { instrucoes: string; link: 
   );
 }
 
+/** O pedido que o botão "Nova leitura" copia, para colar na conversa do James no Claude. */
+export const PEDIDO_DE_LEITURA =
+  "James, faça uma nova leitura agora: leia o banco, dê a nota de 0 a 100 com as 5 partes, compare com o último retrato, atualize os bonecos e grave o retrato novo em cerebro_james_retratos.";
+
+/**
+ * "Nova leitura": o James roda no projeto dele no Claude (sem API paga), então
+ * o site copia o pedido e abre a conversa; lá é só colar e enviar.
+ */
+function NovaLeitura({ link }: { link: string }) {
+  const [aviso, setAviso] = useState<string | null>(null);
+  return (
+    <>
+      <a
+        className="jm-botao jm-nova-leitura"
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-nova-leitura
+        onClick={() => {
+          void navigator.clipboard
+            ?.writeText(PEDIDO_DE_LEITURA)
+            .then(() => setAviso("Pedido copiado. Na conversa do James que abriu, cole (Ctrl+V) e envie. Quando ele terminar, toque em Atualizar aqui."))
+            .catch(() => setAviso(`Na conversa do James que abriu, envie: “${PEDIDO_DE_LEITURA}” Quando ele terminar, toque em Atualizar aqui.`));
+        }}
+      >
+        <IconRefresh size={16} aria-hidden="true" /> Nova leitura
+      </a>
+      {aviso && (
+        <p className="jm-aviso-leitura" role="status" data-aviso-leitura>
+          {aviso}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Página James: a nota do negócio, a comparação com o retrato anterior, as promessas e a voz. */
 export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
   const { leitura, atualizando, atualizar } = useLeitura(enviada);
@@ -217,6 +253,7 @@ export function TelaJames({ enviada }: { enviada: Promise<LeituraJames> }) {
             )}
             {atual && <p className="jm-quando">Retrato de {atual.quando}</p>}
             <div className="jm-acoes">
+              {link && <NovaLeitura link={link} />}
               {falarCom}
               {voz.disponivel && atual && textoParaOuvir(atual) && (
                 <button type="button" className="jm-botao jm-ouvir" onClick={() => (voz.falando ? voz.parar() : voz.falar(textoParaOuvir(atual, anterior)))} aria-pressed={voz.falando}>
