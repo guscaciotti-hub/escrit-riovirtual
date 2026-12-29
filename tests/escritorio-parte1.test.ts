@@ -47,8 +47,8 @@ describe("saúde: bolinhas e salas", () => {
   const placa = (sala: string, bonecos: Boneco[], d: Partial<DadosDasPlacas> = {}, contagens = vazio) => montarPlacas(bonecos, contagens, { ...dados, ...d }).find((p) => p.sala === sala)!;
 
   it("regras de cada sala", () => {
-    expect(placa("Aquisição", [boneco("Aquisição", "verde")], { leadsDoMes: 0 }).saude).toBe("vermelho");
-    expect(placa("Aquisição", [boneco("Aquisição", "verde")], { propostasDoMes: 0 }).saude).toBe("amarelo");
+    expect(placa("Aquisição", [boneco("Aquisição", "verde")], { propostasDaSemana: 0 }).saude).toBe("amarelo");
+    expect(placa("Aquisição", [boneco("Aquisição", "verde")], { propostasDaSemana: 3, leadsDoMes: 0 }).saude).toBe("verde");
     expect(placa("Aquisição", [boneco("Aquisição", "verde")]).saude).toBe("verde");
     expect(placa("Financeiro", [], { maiorAtraso: 20 }).saude).toBe("vermelho");
     expect(placa("Financeiro", [], { maiorAtraso: 3 }).motivos).toEqual(["Fatura em aberto vencida há 3 dias."]);
@@ -74,14 +74,20 @@ describe("leitura: placas com números do banco e Quadro 2027", () => {
     const participante = (id: number, nome: string, sala: string, status = "ideia") => ({ id, nome, sala, mesa: null, bloco_id: null, origem: nome, etapa: null, status, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: id });
     const leitura = await lerEscritorio(
       acesso({
-        cerebro_participantes: { linhas: 3, registros: [participante(1, "Direção", "Direção"), participante(2, "Odonto", "Incubadora", "em_teste"), participante(3, "Radar", "Incubadora", "em_teste")] },
+        cerebro_participantes: { linhas: 4, registros: [participante(1, "Direção", "Direção"), participante(2, "Odonto", "Incubadora", "em_teste"), participante(3, "Radar", "Incubadora", "em_teste"), { ...participante(4, "99 Freela/Upwork propostas", "Aquisição"), origem: "99 freela, up work propostas" }] },
         cerebro_registros: {
-          linhas: 4,
+          linhas: 10,
           registros: [
             { id: 1, sala_id: null, origem: "Radar", bloco: null, tipo: "achado", texto: "a", created_at: diasAtras(1) },
             { id: 2, sala_id: null, origem: "Odonto", bloco: null, tipo: "pendencia", texto: "b", created_at: diasAtras(10) },
             { id: 3, sala_id: 7, origem: "Odonto", bloco: null, tipo: "decisao", texto: "Verba de teste definida", created_at: diasAtras(2) },
             { id: 4, sala_id: 8, origem: "Direção", bloco: null, tipo: "decisao", texto: "Meta do ano", created_at: diasAtras(3) },
+            { id: 5, sala_id: null, origem: "Chat de propostas A", bloco: "Evoluze", tipo: "resultado", texto: "Proposta enviada: site de exemplo", created_at: diasAtras(1) },
+            { id: 6, sala_id: null, origem: "Chat de propostas B", bloco: "Evoluze", tipo: "resultado", texto: "proposta enviada: landing", created_at: diasAtras(2) },
+            { id: 7, sala_id: null, origem: "Chat de propostas A", bloco: "Evoluze", tipo: "resultado", texto: "Proposta enviada: antiga", created_at: diasAtras(9) },
+            { id: 8, sala_id: null, origem: "Chat de propostas A", bloco: "Evoluze", tipo: "achado", texto: "Proposta respondida: pediu ajuste", created_at: diasAtras(1) },
+            { id: 9, sala_id: null, origem: "Chat de propostas B", bloco: "Evoluze", tipo: "resultado", texto: "Proposta fechada: landing", created_at: diasAtras(2) },
+            { id: 10, sala_id: null, origem: "Chat de propostas A", bloco: "Incubadora", tipo: "achado", texto: "Proposta enviada: outro bloco", created_at: diasAtras(1) },
           ],
         },
         cerebro_salas: { linhas: 3, registros: [{ id: 7, nome: "Teste Odonto", arquivada: false }, { id: 8, nome: "Base", arquivada: false }, { id: 9, nome: "Evoluze a empresa", arquivada: false }] },
@@ -107,7 +113,11 @@ describe("leitura: placas com números do banco e Quadro 2027", () => {
     expect(placa("Financeiro")["mensalidade ativa"]).toMatch(/2\.000/);
     expect(leitura.placas.find((p) => p.sala === "Financeiro")!.motivos).toContain("Fatura em aberto vencida há 8 dias.");
     expect(placa("Clientes")).toMatchObject({ "clientes ativos": "2", "saídas no mês": "1" });
-    expect(placa("Aquisição")).toMatchObject({ "leads do mês": "2", "propostas do mês": "1", "fechados no mês": "1" });
+    // propostas contam pelo começo do texto no bloco Evoluze, de qualquer chat
+    expect(placa("Aquisição")).toEqual({ "propostas na semana": "2", respondidas: "1", "fechados no mês": "1" });
+    const dasPropostas = leitura.bonecos.find((b) => b.id === 4)!;
+    expect(dasPropostas.ultimos.map((r) => r.id).sort()).toEqual([5, 6, 7, 8, 9]);
+    expect(dasPropostas.diasParado).toBe(1);
     expect(placa("Incubadora")).toMatchObject({ "frentes em teste": "2", "registros da semana": "2", "pendências abertas": "1" });
 
     const odonto = leitura.bonecos.find((b) => b.nome === "Odonto")!;

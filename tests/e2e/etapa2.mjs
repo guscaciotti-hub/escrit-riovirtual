@@ -211,7 +211,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
         confere("a placa mostra real / meta com o sinal", /0\s*\/\s*2 fechados no mês\s*✗/.test(fechados) && (await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').getAttribute("data-dentro")) === "false", fechados);
         await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();
         const regra = await pagina.locator(".placa-regra").innerText();
-        confere("o “i” explica a regra da sala pelas metas", /Leads do mês/.test(regra) && /Meta de propostas na semana: no mínimo 5/.test(regra) && /por mais de 20%/.test(regra), regra.slice(0, 200).replace(/\n/g, " | "));
+        confere("o “i” explica a regra da sala pelas metas", /Proposta enviada:/.test(regra) && /Meta de propostas na semana: no mínimo 5/.test(regra) && /por mais de 20%/.test(regra), regra.slice(0, 200).replace(/\n/g, " | "));
         const fechadosNaPlaca = await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').innerText();
         confere("a placa mostra real / meta com o sinal", /0\s*\/\s*2 fechados no mês\s*✗/.test(fechadosNaPlaca) && (await pagina.locator('[data-placa-porta="Aquisição"] [data-numero="fechados no mês"]').getAttribute("data-dentro")) === "false", fechadosNaPlaca);
         await pagina.getByRole("button", { name: /Por que a sala Aquisição está/ }).click();

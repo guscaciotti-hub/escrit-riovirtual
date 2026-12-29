@@ -165,6 +165,15 @@ export function desempenhoDoJames(v: unknown): Desempenho | null {
   return (DESEMPENHOS as readonly string[]).includes(t) ? (t as Desempenho) : null;
 }
 
+/** O boneco onde aparecem todos os registros de proposta, venham do chat que vierem. */
+export const BONECO_DAS_PROPOSTAS = "99 Freela/Upwork propostas";
+
+/** "Proposta enviada:", "Proposta respondida:" ou "Proposta fechada:" no começo do texto. */
+export function tipoDeProposta(texto: string): "enviada" | "respondida" | "fechada" | null {
+  const m = /^\s*proposta (enviada|respondida|fechada)\s*:/i.exec(texto);
+  return m ? (m[1]!.toLowerCase() as "enviada" | "respondida" | "fechada") : null;
+}
+
 export function sinalDosDias(dias: number | null): Sinal | null {
   if (dias === null) return null;
   return dias >= 14 ? "parado" : dias >= 7 ? "atencao" : "ok";
@@ -195,6 +204,8 @@ export interface DadosDasPlacas {
   perdaNoMes?: number | null;
   /** Leads com proposta nos últimos 7 dias. */
   propostasDaSemana?: number | null;
+  /** Registros do bloco Evoluze que começam com "Proposta respondida:" nos últimos 7 dias. */
+  respondidasDaSemana?: number | null;
 }
 
 interface ContagemDaSala {
@@ -247,13 +258,17 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       se(emRisco > 0, "amarelo", `${emRisco} ${emRisco === 1 ? "cliente em risco" : "clientes em risco"}.`);
     } else if (sala === "Aquisição") {
       numeros = [
-        { rotulo: "leads do mês", valor: valor(d.leadsDoMes) },
-        { rotulo: "propostas do mês", valor: valor(d.propostasDoMes) },
+        { rotulo: "propostas na semana", valor: valor(d.propostasDaSemana ?? null) },
+        { rotulo: "respondidas", valor: valor(d.respondidasDaSemana ?? null) },
         { rotulo: "fechados no mês", valor: valor(d.fechadosNoMes) },
       ];
-      regra.push("Leads do mês: leads que entraram desde o dia 1.", "Propostas do mês: desses leads, os que têm valor de proposta.", "Fechados no mês: desses leads, os com status convertido.", "Vermelha: nenhum lead no mês. Amarela: leads sem nenhuma proposta.");
-      se(d.leadsDoMes === 0, "vermelho", "Nenhum lead no mês.");
-      se((d.leadsDoMes ?? 0) > 0 && d.propostasDoMes === 0, "amarelo", "Leads no mês, mas nenhuma proposta.");
+      regra.push(
+        "Propostas na semana: registros do bloco Evoluze que começam com “Proposta enviada:” nos últimos 7 dias, de qualquer chat.",
+        "Respondidas: os que começam com “Proposta respondida:” nos últimos 7 dias.",
+        "Fechados no mês: os que começam com “Proposta fechada:” desde o dia 1.",
+        "Amarela: nenhuma proposta na semana.",
+      );
+      se(d.propostasDaSemana === 0, "amarelo", "Nenhuma proposta enviada na semana.");
     } else if (sala === "Incubadora") {
       const emTeste = deles.filter((b) => b.status === "em_teste").length;
       numeros = [
@@ -473,13 +488,22 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const contar = (mapa: Map<string, Set<number>>, sala: string, id: number) => mapa.set(sala, (mapa.get(sala) ?? new Set()).add(id));
 
   const semDono: RegistroCurto[] = [];
+  const inicioDoMesMs = Date.parse(mes.instante);
+  const propostas = { enviadas: 0, respondidas: 0, fechadas: 0 };
+  const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem.trim() : "";
       const curto: RegistroCurto = { id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) };
-      const deles = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []) : [];
+      const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []) : [];
+      // propostas: contam pelo começo do texto, venham de qualquer chat, e aparecem também no boneco das propostas
+      const proposta = typeof bloco === "string" && bloco.trim() === "Evoluze" ? tipoDeProposta(texto) : null;
+      if (proposta === "enviada" && quando.getTime() >= semanaAtras) propostas.enviadas++;
+      if (proposta === "respondida" && quando.getTime() >= semanaAtras) propostas.respondidas++;
+      if (proposta === "fechada" && quando.getTime() >= inicioDoMesMs) propostas.fechadas++;
+      const deles = proposta && bonecoDePropostas && !pelaOrigem.includes(bonecoDePropostas) ? [...pelaOrigem, bonecoDePropostas] : pelaOrigem;
       const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
       if (q && curto.tipo === "decisao" && q.decisoes.length < 10) q.decisoes.push(curto);
       for (const b of deles) {
@@ -506,7 +530,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   }
 
   const contagens = new Map<string, ContagemDaSala>(SALAS_DO_ESCRITORIO.map((s) => [s, { registrosDaSemana: daSemana.get(s)?.size ?? 0, pendencias: pendenciasDaSala.get(s)?.size ?? 0 }]));
-  const inicioDoMesMs = Date.parse(mes.instante);
+  const contouPropostas = registros.ok;
   const criadoMs = (l: Record<string, unknown>) => (typeof l.created_at === "string" ? Date.parse(l.created_at) : NaN);
   // sem data (dados antigos), o lead conta no mês
   const listaDeLeads = leads.ok ? leads.valor.filter((l) => !(criadoMs(l) < inicioDoMesMs)) : null;
@@ -528,9 +552,10 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     saidasNoMes: saidas.ok ? saidas.valor.length : null,
     leadsDoMes: listaDeLeads ? listaDeLeads.length : null,
     propostasDoMes: listaDeLeads ? listaDeLeads.filter(comProposta).length : null,
-    fechadosNoMes: listaDeLeads ? listaDeLeads.filter((l) => l.status === "convertido").length : null,
+    fechadosNoMes: contouPropostas ? propostas.fechadas : null,
     perdaNoMes: saidas.ok ? saidas.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
-    propostasDaSemana: leads.ok ? leads.valor.filter((l) => criadoMs(l) >= semanaPassada.getTime() && comProposta(l)).length : null,
+    propostasDaSemana: contouPropostas ? propostas.enviadas : null,
+    respondidasDaSemana: contouPropostas ? propostas.respondidas : null,
   }, metas, agora);
 
   const ligacoes = new Map<string, LigacaoEntreSalas>();
@@ -550,8 +575,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const valores: ValoresDasMetas = {
     perda_saidas_mes: saidas.ok ? saidas.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
     clientes_ativos: ativos.ok ? ativos.valor.length : null,
-    propostas_semana: leads.ok ? leads.valor.filter((l) => criadoMs(l) >= semanaPassada.getTime() && comProposta(l)).length : null,
-    fechados_mes: listaDeLeads ? listaDeLeads.filter((l) => l.status === "convertido").length : null,
+    propostas_semana: contouPropostas ? propostas.enviadas : null,
+    fechados_mes: contouPropostas ? propostas.fechadas : null,
     mensalidade_ativa: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
     recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
   };
