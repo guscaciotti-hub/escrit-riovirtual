@@ -42,6 +42,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // o service worker nunca fica guardado no navegador: uma versão nova vale na hora
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
       {
         source: "/(.*)",
         headers: [

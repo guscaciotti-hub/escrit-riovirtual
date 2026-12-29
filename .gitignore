@@ -43,4 +43,5 @@ next-env.d.ts
 # arte da LimeZu: a licença não deixa distribuir (fica na pasta privada do Supabase)
 *.png
 !src/app/**/*.png
+!public/icones/*.png
 mapa/previa.png

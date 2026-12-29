@@ -17,6 +17,19 @@ export const reator = ({ navegador, placar, porta }) =>
       const blocos = pagina.locator(".reator-bloco");
       await blocos.first().waitFor();
       confere(`abre no Reator, com os seis blocos (${largura}px)`, (await blocos.count()) === 6, String(await blocos.count()));
+      if (largura < 600) {
+        await pagina.locator(".anel-regua").waitFor({ state: "attached" });
+        // celular em pé: o anel inteiro (com o que gira por fora) cabe na largura e na altura do palco
+        const caixa = await pagina.evaluate(() => {
+          const p = document.querySelector(".reator-palco").getBoundingClientRect();
+          // a régua fica em R + 14; o que gira por fora vai até 1,22 R
+          const regua = document.querySelector(".anel-regua");
+          const svg = regua.ownerSVGElement.getBoundingClientRect();
+          const R = regua.r.baseVal.value - 14, cx = svg.left + regua.cx.baseVal.value, cy = svg.top + regua.cy.baseVal.value, fora = 1.22 * R;
+          return { l: cx - fora, r: cx + fora, t: cy - fora, b: cy + fora, topo: p.top, fundo: p.bottom, w: innerWidth };
+        });
+        confere("no celular em pé o anel cabe inteiro na tela", caixa.l >= 0 && caixa.r <= caixa.w && caixa.t >= caixa.topo && caixa.b <= caixa.fundo, JSON.stringify(caixa));
+      }
       confere(`o seletor mostra Reator escolhido (${largura}px)`, (await pagina.getByRole("button", { name: "Reator", pressed: true }).count()) === 1);
       const evoluze = pagina.locator('[data-bloco="Evoluze"]');
       confere(`Evoluze mostra os clientes ativos (${largura}px)`, (await evoluze.innerText()).includes("2") && (await evoluze.innerText()).includes("clientes ativos"), await evoluze.innerText());
@@ -78,6 +91,13 @@ export const reator = ({ navegador, placar, porta }) =>
         await pagina.getByRole("button", { name: "Buscar" }).click();
         confere("a busca abre na Rede neural", await pagina.getByRole("dialog").isVisible());
         await pagina.keyboard.press("Escape");
+        // o app instalado abre em /?vista=reator: Reator mesmo com a Rede neural guardada
+        await pagina.goto(BASE + "/?vista=reator");
+        await blocos.first().waitFor();
+        confere("o endereço do app instalado abre no Reator", (await pagina.getByRole("button", { name: "Reator", pressed: true }).count()) === 1);
+        await pagina.getByRole("button", { name: "Rede neural" }).click();
+        await pagina.locator("[data-area]").first().waitFor();
+        confere("trocar de vista no app vale e limpa o endereço", new URL(pagina.url()).search === "", pagina.url());
         await pagina.getByRole("button", { name: "Reator" }).click();
         await blocos.first().waitFor();
         await pagina.getByRole("button", { name: "Buscar" }).click();

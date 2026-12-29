@@ -5,8 +5,8 @@
  */
 export function medidasDoAnel(largura: number, altura: number) {
   const estreito = largura < 600;
-  // o que gira por fora vai até ~1,22 R: o anel inteiro cabe no palco, sem corte
-  const R = Math.max(60, estreito ? Math.min(largura * 0.43, (altura / 2 - 12) / 1.22) : Math.min(largura * 0.36, (altura / 2 - 14) / 1.22));
+  // o que gira por fora vai até ~1,22 R: o anel inteiro cabe no palco, sem corte (no celular em pé, também nas laterais)
+  const R = Math.max(60, estreito ? Math.min((largura / 2 - 10) / 1.22, (altura / 2 - 12) / 1.22) : Math.min(largura * 0.36, (altura / 2 - 14) / 1.22));
   const r = R * RAZAO_DENTRO;
   return { cx: largura / 2, cy: altura / 2, R, r, estreito };
 }

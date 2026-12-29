@@ -12,8 +12,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { temSessao } from "./lib/sessao-ambiente.ts";
 
 const ENTRADA = "/entrar";
-// Só o que existe de verdade em src/app: um caminho liberado sem arquivo cairia na página de "não existe" sem passar pela portaria.
-const ICONES = new Set(["/icon.svg"]);
+// Só o que existe de verdade (src/app e public): um caminho liberado sem arquivo cairia na página de "não existe" sem passar pela portaria.
+// O manifest, o service worker e os ícones do app ficam abertos: o celular os busca para instalar, e nenhum tem dado do banco.
+const ICONES = new Set(["/icon.svg", "/apple-icon.png", "/manifest.webmanifest", "/sw.js", "/icones/icone-192.png", "/icones/icone-512.png"]);
 
 function variaveis() {
   return {

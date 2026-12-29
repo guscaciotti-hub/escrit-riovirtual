@@ -124,7 +124,16 @@ async function portaria({ placar, cenario, codigoDaSenha }) {
   await paraEntrada("forma .rsc do endereço", "/salas.rsc");
   await paraEntrada("otimizador de imagens", "/_next/image?url=%2Ficon.svg&w=64&q=75");
   await paraEntrada("favicon", "/favicon.ico");
-  await paraEntrada("ícone que não existe", "/apple-icon.png");
+  await paraEntrada("ícone que não existe", "/icones/outro.png");
+  // o que o celular busca para instalar o app passa sem login, e nada disso traz dado do banco
+  const manifesto = await cenario.semSeguir("/manifest.webmanifest");
+  const app = manifesto.status === 200 ? await manifesto.json() : {};
+  confere("o manifest do app abre sem login, com nome, cores e início no Reator", app.name === "Escritório Evoluze" && app.short_name === "Reator" && app.display === "standalone" && app.background_color === "#0A0B0F" && app.theme_color === "#2A5BFF" && app.start_url === "/?vista=reator", JSON.stringify(app));
+  const icones = await Promise.all(["/icones/icone-192.png", "/icones/icone-512.png", "/apple-icon.png"].map((c) => cenario.semSeguir(c)));
+  confere("os ícones do app abrem sem login", icones.every((r) => r.status === 200 && r.headers.get("content-type") === "image/png"), icones.map((r) => r.status).join(","));
+  const sw = await cenario.semSeguir("/sw.js");
+  const codigoDoSw = await sw.text();
+  confere("o service worker abre sem login, não guarda nada e não fica em cache", sw.status === 200 && !/caches\.|respondWith\(/.test(codigoDoSw) && /no-store/.test(sw.headers.get("cache-control") ?? ""), sw.headers.get("cache-control"));
   await paraEntrada("cookie com lixo", "/", { headers: { cookie: "ev_sessao=lixo; __Host-ev_sessao=lixo" } });
 
   const outraChave = await derivarChaveSessao("sb_secret_outra_chave_0000", codigoDaSenha);

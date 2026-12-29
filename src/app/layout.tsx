@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AberturaCortada } from "@/components/comum/abertura-cortada";
+import { RegistrarApp } from "@/components/comum/registrar-app";
 import { fontes } from "./fontes";
 import "./globals.css";
 
@@ -11,6 +12,8 @@ export const metadata: Metadata = {
   description: "Escritório virtual da Evoluze.",
   // Sistema interno: fora de qualquer buscador.
   robots: { index: false, follow: false },
+  // no iPhone, aberto pela tela de início, sem a barra do Safari
+  appleWebApp: { capable: true, title: "Reator", statusBarStyle: "black" },
 };
 
 export const viewport: Viewport = {
@@ -23,6 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         {children}
         <AberturaCortada />
+        <RegistrarApp />
       </body>
     </html>
   );

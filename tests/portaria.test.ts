@@ -123,7 +123,7 @@ describe("proxy: a portaria", () => {
   const comSessao = () => `${COOKIE_SEGURO}=${token}`;
 
   it("sem sessão, toda leitura vai para a entrada", async () => {
-    for (const caminho of ["/", "/salas", "/qualquer/coisa", "/salas.rsc", "/_next/image?url=%2Ficon.svg&w=64&q=75", "/_next/data/x.json", "/favicon.ico", "/apple-icon.png", "/api/qualquer"]) {
+    for (const caminho of ["/", "/salas", "/qualquer/coisa", "/salas.rsc", "/_next/image?url=%2Ficon.svg&w=64&q=75", "/_next/data/x.json", "/favicon.ico", "/apple-icon.png/x", "/icones/outro.png", "/api/qualquer"]) {
       const r = await pedir(caminho);
       expect(destino(r), caminho).toBe("/entrar");
       expect(passou(r), caminho).toBe(false);
@@ -143,6 +143,8 @@ describe("proxy: a portaria", () => {
     expect(passou(await pedir("/entrar"))).toBe(true);
     expect(passou(await pedir("/entrar", { metodo: "POST" }))).toBe(true);
     expect(passou(await pedir("/icon.svg"))).toBe(true);
+    // o que o celular busca para instalar o app (nada disso tem dado do banco)
+    for (const arquivo of ["/manifest.webmanifest", "/sw.js", "/apple-icon.png", "/icones/icone-192.png", "/icones/icone-512.png"]) expect(passou(await pedir(arquivo)), arquivo).toBe(true);
     expect(destino(await pedir("/entrar/outra"))).toBe("/entrar");
     expect(destino(await pedir("/icon.svg/x"))).toBe("/entrar");
   });

@@ -9,6 +9,8 @@ const AVISO = "ev-cerebro-vista-mudou";
 
 function lerVista(): Vista {
   try {
+    // o app instalado abre em /?vista=reator
+    if (new URLSearchParams(location.search).get("vista") === "reator") return "reator";
     return localStorage.getItem(CHAVE) === "rede" ? "rede" : "reator";
   } catch {
     return "reator";
@@ -37,6 +39,8 @@ export function useVista(): [Vista, (v: Vista) => void] {
     } catch {
       // sem armazenamento (aba anônima, por exemplo): a escolha vale só até recarregar
     }
+    // tira o ?vista= do endereço, para a escolha de agora valer
+    if (new URLSearchParams(location.search).has("vista")) history.replaceState(history.state, "", location.pathname + location.hash);
     window.dispatchEvent(new Event(AVISO));
   };
   return [vista, escolher];
