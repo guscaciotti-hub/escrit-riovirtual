@@ -262,23 +262,46 @@ export interface RodadaAutomatica {
   /** O texto fala de erro, falha, bloqueio ou problema. */
   problema: boolean;
 }
-export interface DesempenhoDePropostas {
+export type Plataforma = "Workana" | "99Freelas";
+export const PLATAFORMAS: readonly Plataforma[] = ["Workana", "99Freelas"];
+/** Os números de uma plataforma (ou do total) no painel do Agente de Propostas. */
+export interface NumerosDaPlataforma {
+  nome: Plataforma | "Total";
   hoje: ContagemDePropostas;
+  d7: ContagemDePropostas;
+  d30: ContagemDePropostas;
   /** Propostas enviadas nos últimos 30 dias sem resposta, perda ou fechamento. */
   emAberto: number;
   /** Respondidas ÷ enviadas, 30 dias; null sem envios. */
   taxa: number | null;
   estadoDaTaxa: EstadoDoTermometro;
-  /** Enviadas nos últimos 7 dias, contra a meta de volume. */
+  /** Só na 99Freelas: a meta de 100% das propostas com PDF (30 dias). */
+  pdf: CorDeMeta | null;
+}
+export interface RodadaDaPlataforma {
+  plataforma: Plataforma;
+  ultima: RodadaAutomatica | null;
+  /** Já passou das 10h (São Paulo) e não houve rodada da plataforma hoje. */
+  naoRodouHoje: boolean;
+}
+export interface DesempenhoDePropostas {
+  /** Workana, 99Freelas e Total, nessa ordem. */
+  plataformas: NumerosDaPlataforma[];
+  rodadas: RodadaDaPlataforma[];
+  /** Enviadas nos últimos 7 dias (total), contra a meta de volume. */
   daSemana: number;
   estadoDoVolume: CorDeMeta;
-  /** Enviadas por dia, dos últimos 14 dias, do mais velho para hoje. */
+  /** Enviadas por dia (total), dos últimos 14 dias, do mais velho para hoje. */
   porDia: { dia: string; enviadas: number }[];
-  ultimaRodada: RodadaAutomatica | null;
-  /** Já passou das 10h (São Paulo) e não houve rodada hoje. */
-  naoRodouHoje: boolean;
-  /** Só no 99 Freela: a meta de 100% das propostas com PDF. */
-  metaDePdf: boolean;
+}
+
+/** A plataforma pelo texto do registro: "Workana" ou "99Freelas"; null se não diz. */
+export function plataformaDoTexto(texto: string): Plataforma | null {
+  const t = normalizarOrigem(texto);
+  const w = t.search(/workana/);
+  const n = t.search(/99 ?freelas?/);
+  if (w < 0 && n < 0) return null;
+  return n < 0 || (w >= 0 && w < n) ? "Workana" : "99Freelas";
 }
 
 /** A cor do PDF no 99 Freela: verde com todas as enviadas com PDF, vermelho abaixo; null sem envios. */
@@ -300,9 +323,12 @@ export function origensComVirgula(origem: unknown): string[] {
   return [...unicas];
 }
 
-/** Boneco de proposta: na Aquisição, com Workana, 99 Freela ou Upwork no nome ou na origem. */
+/** O boneco que concentra as propostas de Workana e 99Freelas. */
+export const AGENTE_DE_PROPOSTAS = "Agente de Propostas";
+/** Boneco de proposta: o "Agente de Propostas" da Aquisição (pelo nome ou pela origem). */
 export function ehBonecoDePropostas(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
-  return b.sala === "Aquisição" && /workana|99 ?freela|up ?work/.test(normalizarOrigem([b.nome, ...b.origens].join(" ")));
+  const alvo = normalizarOrigem(AGENTE_DE_PROPOSTAS);
+  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo));
 }
 
 /** A cor da taxa de resposta (30 dias) contra a meta de 10%; cinza com menos de 20 enviadas. */
@@ -879,11 +905,13 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const propostas = { enviadas: 0, respondidas: 0, fechadas: 0 };
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const catorzeDias = dataIsoEmSaoPaulo(agora, -13);
-  type DadosDoPainel = { hoje: ContagemDePropostas; porDia: Map<string, number>; eventos: { tipo: "enviada" | "fecha"; chave: string }[]; rodada: (RodadaAutomatica & { dia: string }) | null; temRodada: boolean };
+  type Balde = { hoje: ContagemDePropostas; d7: ContagemDePropostas; d30: ContagemDePropostas; eventos: { tipo: "enviada" | "fecha"; chave: string }[] };
+  type DadosDoPainel = { baldes: Record<Plataforma | "Total", Balde>; porDia: Map<string, number>; rodadas: Partial<Record<Plataforma, RodadaAutomatica & { dia: string }>> };
+  const baldeVazio = (): Balde => ({ hoje: contagemVazia(), d7: contagemVazia(), d30: contagemVazia(), eventos: [] });
   const dadosDoPainel = new Map<number, DadosDoPainel>();
   const dadosDe = (id: number) => {
     let d = dadosDoPainel.get(id);
-    if (!d) dadosDoPainel.set(id, (d = { hoje: contagemVazia(), porDia: new Map(), eventos: [], rodada: null, temRodada: false }));
+    if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {} }));
     return d;
   };
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
@@ -901,21 +929,30 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         primeiroDe.set(b.id, quando.getTime());
         const ms = quando.getTime();
         // painel de desempenho: hoje, por dia, propostas em aberto e a última rodada automática
-        const dp = dadosDe(b.id);
-        if (ehRodadaAutomatica(texto)) {
-          dp.temRodada = true;
-          dp.rodada ??= { quando: formatarDataHora(quando), texto: texto.slice(texto.indexOf(":") + 1).trim(), problema: problemaNaRodada(texto.slice(texto.indexOf(":") + 1)), dia: dataIsoEmSaoPaulo(quando) };
-        }
-        const diaDoRegistro = dataIsoEmSaoPaulo(quando);
-        if (diaDoRegistro === hojeIso) somarProposta(dp.hoje, texto);
-        if (diaDoRegistro >= catorzeDias) {
-          const c = contagemVazia();
-          if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
-        }
-        if (ms >= agora.getTime() - 30 * DIA) {
+        if (ehBonecoDePropostas(b)) {
+          // painel do Agente de Propostas: por plataforma (pelo texto) e no total
+          const dp = dadosDe(b.id);
+          const plataforma = plataformaDoTexto(texto);
+          const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+          if (ehRodadaAutomatica(texto)) {
+            const corpo = texto.slice(texto.indexOf(":") + 1).trim();
+            // uma rodada sem plataforma no texto vale para as duas
+            for (const pl of plataforma ? [plataforma] : PLATAFORMAS) dp.rodadas[pl] ??= { quando: formatarDataHora(quando), texto: corpo, problema: problemaNaRodada(corpo), dia: diaDoRegistro };
+          }
           const tp = tipoDeProposta(texto);
-          if (tp === "enviada") dp.eventos.push({ tipo: "enviada", chave: chaveDaProposta(texto) });
-          else if (tp === "respondida" || tp === "fechada" || /^proposta perdida\s*:/.test(normalizarOrigem(texto.slice(0, 30)))) dp.eventos.push({ tipo: "fecha", chave: chaveDaProposta(texto) });
+          const evento = tp === "enviada" ? ("enviada" as const) : tp === "respondida" || tp === "fechada" || /^proposta perdida\s*:/.test(normalizarOrigem(texto.slice(0, 30))) ? ("fecha" as const) : null;
+          for (const balde of plataforma ? [dp.baldes[plataforma], dp.baldes.Total] : [dp.baldes.Total]) {
+            if (diaDoRegistro === hojeIso) somarProposta(balde.hoje, texto);
+            if (ms >= semanaAtras) somarProposta(balde.d7, texto);
+            if (ms >= agora.getTime() - 30 * DIA) {
+              somarProposta(balde.d30, texto);
+              if (evento) balde.eventos.push({ tipo: evento, chave: chaveDaProposta(texto) });
+            }
+          }
+          if (diaDoRegistro >= catorzeDias) {
+            const c = contagemVazia();
+            if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
+          }
         }
         if (ms >= agora.getTime() - 30 * DIA) somarProposta(t.d30, texto);
         if (ms >= semanaAtras) somarProposta(t.d7, texto);
@@ -969,29 +1006,38 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 };
       const primeiro = primeiroDe.get(b.id);
       b.termometro.estado = estadoDoTermometro(b.termometro.d30, primeiro === undefined ? null : Math.floor((agora.getTime() - primeiro) / DIA));
-      const dp = dadosDoPainel.get(b.id);
-      if (ehBonecoDePropostas(b) || dp?.temRodada) {
-        const d = dp ?? dadosDe(b.id);
-        const { d7, d30 } = b.termometro;
-        const rodada = d.rodada;
+      if (ehBonecoDePropostas(b)) {
+        const d = dadosDoPainel.get(b.id) ?? dadosDe(b.id);
+        const numeros = (nome: Plataforma | "Total"): NumerosDaPlataforma => {
+          const bd = d.baldes[nome];
+          return {
+            nome,
+            hoje: bd.hoje,
+            d7: bd.d7,
+            d30: bd.d30,
+            // os registros vêm do mais novo para o mais velho: a contagem precisa da ordem do tempo
+            emAberto: contarEmAberto([...bd.eventos].reverse()),
+            taxa: bd.d30.enviadas ? bd.d30.respondidas / bd.d30.enviadas : null,
+            estadoDaTaxa: estadoDaTaxa(bd.d30.enviadas, bd.d30.respondidas),
+            pdf: nome === "99Freelas" ? estadoDoPdf(bd.d30) : null,
+          };
+        };
+        const total = d.baldes.Total;
         b.termometro.desempenho = {
-          hoje: d.hoje,
-          // os registros vêm do mais novo para o mais velho: a contagem precisa da ordem do tempo
-          emAberto: contarEmAberto([...d.eventos].reverse()),
-          taxa: d30.enviadas ? d30.respondidas / d30.enviadas : null,
-          estadoDaTaxa: estadoDaTaxa(d30.enviadas, d30.respondidas),
-          daSemana: d7.enviadas,
-          estadoDoVolume: estadoDoVolume(d7.enviadas),
+          plataformas: [numeros("Workana"), numeros("99Freelas"), numeros("Total")],
+          rodadas: PLATAFORMAS.map((pl) => {
+            const r = d.rodadas[pl];
+            return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && r?.dia !== hojeIso };
+          }),
+          daSemana: total.d7.enviadas,
+          estadoDoVolume: estadoDoVolume(total.d7.enviadas),
           porDia: Array.from({ length: 14 }, (_, i) => {
             const dia = dataIsoEmSaoPaulo(agora, i - 13);
             return { dia: `${dia.slice(8, 10)}/${dia.slice(5, 7)}`, enviadas: d.porDia.get(dia) ?? 0 };
           }),
-          ultimaRodada: rodada ? { quando: rodada.quando, texto: rodada.texto, problema: rodada.problema } : null,
-          naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && rodada?.dia !== hojeIso,
-          metaDePdf: /99 ?freela/.test(normalizarOrigem([b.nome, ...b.origens].join(" "))),
         };
-        // na cabeça: a cor pela taxa de resposta
-        b.termometro.estado = b.termometro.desempenho.estadoDaTaxa;
+        // na cabeça: a cor pela taxa de resposta total
+        b.termometro.estado = b.termometro.desempenho.plataformas[2]!.estadoDaTaxa;
       }
     }
     const desde = ultimoDe.get(b.id);

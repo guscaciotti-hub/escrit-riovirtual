@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, estadoDoPdf, type ContagemDePropostas, type DesempenhoDePropostas, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -303,80 +303,93 @@ function TabelaDoTermometro({ t }: { t: Termometro }) {
 
 const NOME_DA_COR: Record<string, string> = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho", aprendendo: "aprendendo" };
 
-/** O painel de desempenho de um boneco de proposta (Workana, 99 Freela/Upwork). */
-function PainelDeDesempenho({ t, d }: { t: Termometro; d: DesempenhoDePropostas }) {
-  const linhas: [string, (c: ContagemDePropostas) => string][] = [
-    ["Enviadas", (c) => String(c.enviadas)],
-    ["Respondidas", (c) => String(c.respondidas)],
-    ["Calls", (c) => String(c.calls)],
-    ["Fechadas", (c) => String(c.fechadas)],
-    ["R$ fechado/mês", (c) => reais(c.reais)],
+/** O painel de desempenho do Agente de Propostas: Workana | 99Freelas | Total. */
+function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
+  const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+  const linhas: { nome: string; f: (p: NumerosDaPlataforma) => ReactNode; cor?: (p: NumerosDaPlataforma) => string | undefined; dado: string }[] = [
+    { nome: "Enviadas hoje", f: (p) => p.hoje.enviadas, dado: "enviadas-hoje" },
+    { nome: "Enviadas 7 dias", f: (p) => p.d7.enviadas, dado: "enviadas-7" },
+    { nome: "Enviadas 30 dias", f: (p) => p.d30.enviadas, dado: "enviadas-30" },
+    {
+      nome: "Com PDF",
+      f: (p) => (
+        <>
+          {p.d30.comPdf} <small>({pct(p.d30.comPdf, p.d30.enviadas)})</small>
+        </>
+      ),
+      cor: (p) => p.pdf ?? undefined,
+      dado: "com-pdf",
+    },
+    { nome: "Respondidas", f: (p) => p.d30.respondidas, dado: "respondidas" },
+    { nome: "Calls", f: (p) => p.d30.calls, dado: "calls" },
+    { nome: "Fechadas", f: (p) => p.d30.fechadas, dado: "fechadas" },
+    { nome: "R$ fechado/mês", f: (p) => reais(p.d30.reais), dado: "reais" },
+    { nome: "Em aberto", f: (p) => p.emAberto, dado: "em-aberto" },
+    {
+      nome: "Taxa de resposta",
+      f: (p) => (
+        <>
+          <i className="termometro" data-termometro={p.estadoDaTaxa} aria-hidden="true" /> {p.taxa === null ? "—" : `${Math.round(p.taxa * 100)}%`}
+        </>
+      ),
+      cor: (p) => p.estadoDaTaxa,
+      dado: "taxa",
+    },
   ];
   const maior = Math.max(1, ...d.porDia.map((p) => p.enviadas));
   return (
     <section className="pb-desempenho" data-desempenho>
-      <div className="pd-rodada" data-rodada={d.ultimaRodada ? (d.ultimaRodada.problema ? "problema" : "ok") : "nenhuma"}>
-        <p className="pd-titulo">Última rodada</p>
-        {d.ultimaRodada ? (
-          <p>
-            <strong>{d.ultimaRodada.quando}</strong> · {d.ultimaRodada.texto}
-          </p>
-        ) : (
-          <p>Nenhuma linha “Rodada automática:” ainda.</p>
-        )}
-        {d.naoRodouHoje && (
-          <p className="pd-aviso" role="alert" data-nao-rodou>
-            Não rodou hoje
-          </p>
-        )}
+      <div className="pd-rodadas">
+        {d.rodadas.map((r) => (
+          <div key={r.plataforma} className="pd-rodada" data-rodada={r.ultima ? (r.ultima.problema ? "problema" : "ok") : "nenhuma"} data-rodada-de={r.plataforma}>
+            <p className="pd-titulo">Última rodada · {r.plataforma}</p>
+            {r.ultima ? (
+              <p>
+                <strong>{r.ultima.quando}</strong> · {r.ultima.texto}
+              </p>
+            ) : (
+              <p>Nenhuma “Rodada automática:” ainda.</p>
+            )}
+            {r.naoRodouHoje && (
+              <p className="pd-aviso" role="alert" data-nao-rodou>
+                Não rodou hoje
+              </p>
+            )}
+          </div>
+        ))}
       </div>
 
       <table>
         <thead>
           <tr>
             <th scope="col" aria-label="Indicador" />
-            <th scope="col">Hoje</th>
-            <th scope="col">7 dias</th>
-            <th scope="col">30 dias</th>
+            {d.plataformas.map((p) => (
+              <th key={p.nome} scope="col">
+                {p.nome}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {linhas.map(([nome, f]) => (
-            <tr key={nome}>
-              <th scope="row">{nome}</th>
-              <td>{f(d.hoje)}</td>
-              <td>{f(t.d7)}</td>
-              <td>{f(t.d30)}</td>
+          {linhas.map((l) => (
+            <tr key={l.dado} data-linha={l.dado}>
+              <th scope="row">{l.nome}</th>
+              {d.plataformas.map((p) => (
+                <td key={p.nome} data-cor={l.cor?.(p)}>
+                  {l.f(p)}
+                </td>
+              ))}
             </tr>
           ))}
-          <tr data-com-pdf>
-            <th scope="row">Com PDF{d.metaDePdf && <small> · meta 100%</small>}</th>
-            {[d.hoje, t.d7, t.d30].map((c, i) => {
-              const cor = d.metaDePdf ? estadoDoPdf(c) : null;
-              return (
-                <td key={i} data-pdf={cor ?? undefined}>
-                  {c.comPdf} <small>({c.enviadas ? `${Math.round((c.comPdf / c.enviadas) * 100)}%` : "—"})</small>
-                </td>
-              );
-            })}
-          </tr>
         </tbody>
       </table>
+      <p className="pd-nota">
+        Da linha “Com PDF” para baixo: últimos 30 dias. Com PDF: meta de 100% na 99Freelas. Taxa de resposta: meta de 10%; cinza com menos de {MINIMO_PARA_TAXA} enviadas (aprendendo). A plataforma vem do texto do registro.
+      </p>
 
       <dl className="pd-metas">
-        <div data-em-aberto>
-          <dt>Em aberto (30 dias)</dt>
-          <dd>{d.emAberto}</dd>
-        </div>
-        <div data-taxa={d.estadoDaTaxa}>
-          <dt>Taxa de resposta (30 dias) · meta 10%</dt>
-          <dd>
-            <i className="termometro" data-termometro={d.estadoDaTaxa} aria-hidden="true" /> {d.taxa === null ? "—" : `${Math.round(d.taxa * 100)}%`}
-            <small> {d.estadoDaTaxa === "aprendendo" ? `aprendendo (menos de ${MINIMO_PARA_TAXA} enviadas)` : NOME_DA_COR[d.estadoDaTaxa]}</small>
-          </dd>
-        </div>
         <div data-volume={d.estadoDoVolume}>
-          <dt>Volume na semana · meta {META_DE_VOLUME}+</dt>
+          <dt>Volume na semana (total) · meta {META_DE_VOLUME}+</dt>
           <dd>
             <span className="pd-bolinha" data-cor={d.estadoDoVolume} aria-hidden="true" /> {d.daSemana} {d.daSemana === 1 ? "proposta" : "propostas"}
             <small> {NOME_DA_COR[d.estadoDoVolume]}</small>
@@ -431,7 +444,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
-      {boneco.termometro?.desempenho ? <PainelDeDesempenho t={boneco.termometro} d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
+      {boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}

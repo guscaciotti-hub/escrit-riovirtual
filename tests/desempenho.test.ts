@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaveDaProposta, contarEmAberto, ehBonecoDePropostas, estadoDaTaxa, estadoDoVolume, lerEscritorio, problemaNaRodada } from "@/lib/escritorio";
+import { chaveDaProposta, contarEmAberto, ehBonecoDePropostas, estadoDaTaxa, estadoDoVolume, lerEscritorio, plataformaDoTexto, problemaNaRodada } from "@/lib/escritorio";
 import { criarBancoFalso } from "./apoio/banco-falso";
 import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
 
@@ -9,12 +9,18 @@ const horasAtras = (n: number) => new Date(AGORA.getTime() - n * 3_600_000).toIS
 const diasAtras = (n: number) => horasAtras(n * 24);
 
 describe("painel de desempenho dos bonecos de proposta", () => {
-  it("quem é boneco de proposta", () => {
-    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Workana", origens: [] })).toBe(true);
-    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "99 Freela/Upwork propostas", origens: [] })).toBe(true);
-    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Canal X", origens: ["up work"] })).toBe(true);
-    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Automação LinkedIn", origens: [] })).toBe(false);
-    expect(ehBonecoDePropostas({ sala: "Tecnologia", nome: "Workana", origens: [] })).toBe(false);
+  it("quem é boneco de proposta: só o Agente de Propostas da Aquisição", () => {
+    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Agente de Propostas", origens: [] })).toBe(true);
+    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Outro nome", origens: ["agente de propostas"] })).toBe(true);
+    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Workana (chat)", origens: ["WORKANA AUTOMAÇÃO"] })).toBe(false);
+    expect(ehBonecoDePropostas({ sala: "Tecnologia", nome: "Agente de Propostas", origens: [] })).toBe(false);
+  });
+
+  it("a plataforma vem do texto", () => {
+    expect(plataformaDoTexto("Proposta enviada: Workana — Site")).toBe("Workana");
+    expect(plataformaDoTexto("Proposta enviada: 99Freelas — App")).toBe("99Freelas");
+    expect(plataformaDoTexto("Rodada automática: 99 Freelas 29/12, 6 enviadas (nenhuma na Workana)")).toBe("99Freelas");
+    expect(plataformaDoTexto("Call agendada: sexta")).toBeNull();
   });
 
   it("a cor da taxa: cinza com menos de 20 enviadas; verde 10%+, amarelo 5-9%, vermelho abaixo", () => {
@@ -49,43 +55,49 @@ describe("painel de desempenho dos bonecos de proposta", () => {
     expect(problemaNaRodada("parou: captcha no login")).toBe(true);
   });
 
-  it("leitura: hoje, 7 e 30 dias, em aberto, por dia, última rodada e o aviso", async () => {
+  it("leitura: Workana | 99Freelas | Total, rodadas por plataforma e o aviso", async () => {
+    const O = "Agente de Propostas";
     const p = (id: number, nome: string, origem = nome) => ({ id, nome, sala: "Aquisição", mesa: null, bloco_id: null, origem, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: id });
-    const r = (id: number, origem: string, texto: string, quando: string) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: quando });
-    const enviadas = Array.from({ length: 20 }, (_, i) => r(100 + i, "Chat Plataforma, propostas", `Proposta enviada: Workana — Projeto ${i} de exemplo — R$ 500`, diasAtras(i < 6 ? 0.1 : i)));
+    const r = (id: number, texto: string, quando: string, origem = O) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: quando });
+    const workana = Array.from({ length: 20 }, (_, i) => r(100 + i, `Proposta enviada: Workana — Projeto ${i} de exemplo — R$ 500`, diasAtras(i < 6 ? 0.1 : i)));
+    const noventa = Array.from({ length: 4 }, (_, i) => r(200 + i, `Proposta enviada: 99Freelas — Trabalho ${i} de exemplo — R$ 700${i < 3 ? " | PDF: sim" : ""}`, diasAtras(0.1)));
     const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, {
-      cerebro_participantes: { linhas: 2, registros: [p(1, "Workana", "Chat Plataforma, propostas"), p(2, "Canal LinkedIn")] },
+      cerebro_participantes: { linhas: 3, registros: [p(1, O), p(2, "Workana (chat)", "WORKANA AUTOMAÇÃO"), p(3, "Canal LinkedIn")] },
       cerebro_registros: {
-        linhas: 25,
+        linhas: 30,
         registros: [
-          r(1, "Chat Plataforma, propostas", "Rodada automática: 6 propostas enviadas", diasAtras(1)),
-          r(2, "Chat Plataforma, propostas", "Proposta respondida: Workana — Projeto 3 de exemplo — quer call", horasAtras(1)),
-          r(3, "Chat Plataforma, propostas", "Call agendada: Projeto 3, sexta", horasAtras(1)),
-          r(4, "Chat Plataforma, propostas", "Proposta fechada: Workana — Projeto 7 de exemplo — R$ 1.200/mês", diasAtras(2)),
-          ...enviadas,
-          r(5, "Canal LinkedIn", "Proposta enviada: algo", diasAtras(1)),
+          r(1, "Rodada automática: Workana 27/12 — 6 enviadas", diasAtras(1)),
+          r(6, "Rodada automática: 99Freelas 28/12 — 4 enviadas; problema: anexo falhou", horasAtras(2)),
+          r(2, "Proposta respondida: Workana — Projeto 3 de exemplo — quer call", horasAtras(1)),
+          r(3, "Call agendada: Projeto 3, sexta", horasAtras(1)),
+          r(4, "Proposta fechada: Workana — Projeto 7 de exemplo — R$ 1.200/mês", diasAtras(2)),
+          ...workana,
+          ...noventa,
+          r(5, "Proposta enviada: Workana — algo antigo", diasAtras(1), "WORKANA AUTOMAÇÃO"),
         ].sort((a, b) => b.created_at.localeCompare(a.created_at)),
       },
     });
     const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     if (!l.ok) throw new Error("falhou");
-    const w = l.bonecos.find((b) => b.id === 1)!.termometro!;
-    const d = w.desempenho!;
-    expect([d.hoje.enviadas, d.hoje.respondidas, d.hoje.calls]).toEqual([6, 1, 1]);
-    expect([w.d7.enviadas, w.d30.enviadas, w.d30.fechadas, w.d30.reais]).toEqual([8, 20, 1, 1200]);
-    expect(d.emAberto).toBe(18);
-    expect(d.taxa).toBeCloseTo(0.05);
-    expect([d.estadoDaTaxa, w.estado]).toEqual(["amarelo", "amarelo"]);
-    expect([d.daSemana, d.estadoDoVolume]).toEqual([8, "verde"]);
-    expect(d.porDia).toHaveLength(14);
-    expect(d.porDia.at(-1)).toEqual({ dia: "28/12", enviadas: 6 });
-    expect(d.ultimaRodada).toMatchObject({ texto: "6 propostas enviadas", problema: false });
-    expect(d.naoRodouHoje).toBe(true);
-    // o outro boneco da Aquisição segue com o termômetro antigo, sem o painel
+    const ag = l.bonecos.find((b) => b.id === 1)!.termometro!;
+    const d = ag.desempenho!;
+    const [w, n, t] = d.plataformas;
+    expect(d.plataformas.map((x) => x.nome)).toEqual(["Workana", "99Freelas", "Total"]);
+    expect([w!.hoje.enviadas, w!.d7.enviadas, w!.d30.enviadas, w!.d30.respondidas, w!.d30.fechadas, w!.d30.reais]).toEqual([6, 8, 20, 1, 1, 1200]);
+    expect([n!.hoje.enviadas, n!.d30.comPdf, n!.pdf, w!.pdf]).toEqual([4, 3, "vermelho", null]);
+    // a call sem plataforma no texto só conta no total
+    expect([w!.d30.calls, t!.d30.calls, t!.d30.enviadas]).toEqual([0, 1, 24]);
+    expect([w!.emAberto, n!.emAberto, t!.emAberto]).toEqual([18, 4, 22]);
+    expect([w!.estadoDaTaxa, n!.estadoDaTaxa, t!.estadoDaTaxa, ag.estado]).toEqual(["amarelo", "aprendendo", "vermelho", "vermelho"]);
+    expect(d.rodadas.map((x) => [x.plataforma, x.ultima?.problema, x.naoRodouHoje])).toEqual([
+      ["Workana", false, true],
+      ["99Freelas", true, false],
+    ]);
+    expect([d.daSemana, d.estadoDoVolume, d.porDia.at(-1)]).toEqual([12, "verde", { dia: "28/12", enviadas: 10 }]);
+    // os outros bonecos da Aquisição não têm o painel
     expect(l.bonecos.find((b) => b.id === 2)!.termometro!.desempenho).toBeUndefined();
-    const placa = Object.fromEntries(l.placas.find((x) => x.sala === "Aquisição")!.numeros.map((n) => [n.rotulo, n.valor]));
-    expect(placa["enviadas pelos bonecos de proposta na semana"]).toBe("8");
-    expect(placa["taxa de resposta da sala (30 dias)"]).toBe("5%");
+    const placa = Object.fromEntries(l.placas.find((x) => x.sala === "Aquisição")!.numeros.map((x) => [x.rotulo, x.valor]));
+    expect(placa["enviadas pelos bonecos de proposta na semana"]).toBe("12");
     expect(placa["fechado no mês (R$ por mês)"]).toBe("R$ 1.200,00");
   });
 });

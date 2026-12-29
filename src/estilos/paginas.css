@@ -2794,3 +2794,24 @@ button.gs-nome {
 .pb-desempenho td[data-pdf="vermelho"] small {
   color: #ff8a8d;
 }
+.pd-rodadas {
+  display: grid;
+  gap: 0.45rem;
+}
+.pb-desempenho td[data-cor="verde"] {
+  color: #3ecf8e;
+}
+.pb-desempenho td[data-cor="amarelo"] {
+  color: #f2c14e;
+}
+.pb-desempenho td[data-cor="vermelho"] {
+  color: #ff8a8d;
+}
+.pb-desempenho td[data-cor] small {
+  color: inherit;
+}
+.pd-nota {
+  margin: -0.3rem 0 0;
+  color: var(--color-tinta-suave);
+  font-size: 0.75em;
+}
