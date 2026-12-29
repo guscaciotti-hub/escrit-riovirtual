@@ -1,18 +1,20 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { SALAS_DO_ESCRITORIO } from "@/lib/escritorio";
+import { eUuid, logoSeguro, SALAS_DO_ESCRITORIO, sentarClientes } from "@/lib/escritorio";
 import { acrescentarOrigem, origensEscritas } from "@/lib/origem";
 import { lerLinhas, type AcessoBanco } from "@/lib/postgrest";
-import { alterar, apagar, inserir } from "@/lib/postgrest-escrita";
+import { alterar, apagar, apagarPorCliente, gravarPorCliente, inserir } from "@/lib/postgrest-escrita";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
 import { lerAmbiente } from "./ambiente";
 import { exigirSessao } from "./sessao";
 
 /**
- * O que o escritório grava: só cerebro_participantes (a lista de bonecos,
- * tabela do próprio escritório). Toda ação confere a sessão e cada valor
+ * O que o escritório grava: cerebro_participantes (a lista de bonecos,
+ * tabela do próprio escritório), e, da sala Clientes, a cadeira e o logo de
+ * cada cliente (cerebro_cadeiras_clientes e cerebro_logos_clientes). A tabela
+ * clientes é só lida. Toda ação confere a sessão e cada valor
  * recebido; alterar e apagar são sempre de um participante pelo id.
  */
 
@@ -37,6 +39,68 @@ export async function salvarLinkDoChat(id: number, endereco: string): Promise<Re
   if (!/^https?:\/\/[^\s]+$/i.test(link)) return { ok: false, erro: "O link do chat precisa começar com https://" };
   const escrita = await alterar(banco, "cerebro_participantes", id, { url_chat: link, atualizado_em: new Date().toISOString() });
   if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Os clientes ativos (só o id) e as cadeiras salvas, para mexer nas posições. */
+async function lerCadeiras(banco: AcessoBanco) {
+  const [ativos, salvas] = await Promise.all([
+    lerLinhas(banco, "clientes", { select: "id", filtros: { status: "eq.ativo" }, order: "created_at.asc,id.asc", limit: 2000 }),
+    lerLinhas(banco, "cerebro_cadeiras_clientes", { select: "cliente_id,posicao", order: "posicao.asc", limit: 500 }),
+  ]);
+  if (!ativos.ok || !salvas.ok) return null;
+  const ids = ativos.valor.map((c) => c.id).filter(eUuid);
+  const mapa = new Map<string, number>();
+  for (const { cliente_id, posicao } of salvas.valor) if (eUuid(cliente_id) && typeof posicao === "number") mapa.set(cliente_id, posicao);
+  return { ids, salvas: mapa };
+}
+
+/**
+ * Leva um cliente para outra cadeira da sala Clientes. Se a cadeira tem
+ * alguém, os dois trocam de lugar. Grava a sala inteira de novo, para
+ * ninguém mudar de lugar sem querer.
+ */
+export async function moverCliente(clienteId: string, posicao: number): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!eUuid(clienteId) || !Number.isSafeInteger(posicao) || posicao < 1 || posicao > 200) return { ok: false, erro: "Cadeira inválida." };
+  const lido = await lerCadeiras(banco);
+  if (!lido) return { ok: false, erro: "Não deu para ler a sala Clientes agora." };
+  if (!lido.ids.includes(clienteId)) return { ok: false, erro: "Esse cliente não está ativo." };
+  const atual = sentarClientes(lido.ids, lido.salvas);
+  const de = atual.posicao.get(clienteId)!;
+  if (de === posicao) return { ok: true };
+  const nova = new Map(atual.posicao);
+  for (const [id, p] of atual.posicao) if (p === posicao) nova.set(id, de);
+  nova.set(clienteId, posicao);
+  const agora = new Date().toISOString();
+  const antigas = [...lido.salvas.keys()];
+  if (antigas.length) {
+    const apagou = await apagarPorCliente(banco, "cerebro_cadeiras_clientes", antigas);
+    if (!apagou.ok) return { ok: false, erro: apagou.mensagem };
+  }
+  const gravou = await gravarPorCliente(banco, "cerebro_cadeiras_clientes", [...nova].map(([cliente_id, p]) => ({ cliente_id, posicao: p, atualizado_em: agora })));
+  if (!gravou.ok) return { ok: false, erro: gravou.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Guarda o logo de um cliente (link https ou imagem já reduzida); vazio tira o logo. */
+export async function salvarLogoDoCliente(clienteId: string, logo: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!eUuid(clienteId)) return { ok: false, erro: "Cliente inválido." };
+  if (typeof logo === "string" && logo.trim() === "") {
+    const apagou = await apagarPorCliente(banco, "cerebro_logos_clientes", [clienteId]);
+    if (!apagou.ok) return { ok: false, erro: apagou.mensagem };
+    refresh();
+    return { ok: true };
+  }
+  const seguro = logoSeguro(logo);
+  if (!seguro) return { ok: false, erro: "Cole um link que comece com https:// ou uma imagem (PNG, JPG ou WebP)." };
+  const gravou = await gravarPorCliente(banco, "cerebro_logos_clientes", [{ cliente_id: clienteId, logo_url: seguro, atualizado_em: new Date().toISOString() }]);
+  if (!gravou.ok) return { ok: false, erro: gravou.mensagem };
   refresh();
   return { ok: true };
 }

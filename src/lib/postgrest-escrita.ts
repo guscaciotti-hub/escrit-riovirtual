@@ -29,6 +29,24 @@ const PERMISSOES = {
   cerebro_james_config: { colunas: ["link_conversa", "atualizado_em"], inserir: true, alterar: true, apagar: false },
 } as const;
 
+/** Tabelas do escritório cuja chave é o id (uuid) de um cliente: gravam e apagam só pela chave. */
+const POR_CLIENTE = {
+  cerebro_cadeiras_clientes: ["cliente_id", "posicao", "atualizado_em"],
+  cerebro_logos_clientes: ["cliente_id", "logo_url", "atualizado_em"],
+} as const;
+export type TabelaPorCliente = keyof typeof POR_CLIENTE;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function exigirClientes(tabela: TabelaPorCliente, linhas: Record<string, unknown>[]): void {
+  const aceitas: readonly string[] | undefined = POR_CLIENTE[tabela];
+  if (!aceitas) throw new Error("Operação não permitida nesta tabela.");
+  for (const linha of linhas) {
+    if (typeof linha.cliente_id !== "string" || !UUID.test(linha.cliente_id)) throw new Error("Cliente inválido.");
+    for (const coluna of Object.keys(linha)) if (!aceitas.includes(coluna)) throw new Error("Coluna não permitida nesta tabela.");
+  }
+}
+
 export type TabelaGravavel = keyof typeof PERMISSOES;
 type Operacao = "inserir" | "alterar" | "apagar";
 
@@ -49,11 +67,21 @@ function exigirId(id: number): void {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Id inválido.");
 }
 
-async function enviar(acesso: AcessoBanco, metodo: "POST" | "PATCH" | "DELETE", tabela: TabelaGravavel, filtroId: number | null, corpo: unknown, devolver = false): Promise<Escrita & { id?: number }> {
+async function enviar(
+  acesso: AcessoBanco,
+  metodo: "POST" | "PATCH" | "DELETE",
+  tabela: TabelaGravavel | TabelaPorCliente,
+  filtroId: number | null,
+  corpo: unknown,
+  devolver = false,
+  extra: { filtros?: Record<string, string>; mesclar?: string } = {},
+): Promise<Escrita & { id?: number }> {
   const endereco = new URL(`/rest/v1/${tabela}`, acesso.url);
   if (filtroId !== null) endereco.searchParams.set("id", `eq.${filtroId}`);
+  for (const [k, v] of Object.entries(extra.filtros ?? {})) endereco.searchParams.set(k, v);
+  if (extra.mesclar) endereco.searchParams.set("on_conflict", extra.mesclar);
   if (devolver) endereco.searchParams.set("select", "id");
-  const cabecalhos: Record<string, string> = { ...cabecalhosDaChave(acesso.chave), Prefer: devolver ? "return=representation" : "return=minimal" };
+  const cabecalhos: Record<string, string> = { ...cabecalhosDaChave(acesso.chave), Prefer: (devolver ? "return=representation" : "return=minimal") + (extra.mesclar ? ",resolution=merge-duplicates" : "") };
   if (corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
   let resposta: Response;
   try {
@@ -107,4 +135,18 @@ export function apagar(acesso: AcessoBanco, tabela: TabelaGravavel, id: number):
   exigirPermissao(tabela, "apagar");
   exigirId(id);
   return enviar(acesso, "DELETE", tabela, id, undefined);
+}
+
+/** Grava linhas de uma tabela por cliente: a que já existe para o cliente é substituída. */
+export function gravarPorCliente(acesso: AcessoBanco, tabela: TabelaPorCliente, linhas: Record<string, unknown>[]): Promise<Escrita> {
+  exigirClientes(tabela, linhas);
+  if (!linhas.length) throw new Error("Nada para gravar.");
+  return enviar(acesso, "POST", tabela, null, linhas, false, { mesclar: "cliente_id" });
+}
+
+/** Apaga as linhas destes clientes numa tabela por cliente. */
+export function apagarPorCliente(acesso: AcessoBanco, tabela: TabelaPorCliente, ids: string[]): Promise<Escrita> {
+  exigirClientes(tabela, ids.map((cliente_id) => ({ cliente_id })));
+  if (!ids.length) throw new Error("Nada para apagar.");
+  return enviar(acesso, "DELETE", tabela, null, undefined, false, { filtros: { cliente_id: `in.(${ids.join(",")})` } });
 }

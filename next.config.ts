@@ -11,7 +11,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${emDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  // https: só para o logo de cada cliente, colado como link
+  "img-src 'self' blob: data: https:",
   "font-src 'self'",
   "object-src 'none'",
   "frame-src 'none'",

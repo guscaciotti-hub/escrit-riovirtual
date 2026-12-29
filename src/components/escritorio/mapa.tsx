@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
 import { IconArrowsMinimize, IconInfoCircle, IconMinus, IconPlus } from "@tabler/icons-react";
-import type { Boneco, LigacaoEntreSalas, PlacaDaSala } from "@/lib/escritorio";
+import type { Boneco, ClienteNaSala, LigacaoEntreSalas, PlacaDaSala } from "@/lib/escritorio";
 import { FOLHAS, montarPlanta, T, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
 
 /** Folha com um boneco por linha (você na primeira): parado olhando para baixo e para cima. */
@@ -126,6 +126,71 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido, largura, altura }: { s: S
   );
 }
 
+/** Um cliente ativo sentado na cadeira dele da sala Clientes, com o logo (ou as iniciais) na cabeça. */
+function ClienteNoMapa({
+  c,
+  lugar,
+  linha,
+  linhas,
+  escolhido,
+  largura,
+  altura,
+  arraste,
+  aoApertar,
+  aoMover,
+  aoSoltar,
+  aoTocar,
+}: {
+  c: ClienteNaSala;
+  lugar: Lugar;
+  linha: number;
+  linhas: number;
+  escolhido: boolean;
+  largura: number;
+  altura: number;
+  arraste: { dx: number; dy: number } | null;
+  aoApertar: (e: EventoPonteiro<HTMLButtonElement>) => void;
+  aoMover: (e: EventoPonteiro<HTMLButtonElement>) => void;
+  aoSoltar: (e: EventoPonteiro<HTMLButtonElement>) => void;
+  aoTocar: () => void;
+}) {
+  const estilo = {
+    left: pct(lugar.x + (arraste?.dx ?? 0), largura),
+    top: pct(lugar.y + (arraste?.dy ?? 0), altura),
+    width: pct(T, largura),
+    height: pct(2 * T, altura),
+    "--linha": linha,
+    "--linhas": Math.max(linhas, 1),
+    "--coluna": 0,
+    "--atraso": `${-((c.posicao * 0.73) % 3).toFixed(2)}s`,
+  } as CSSProperties;
+  return (
+    <button
+      type="button"
+      className="boneco boneco-cliente"
+      data-cliente={c.id}
+      data-posicao={c.posicao}
+      data-escolhido={escolhido || undefined}
+      data-arrastando={arraste ? true : undefined}
+      style={estilo}
+      onPointerDown={aoApertar}
+      onPointerMove={aoMover}
+      onPointerUp={aoSoltar}
+      onClick={(e) => {
+        e.stopPropagation();
+        aoTocar();
+      }}
+      aria-label={`${c.nome}, cliente na cadeira ${c.posicao}: abrir o painel do cliente (arraste para outra cadeira)`}
+    >
+      <span className="boneco-corpo" aria-hidden="true" />
+      <span className="logo-cliente" data-logo={c.logo ? "imagem" : "iniciais"} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {c.logo ? <img src={c.logo} alt="" referrerPolicy="no-referrer" draggable={false} /> : c.iniciais}
+      </span>
+    </button>
+  );
+}
+
 /** Desenha as camadas da planta nos três canvas, a partir das folhas já carregadas. */
 function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: HTMLImageElement[]) {
   const conjuntos = FOLHAS.map((f, k) => ({ ...f, imagem: imagens[k] })).sort((a, b) => b.firstgid - a.firstgid);
@@ -183,7 +248,7 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sa
       <span className="sala-luz" data-sala-luz={sala.sala} data-saude={placa?.saude} aria-hidden="true" style={{ left: pct(sala.x, largura), top: pct(sala.y, altura), width: pct(sala.largura, largura), height: pct(sala.altura, altura) }} />
       <span className="placa" data-sala={sala.sala} data-saude={placa?.saude} style={{ left: pct(sala.x + T * 0.6, largura), top: pct(sala.y + T * 0.15, altura) }}>
         <i className="placa-luz" aria-hidden="true" />
-        {aoGerenciar && sala.sala !== "Reunião" ? (
+        {aoGerenciar && sala.sala !== "Reunião" && sala.sala !== "Clientes" ? (
           <button type="button" className="placa-nome" data-gerenciar={sala.sala} title={`Gerenciar a sala ${sala.sala}`} onClick={(e) => (e.stopPropagation(), aoGerenciar(sala.sala))}>
             {sala.sala}
           </button>
@@ -212,6 +277,17 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sa
           </span>
         )}
       </span>
+      {placa?.linhas && placa.linhas.length > 0 && (
+        // dentro da sala, no canto direito: na porta não cabe
+        <span className="placa-linhas" data-placa-linhas={sala.sala} style={{ left: pct(sala.x + sala.largura - 8.4 * T, largura), top: pct(sala.y + 2.3 * T, altura), width: pct(7.6 * T, largura) }}>
+          <em>Últimas saídas</em>
+          {placa.linhas.map((l, k) => (
+            <span key={k} title={l}>
+              {l}
+            </span>
+          ))}
+        </span>
+      )}
       {placa && placa.numeros.length > 0 && (
         <span className="placa-porta" data-placa-porta={sala.sala} data-saude={placa.saude} style={{ left: pct(sala.portaX, largura), top: pct(sala.portaY, altura) }}>
           {placa.numeros.map((n) => (
@@ -246,7 +322,19 @@ export function Mapa({
   naReuniao = [],
   aoTocarMesa,
   aoGerenciar,
+  clientes = [],
+  lugaresDeClientes = 0,
+  clienteEscolhido = null,
+  aoTocarCliente,
+  aoMoverCliente,
 }: {
+  /** Os clientes ativos da sala Clientes, cada um na posição dele. */
+  clientes?: ClienteNaSala[];
+  lugaresDeClientes?: number;
+  clienteEscolhido?: string | null;
+  aoTocarCliente?: (c: ClienteNaSala) => void;
+  /** Leva o cliente para outra cadeira; false: não gravou (volta para onde estava). */
+  aoMoverCliente?: (id: string, posicao: number) => Promise<boolean>;
   bonecos: Boneco[];
   ligacoes: LigacaoEntreSalas[];
   placas?: PlacaDaSala[];
@@ -264,7 +352,7 @@ export function Mapa({
   const [imagens, setImagens] = useState<HTMLImageElement[] | null>(null);
   const [linhasDaFolha, setLinhasDaFolha] = useState(1);
   const [zoom, setZoom] = useState<number | null>(null);
-  const contagem = JSON.stringify(contarPorSala(bonecos));
+  const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes });
   const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>), [contagem]);
   const LARGURA = planta.colunas * T;
   const ALTURA = planta.linhas * T;
@@ -380,6 +468,71 @@ export function Mapa({
   const desenhado = estado === "pronto" || estado === "sem-bonecos";
   const z = zoom ?? 1;
 
+  // ---- sala Clientes: arrastar um cliente para outra cadeira (os dois trocam se a cadeira tem alguém)
+  const caixaDoMapa = useRef<HTMLDivElement>(null);
+  const chaveDosClientes = clientes.map((c) => `${c.id}:${c.posicao}`).join(",");
+  const [mudancas, setMudancas] = useState<{ base: string; pos: Record<string, number> }>({ base: "", pos: {} });
+  const posDe = (c: ClienteNaSala) => (mudancas.base === chaveDosClientes ? mudancas.pos[c.id] : undefined) ?? c.posicao;
+  const [arrastado, setArrastado] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  const arrasteCliente = useRef<{ id: string; x: number; y: number; moveu: boolean } | null>(null);
+  const cadeiraNoPonto = (clientX: number, clientY: number): number | null => {
+    const r = caixaDoMapa.current?.getBoundingClientRect();
+    if (!r || !r.width) return null;
+    const px = ((clientX - r.left) / r.width) * LARGURA;
+    const py = ((clientY - r.top) / r.height) * ALTURA;
+    let melhor: { k: number; d: number } | null = null;
+    planta.cadeiras.forEach((l, k) => {
+      const d = Math.hypot(px - (l.x + T / 2), py - (l.y + T));
+      if (d < 1.6 * T && (!melhor || d < melhor.d)) melhor = { k, d };
+    });
+    return melhor ? (melhor as { k: number }).k + 1 : null;
+  };
+  const cancelarProximoClique = () => {
+    const cancelar = (c: MouseEvent) => {
+      c.stopPropagation();
+      c.preventDefault();
+    };
+    window.addEventListener("click", cancelar, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", cancelar, { capture: true }), 50);
+  };
+  const apertarCliente = (c: ClienteNaSala) => (e: EventoPonteiro<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (e.button !== 0 || !aoMoverCliente) return;
+    // segura o ponteiro já no toque: o boneco é pequeno e o dedo sai dele antes de contar como arraste
+    e.currentTarget.setPointerCapture(e.pointerId);
+    arrasteCliente.current = { id: c.id, x: e.clientX, y: e.clientY, moveu: false };
+  };
+  const moverCliente = (e: EventoPonteiro<HTMLButtonElement>) => {
+    const a = arrasteCliente.current;
+    if (!a) return;
+    const dx = e.clientX - a.x;
+    const dy = e.clientY - a.y;
+    if (!a.moveu && Math.hypot(dx, dy) < 6) return;
+    a.moveu = true;
+    setArrastado({ id: a.id, dx: dx / z, dy: dy / z });
+  };
+  const soltarCliente = (c: ClienteNaSala) => (e: EventoPonteiro<HTMLButtonElement>) => {
+    const a = arrasteCliente.current;
+    arrasteCliente.current = null;
+    setArrastado(null);
+    if (!a?.moveu || !aoMoverCliente) return;
+    e.stopPropagation();
+    cancelarProximoClique();
+    const para = cadeiraNoPonto(e.clientX, e.clientY);
+    const de = posDe(c);
+    if (para === null || para === de) return;
+    const antes = mudancas.base === chaveDosClientes ? mudancas.pos : {};
+    const pos = { ...antes, [c.id]: para };
+    const outro = clientes.find((o) => o.id !== c.id && posDe(o) === para);
+    if (outro) pos[outro.id] = de;
+    setMudancas({ base: chaveDosClientes, pos });
+    void aoMoverCliente(c.id, para).then((ok) => {
+      if (!ok) setMudancas({ base: chaveDosClientes, pos: antes });
+    });
+  };
+  const ocupadas = new Map<number, ClienteNaSala>();
+  for (const c of clientes) ocupadas.set(posDe(c), c);
+
   return (
     <div className="mapa-caixa">
       <div className="mapa-zoom" role="group" aria-label="Zoom do mapa">
@@ -395,7 +548,7 @@ export function Mapa({
         </button>
       </div>
       <div className="mapa-rolagem" ref={rolagem} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={() => (arraste.current = null)}>
-        <div className="mapa" data-mapa={estado} style={{ width: LARGURA * z, height: ALTURA * z }}>
+        <div className="mapa" ref={caixaDoMapa} data-mapa={estado} style={{ width: LARGURA * z, height: ALTURA * z }}>
           {GRUPOS_DE_CAMADAS.map((grupo, g) => (
             <canvas
               key={grupo.join("-")}
@@ -411,6 +564,27 @@ export function Mapa({
           {estado === "pronto" && (
             <>
               <div className="mapa-bonecos mapa-bonecos-baixo">
+                {planta.cadeiras.map((lugar, k) => {
+                  const c = ocupadas.get(k + 1);
+                  if (!c) return <span key={`vazia-${k}`} className="cadeira-vazia" data-cadeira-vazia={k + 1} aria-hidden="true" style={{ left: pct(lugar.x - 4, LARGURA), top: pct(lugar.y + 6, ALTURA), width: pct(T + 8, LARGURA), height: pct(2 * T - 8, ALTURA) }} />;
+                  return (
+                    <ClienteNoMapa
+                      key={c.id}
+                      c={{ ...c, posicao: k + 1 }}
+                      lugar={lugar}
+                      linha={linhasDaFolha < 2 ? 0 : 1 + (k % (linhasDaFolha - 1))}
+                      linhas={linhasDaFolha}
+                      escolhido={c.id === clienteEscolhido}
+                      largura={LARGURA}
+                      altura={ALTURA}
+                      arraste={arrastado?.id === c.id ? arrastado : null}
+                      aoApertar={apertarCliente(c)}
+                      aoMover={moverCliente}
+                      aoSoltar={soltarCliente(c)}
+                      aoTocar={() => aoTocarCliente?.(c)}
+                    />
+                  );
+                })}
                 {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
               </div>
               <div className="mapa-bonecos mapa-bonecos-cima">
@@ -420,6 +594,15 @@ export function Mapa({
                 {sentados.map((s) => (
                   <NomeDoBoneco key={chaveDe(s)} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
+                {planta.cadeiras.map((lugar, k) => {
+                  const c = ocupadas.get(k + 1);
+                  if (!c || arrastado?.id === c.id) return null;
+                  return (
+                    <span key={c.id} className="boneco-rotulo rotulo-cliente" data-rotulo-cliente={c.id} title={c.nome} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA), maxWidth: pct(T * 2.9, LARGURA) }}>
+                      {c.nome}
+                    </span>
+                  );
+                })}
               </div>
             </>
           )}

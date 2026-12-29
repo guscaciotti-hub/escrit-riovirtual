@@ -78,7 +78,7 @@ function QuadroDoBoneco({ quadro }: { quadro: Quadro2027 }) {
   );
 }
 
-function Registros({ titulo, lista, vazio }: { titulo: string; lista: RegistroCurto[]; vazio: string }) {
+export function Registros({ titulo, lista, vazio }: { titulo: string; lista: RegistroCurto[]; vazio: string }) {
   return (
     <section className="pb-secao">
       <h3>{titulo}</h3>

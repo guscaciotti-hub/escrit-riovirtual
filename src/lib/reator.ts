@@ -99,7 +99,7 @@ const REGISTROS_NO_PAINEL = 20;
 
 /** Que bloco cada sala do escritório (cerebro_participantes.sala) abre. */
 const SALAS_POR_BLOCO: Record<string, string[]> = {
-  Evoluze: ["Financeiro", "Clientes", "Aquisição"],
+  Evoluze: ["Financeiro", "Aquisição", "Retenção", "Clientes"],
   Incubadora: ["Incubadora"],
 };
 

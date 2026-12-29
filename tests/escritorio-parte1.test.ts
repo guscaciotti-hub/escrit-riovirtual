@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lerEscritorio, montarPlacas, piorSaude, saudeDoSinal, type Boneco, type DadosDasPlacas } from "@/lib/escritorio";
-import { larguraDaSala, montarPlanta } from "@/lib/planta";
+import { larguraDaSala, larguraDaSalaDeClientes, montarPlanta } from "@/lib/planta";
 import { criarBancoFalso } from "./apoio/banco-falso";
 import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
 
@@ -16,8 +16,12 @@ describe("planta: só há mesa para quem existe", () => {
   it("um lugar por boneco, salas juntas e do tamanho certo", () => {
     const p = montarPlanta({ CEO: 1, Direção: 1, Financeiro: 1, Clientes: 6, Aquisição: 3, Conteúdo: 4, Incubadora: 8, Tecnologia: 2 });
     const porSala = (s: string) => p.lugares.filter((l) => l.sala === s).length;
-    expect([porSala("CEO"), porSala("Direção"), porSala("Clientes"), porSala("Incubadora"), porSala("Tecnologia")]).toEqual([1, 1, 6, 8, 2]);
-    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Tecnologia", "Clientes", "Incubadora", "Conteúdo", "Reunião"]);
+    expect([porSala("CEO"), porSala("Direção"), porSala("Clientes"), porSala("Incubadora"), porSala("Tecnologia")]).toEqual([1, 1, 0, 8, 2]);
+    // Clientes: uma cadeira por lugar, em três fileiras, fora da lista de mesas
+    expect(p.cadeiras).toHaveLength(6);
+    expect(p.salas.find((s) => s.sala === "Clientes")!.largura).toBe(larguraDaSalaDeClientes(6) * 32);
+    expect(larguraDaSalaDeClientes(25)).toBe(30);
+    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Retenção", "Clientes", "Conteúdo", "Incubadora", "Tecnologia", "Reunião"]);
     expect(p.salas.find((s) => s.sala === "Incubadora")!.largura).toBe(larguraDaSala(8) * 32);
     expect(larguraDaSala(8)).toBe(15);
     expect(larguraDaSala(0)).toBe(10);
@@ -52,8 +56,9 @@ describe("saúde: bolinhas e salas", () => {
     expect(placa("Aquisição", [boneco("Aquisição", "verde")]).saude).toBe("verde");
     expect(placa("Financeiro", [], { maiorAtraso: 20 }).saude).toBe("vermelho");
     expect(placa("Financeiro", [], { maiorAtraso: 3 }).motivos).toEqual(["Fatura em aberto vencida há 3 dias."]);
-    expect(placa("Clientes", [boneco("Clientes", "verde", { totalPendencias: 2 })]).saude).toBe("amarelo");
-    expect(placa("Clientes", [], { saidasNoMes: 1 }).saude).toBe("vermelho");
+    expect(placa("Retenção", [], { saidasNoMes: 1 }).saude).toBe("vermelho");
+    expect(placa("Retenção", [], { ultimasSaidas: [{ quando: "10/12", motivo: "preço" }] }).linhas).toEqual(["10/12: preço"]);
+    expect(placa("Clientes", [], { clientesAtivos: 15 }).numeros.map((n) => [n.rotulo, n.valor, n.meta])).toEqual([["clientes ativos", "15", "25"], ["lugares vazios", "10", undefined]]);
     const incubadora = placa("Incubadora", [boneco("Incubadora", "verde", { status: "em_teste" })], {}, new Map([["Incubadora", { registrosDaSemana: 4, pendencias: 2 }]]));
     expect(incubadora.saude).toBe("verde");
     expect(incubadora.numeros.map((n) => n.valor)).toEqual(["1", "4", "2"]);
@@ -112,7 +117,7 @@ describe("leitura: placas com números do banco e Quadro 2027", () => {
     expect(placa("Financeiro")["recebido no mês"]).toMatch(/1\.200/);
     expect(placa("Financeiro")["mensalidade ativa"]).toMatch(/2\.000/);
     expect(leitura.placas.find((p) => p.sala === "Financeiro")!.motivos).toContain("Fatura em aberto vencida há 8 dias.");
-    expect(placa("Clientes")).toMatchObject({ "clientes ativos": "2", "saídas no mês": "1" });
+    expect(placa("Retenção")).toMatchObject({ "clientes ativos": "2", "saídas no mês": "1" });
     // propostas contam pelo começo do texto no bloco Evoluze, de qualquer chat
     expect(placa("Aquisição")).toEqual({ "propostas na semana": "2", respondidas: "1", "fechados no mês": "1" });
     const dasPropostas = leitura.bonecos.find((b) => b.id === 4)!;

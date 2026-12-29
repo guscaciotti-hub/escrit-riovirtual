@@ -168,10 +168,13 @@ export const cerebroConteudo = ({ navegador, placar, porta }) =>
     await contexto.close();
   });
 
+/** Um PNG de 1 px, servido no lugar do logo de exemplo (o teste não sai para a internet). */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+
 export const escritorio = ({ navegador, placar, porta }) =>
   comSitePronto({ porta }, async (cenario) => {
     const { confere } = placar;
-    const { BASE, banco } = cenario;
+    const { BASE, banco, tabelas } = cenario;
     placar.secao("Etapa 3. Escritório em pixel art");
     confere("sem login a arte não sai", (await cenario.semSeguir("/arte/Modern_Office_32x32.png")).status !== 200);
     for (const [largura, altura, nome] of [
@@ -181,15 +184,19 @@ export const escritorio = ({ navegador, placar, porta }) =>
       const contexto = await navegador.newContext({ viewport: { width: largura, height: altura } });
       const pagina = await contexto.newPage();
       const erros = ouvirErros(pagina);
+      await pagina.route("https://logo.exemplo/**", (r) => r.fulfill({ contentType: "image/png", body: PNG }));
       await entrar(pagina, BASE);
       await pagina.getByRole("link", { name: "Escritório" }).click();
       await pagina.waitForURL(BASE + "/escritorio");
       await pagina.locator('[data-mapa="pronto"]').waitFor();
       confere(`o mapa aparece (${largura}px)`, true);
       confere(`a página não rola de lado; o mapa rola na própria caixa (${largura}px)`, await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      const bonecos = pagina.locator(".boneco");
+      const bonecos = pagina.locator(".boneco:not(.boneco-cliente)");
       confere(`um boneco por participante (${largura}px)`, (await bonecos.count()) === 6, String(await bonecos.count()));
-      confere(`as 9 placas (8 salas e a Reunião), sem Clientes 2 nem Incubadora 2 (${largura}px)`, (await pagina.locator(".placa").count()) === 9);
+      confere(`as 10 placas (9 salas e a Reunião), sem Clientes 2 nem Incubadora 2 (${largura}px)`, (await pagina.locator(".placa").count()) === 10);
+      const ordem = await pagina.locator(".placa[data-sala]").evaluateAll((els) => els.map((e) => e.dataset.sala).join(","));
+      confere(`as salas na ordem pedida (${largura}px)`, ordem === "CEO,Direção,Financeiro,Aquisição,Retenção,Clientes,Conteúdo,Incubadora,Tecnologia,Reunião", ordem);
+      confere(`Clientes: um boneco por cliente ativo e cadeiras tracejadas até 25 (${largura}px)`, (await pagina.locator("[data-cliente]").count()) === 2 && (await pagina.locator("[data-cadeira-vazia]").count()) === 23);
       if (largura > 1000) {
         const sinais = await bonecos.evaluateAll((els) => els.map((e) => `${e.dataset.boneco}:${e.dataset.sinal ?? "-"}:${e.querySelector(".zzz")?.dataset.sinal ?? ""}`));
         confere(
@@ -203,7 +210,56 @@ export const escritorio = ({ navegador, placar, porta }) =>
         const rotulos = await pagina.locator("[data-rotulo]").evaluateAll((els) => els.map((e) => `${e.dataset.rotulo}:${e.dataset.saude}:${e.textContent}`));
         confere("cada boneco tem o nome à mostra, com a bolinha (verde, amarela, vermelha ou nunca gravou)", rotulos.length === 6 && rotulos.includes("2:verde:Radarem teste") && rotulos.includes("5:amarelo:Painel de Exemplo") && rotulos.includes("3:vermelho:Sequência 2.0"), rotulos.join(" | "));
         const portas = await pagina.locator("[data-placa-porta]").evaluateAll((els) => els.map((e) => e.dataset.placaPorta));
-        confere("placa de números na porta de Financeiro, Clientes, Aquisição, Incubadora e Conteúdo, e não nas outras", ["Financeiro", "Clientes", "Aquisição", "Incubadora", "Conteúdo"].every((s) => portas.includes(s)) && portas.length === 5, portas.join(","));
+        confere("placa de números na porta de Financeiro, Aquisição, Retenção, Clientes, Incubadora e Conteúdo, e não nas outras", ["Financeiro", "Aquisição", "Retenção", "Clientes", "Incubadora", "Conteúdo"].every((s) => portas.includes(s)) && portas.length === 6, portas.join(","));
+        const retencao = await pagina.locator('[data-placa-porta="Retenção"]').innerText();
+        confere("a placa da Retenção: saídas, perda e ativos na porta, e o motivo das últimas saídas num quadro dentro da sala", /1\s*saídas no mês/.test(retencao) && /R\$\s*900,00\s*\/\s*máx/.test(retencao) && /2\s*\/\s*15\s*clientes ativos/.test(retencao) && /cortou verba/.test(await pagina.locator('[data-placa-linhas="Retenção"]').innerText()), retencao.replace(/\n/g, " "));
+        confere("o boneco antigo da sala Clientes saiu do mapa", (await pagina.locator('[data-boneco="7"]').count()) === 0);
+        const iniciais = await pagina.locator("[data-cliente] .logo-cliente").evaluateAll((els) => els.map((e) => e.textContent).join(","));
+        confere("sem logo, as iniciais do cliente na cabeça", iniciais === "CO,LE", iniciais);
+        // painel do cliente: dados da tabela clientes, registros do chat antigo e o campo do logo
+        const LOJA = "c1000000-0000-4000-8000-000000000002";
+        const CLINICA = "c1000000-0000-4000-8000-000000000001";
+        await pagina.locator(`[data-cliente="${LOJA}"]`).click();
+        const painelCliente = pagina.locator(`[data-painel-cliente="${LOJA}"]`);
+        await painelCliente.waitFor();
+        const textoCliente = await painelCliente.innerText();
+        confere("o painel do cliente: nome, mensalidade, origem e os registros do chat antigo", textoCliente.includes("Loja Exemplo") && /2\.200,00/.test(textoCliente) && textoCliente.includes("Instagram") && textoCliente.includes("Aviso diário enviado à loja") && textoCliente.includes("sem data de entrada"), textoCliente.replace(/\n/g, " | "));
+        const campoLogo = painelCliente.getByLabel("Colar logo (link ou imagem)");
+        await campoLogo.fill("https://logo.exemplo/loja.png");
+        await campoLogo.press("Enter");
+        await painelCliente.getByText("Logo guardado.").waitFor();
+        confere("o link colado vira o logo do cliente, salvo na tabela de logos", tabelas.cerebro_logos_clientes.registros.some((r) => r.cliente_id === LOJA && r.logo_url === "https://logo.exemplo/loja.png"));
+        await pagina.locator(`[data-cliente="${LOJA}"] .logo-cliente img`).waitFor();
+        await pagina.screenshot({ path: captura("e3-painel-cliente") });
+        confere("o logo aparece redondo na cabeça do boneco, com cerca de 16 px do mapa", true);
+        // imagem colada: reduzida no navegador e guardada em base64
+        await pagina.locator(`[data-cliente="${CLINICA}"]`).click();
+        const outroPainel = pagina.locator(`[data-painel-cliente="${CLINICA}"]`);
+        await outroPainel.waitFor();
+        confere("há quanto tempo é cliente, pela data de entrada", /há \d+ (ano|anos|mês|meses)/.test(await outroPainel.innerText()) && (await outroPainel.innerText()).includes("02/06/2025"));
+        await outroPainel.getByLabel("Colar logo (link ou imagem)").evaluate(async (el, b64) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const dados = new DataTransfer();
+          dados.items.add(new File([bytes], "logo.png", { type: "image/png" }));
+          el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dados, bubbles: true, cancelable: true }));
+        }, PNG.toString("base64"));
+        await outroPainel.getByText("Logo guardado.").waitFor();
+        const colado = tabelas.cerebro_logos_clientes.registros.find((r) => r.cliente_id === CLINICA)?.logo_url ?? "";
+        confere("a imagem colada fica salva pequena, em base64", /^data:image\/(webp|png);base64,/.test(colado) && colado.length < 5000, colado.slice(0, 40));
+        // arrastar a loja para a cadeira 5: grava a posição dos dois
+        const de = await pagina.locator(`[data-cliente="${LOJA}"]`).boundingBox();
+        const para = await pagina.locator('[data-cadeira-vazia="5"]').boundingBox();
+        await pagina.mouse.move(de.x + de.width / 2, de.y + de.height / 2);
+        await pagina.mouse.down();
+        await pagina.mouse.move(de.x + de.width / 2 + 10, de.y + de.height / 2, { steps: 2 });
+        await pagina.mouse.move(para.x + para.width / 2, para.y + para.height / 2, { steps: 8 });
+        await pagina.mouse.up();
+        await pagina.locator(`[data-cliente="${LOJA}"][data-posicao="5"]`).waitFor();
+        const esperar = Date.now() + 5000;
+        while (!tabelas.cerebro_cadeiras_clientes.registros.some((r) => r.cliente_id === LOJA && r.posicao === 5) && Date.now() < esperar) await new Promise((r) => setTimeout(r, 100));
+        const cadeiras = tabelas.cerebro_cadeiras_clientes.registros.map((r) => `${r.cliente_id.slice(-1)}:${r.posicao}`).sort().join(",");
+        confere("arrastar o cliente para outra cadeira grava a posição, e o painel não abre", cadeiras === "1:1,2:5" && (await pagina.locator(`[data-painel-cliente="${LOJA}"]`).count()) === 0, cadeiras);
+        await pagina.keyboard.press("Escape");
         const incubadora = await pagina.locator('[data-placa-porta="Incubadora"]').innerText();
         confere("a placa da Incubadora conta frentes em teste, registros da semana e pendências", /frentes em teste/.test(incubadora) && /registros da semana/.test(incubadora) && /pendências abertas/.test(incubadora), incubadora.replace(/\n/g, " "));
         confere("a sala ganha a cor da pior bolinha", (await pagina.locator('[data-sala-luz="Incubadora"]').getAttribute("data-saude")) === "vermelho");
@@ -290,9 +346,9 @@ export const escritorio = ({ navegador, placar, porta }) =>
           JSON.stringify(criou),
         );
         await pagina.locator("[data-rotulo]", { hasText: "Chat de Teste" }).waitFor();
-        confere("o boneco novo aparece no mapa", (await pagina.locator(".boneco").count()) === 7);
+        confere("o boneco novo aparece no mapa", (await pagina.locator(".boneco:not(.boneco-cliente)").count()) === 7);
         await pagina.keyboard.press("Escape");
-        await pagina.locator('.boneco[data-boneco="7"]').click();
+        await pagina.locator('.boneco[data-boneco="8"]').click();
         const doNovo = pagina.locator("[data-painel-boneco]");
         await doNovo.getByText("Nome, sala e mesa").click();
         const cad = doNovo.getByRole("form", { name: "Cadastro do boneco" });
@@ -305,9 +361,9 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await cad.getByRole("button", { name: "Tirar do escritório" }).click();
         await cad.getByRole("button", { name: "Sim, tirar" }).click();
         await pagina.locator(".escritorio-lateral:not(.aberto)").waitFor({ state: "attached" });
-        await pagina.waitForFunction(() => document.querySelectorAll(".boneco").length === 6);
+        await pagina.waitForFunction(() => document.querySelectorAll(".boneco:not(.boneco-cliente)").length === 6);
         const tirou = banco.escritas().at(-1);
-        confere("tirar do escritório apaga só aquele participante e fecha o painel", tirou?.metodo === "DELETE" && tirou.tabela === "cerebro_participantes" && tirou.consulta?.id === "eq.7", JSON.stringify(tirou));
+        confere("tirar do escritório apaga só aquele participante e fecha o painel", tirou?.metodo === "DELETE" && tirou.tabela === "cerebro_participantes" && tirou.consulta?.id === "eq.8", JSON.stringify(tirou));
 
         // Gerenciar sala: tocar no nome da sala
         const ultima = () => banco.escritas().at(-1);
@@ -379,12 +435,12 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await pagina.locator('[data-gerenciar="Incubadora"]').click();
         await sala.locator('[data-gs-convidado="5"]').getByRole("button", { name: "Tirar desta sala" }).click();
         await pagina.locator('[data-boneco-convidado="5"]').waitFor({ state: "detached" });
-        await pagina.waitForFunction(() => document.querySelectorAll(".boneco").length === 6);
+        await pagina.waitForFunction(() => document.querySelectorAll(".boneco:not(.boneco-cliente)").length === 6);
         await pagina.keyboard.press("Escape");
         // aba Metas na minha mesa
         await pagina.locator('[data-boneco="6"]').click();
         await geral.getByRole("tab", { name: /Metas/ }).click();
-        const doClientes = geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" });
+        const doClientes = geral.getByRole("form", { name: "Meta clientes ativos (Retenção)" });
         await doClientes.waitFor();
         confere("a aba Metas mostra o real de hoje contra a meta", (await doClientes.innerText()).includes("Hoje:"), await doClientes.innerText());
         await pagina.screenshot({ path: captura("e5-metas") });
@@ -393,8 +449,8 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await geral.getByText("Meta salva.").waitFor();
         const salvou = ultima();
         confere("salvar meta grava só o valor, a subida, o teto e se está ativa", salvou?.tabela === "cerebro_metas" && salvou.metodo === "PATCH" && salvou.consulta?.id === "eq.2" && salvou.corpo?.valor_meta === 1 && salvou.corpo?.ativa === true && salvou.corpo?.sala === undefined, JSON.stringify(salvou));
-        await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"][data-dentro="true"]').waitFor();
-        confere("a placa passa a usar a meta nova", (await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"]').innerText()).includes("/ 1"));
+        await pagina.locator('[data-placa-porta="Retenção"] [data-numero="clientes ativos"][data-dentro="true"]').waitFor();
+        confere("a placa passa a usar a meta nova", (await pagina.locator('[data-placa-porta="Retenção"] [data-numero="clientes ativos"]').innerText()).includes("/ 1"));
         const daMensalidade = geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" });
         await daMensalidade.getByLabel("Ativa").uncheck();
         await daMensalidade.getByRole("button", { name: "Salvar meta" }).click();
@@ -404,9 +460,9 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" }).getByLabel("Ativa").check();
         await geral.getByRole("form", { name: "Meta mensalidade ativa (Financeiro)" }).getByRole("button", { name: "Salvar meta" }).click();
         await pagina.locator('[data-placa-porta="Financeiro"] [data-numero="mensalidade ativa"] .placa-meta').waitFor();
-        await geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" }).getByLabel("Valor", { exact: true }).fill("15");
-        await geral.getByRole("form", { name: "Meta clientes ativos (Clientes)" }).getByRole("button", { name: "Salvar meta" }).click();
-        await pagina.locator('[data-placa-porta="Clientes"] [data-numero="clientes ativos"][data-dentro="false"]').waitFor();
+        await geral.getByRole("form", { name: "Meta clientes ativos (Retenção)" }).getByLabel("Valor", { exact: true }).fill("15");
+        await geral.getByRole("form", { name: "Meta clientes ativos (Retenção)" }).getByRole("button", { name: "Salvar meta" }).click();
+        await pagina.locator('[data-placa-porta="Retenção"] [data-numero="clientes ativos"][data-dentro="false"]').waitFor();
       }
       await contexto.close();
     }

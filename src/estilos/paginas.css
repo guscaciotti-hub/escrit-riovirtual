@@ -2282,3 +2282,108 @@ button.gs-nome {
   color: var(--color-tinta);
   font: 400 14px var(--fonte-texto);
 }
+
+/* Sala Clientes: uma cadeira por cliente ativo; as vazias, tracejadas, completam a meta de carteira. */
+.cadeira-vazia {
+  position: absolute;
+  border: 2px dashed rgb(169 199 255 / 75%);
+  border-radius: 8px;
+  background: rgb(169 199 255 / 8%);
+  pointer-events: none;
+}
+.boneco-cliente {
+  touch-action: none;
+}
+.boneco-cliente[data-arrastando] {
+  z-index: 9;
+  cursor: grabbing;
+  opacity: 0.85;
+}
+/* O logo do cliente, redondo e bem pequeno (16 px do mapa), na cabeça do boneco. */
+.logo-cliente {
+  position: absolute;
+  left: 25%;
+  top: 6%;
+  width: 50%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #f4f6fa;
+  border-radius: 50%;
+  background: var(--color-petroleo);
+  color: #f4f6fa;
+  font: 700 clamp(4px, 0.3cqw, 8px) / 1 var(--fonte-titulo);
+  letter-spacing: -0.02em;
+  pointer-events: none;
+}
+.logo-cliente img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #fff;
+}
+.rotulo-cliente {
+  translate: -50% calc(-100% + 0.2cqw);
+}
+.placa-linhas {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.4em 0.6em;
+  border: 1px solid rgb(169 199 255 / 30%);
+  border-left: 2px solid var(--color-alerta);
+  border-radius: 6px;
+  background: rgb(15 27 61 / 92%);
+  color: #c9cfd8;
+  font: 400 clamp(7px, 0.55cqw, 12px) / 1.3 var(--fonte-texto);
+  pointer-events: auto;
+}
+.placa-linhas em {
+  color: #a9c7ff;
+  font-style: normal;
+  font-weight: 600;
+}
+.placa-linhas span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.painel-cliente h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.pc-logo {
+  position: static;
+  width: 1.4em;
+  font-size: 0.7em;
+}
+.pc-dados {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.8rem 0;
+}
+.pc-dados div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pc-dados dt {
+  color: var(--color-tinta-suave);
+}
+.pc-dados dd {
+  margin: 0;
+  text-align: right;
+}
+.pc-logo-campo label {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+}
+.pc-logo-campo label span {
+  color: var(--color-tinta-suave);
+  font-size: 0.85em;
+}

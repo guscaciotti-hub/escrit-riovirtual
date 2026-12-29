@@ -9,15 +9,18 @@ import type { Boneco, LeituraEscritorio } from "@/lib/escritorio";
 import { PainelDaSala } from "./gerenciar";
 import { Mapa } from "./mapa";
 import { PainelDoBoneco, PainelGeral } from "./paineis";
+import { PainelDoCliente } from "./painel-cliente";
+import { moverCliente } from "@/server/escritorio-acoes";
 import { PainelDaReuniao } from "./reuniao";
 
-type Aberto = { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string } | null;
+type Aberto = { tipo: "cliente"; id: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string } | null;
 
 /** Página Escritório: o mapa com um boneco por chat; tocar num boneco abre o painel dele, e a minha mesa abre o painel geral. */
 export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio> }) {
   const { leitura, atualizando, atualizar } = useLeitura(enviada);
   const [aberto, setAberto] = useState<Aberto>(null);
   const [naReuniao, setNaReuniao] = useState<number[]>([]);
+  const [avisoDaCadeira, setAvisoDaCadeira] = useState<string | null>(null);
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && setAberto(null);
     window.addEventListener("keydown", aoTeclar);
@@ -28,12 +31,23 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
 
   const tocar = (b: Boneco) => setAberto(b.sala === "CEO" ? { tipo: "geral" } : { tipo: "boneco", id: b.id, doGeral: false });
   const boneco = aberto?.tipo === "boneco" ? leitura.bonecos.find((b) => b.id === aberto.id) : undefined;
+  const cliente = aberto?.tipo === "cliente" ? leitura.clientes.find((c) => c.id === aberto.id) : undefined;
+  const mover = async (id: string, posicao: number) => {
+    const r = await moverCliente(id, posicao);
+    setAvisoDaCadeira(r.ok ? null : r.erro);
+    return r.ok;
+  };
 
   return (
     <Moldura secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className={aberto?.tipo === "reuniao" ? "escritorio com-reuniao" : "escritorio"}>
-        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral; no nome de uma sala, gerencia quem senta nela; na mesa da sala de Reunião, convoca uma reunião. O “i” ao lado do nome da sala explica a cor dela.</p>
-        <Mapa bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral; no nome de uma sala, gerencia quem senta nela; na sala Clientes, cada boneco é um cliente ativo (toque para ver, arraste para trocar de cadeira); na mesa da sala de Reunião, convoca uma reunião. O “i” ao lado do nome da sala explica a cor dela.</p>
+        <Mapa clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        {avisoDaCadeira && (
+          <p className="mapa-aviso-cadeira" role="alert">
+            Não deu para trocar o cliente de cadeira: {avisoDaCadeira}
+          </p>
+        )}
         <p className="escritorio-legenda">
           <span className="bolinha" data-saude="verde" /> registro nos últimos 7 dias
           <span className="bolinha" data-saude="amarelo" /> 7 a 13 dias parado
@@ -44,7 +58,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
-        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || boneco ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
+        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
             <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} metas={leitura.metas} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
           )}
@@ -59,6 +73,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
               aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: false, daSala: aberto.sala })}
             />
           )}
+          {cliente && <PainelDoCliente key={cliente.id} cliente={cliente} aoFechar={() => setAberto(null)} />}
           {aberto?.tipo === "reuniao" && <PainelDaReuniao bonecos={leitura.bonecos} aoFechar={() => setAberto(null)} aoSentar={setNaReuniao} />}
           {boneco && aberto?.tipo === "boneco" && (
             <PainelDoBoneco key={boneco.id} boneco={boneco} blocos={leitura.blocos} aoFechar={() => setAberto(null)} aoVoltar={aberto.daSala ? () => setAberto({ tipo: "sala", sala: aberto.daSala! }) : aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined}

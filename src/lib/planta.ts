@@ -4,8 +4,10 @@
  * O resultado tem o formato das camadas do Tiled (peças de 32 px das folhas
  * "Room_Builder_Office" e "Modern_Office" da LimeZu), que o mapa desenha.
  *
- * Fileira de cima: CEO, Direção, Financeiro, Aquisição e Tecnologia.
- * Fileira de baixo: Clientes, Incubadora e Conteúdo. Um corredor embaixo de cada fileira.
+ * Fileira de cima: CEO, Direção, Financeiro, Aquisição e Retenção.
+ * Fileira de baixo: Clientes (uma cadeira por cliente ativo, até completar a
+ * meta de carteira), Conteúdo, Incubadora, Tecnologia e Reunião. Um corredor
+ * embaixo de cada fileira.
  */
 
 export const T = 32;
@@ -50,6 +52,8 @@ export interface Planta {
   camadas: Record<NomeDaCamada, number[]>;
   lugares: Lugar[];
   salas: SalaNaPlanta[];
+  /** As cadeiras da sala Clientes, na ordem das posições (a 1ª é a posição 1). */
+  cadeiras: Lugar[];
   /** A sala de Reunião: a mesa grande (para tocar) e os lugares em volta, ocupados só durante uma reunião. */
   reuniao: { mesa: { x: number; y: number; largura: number; altura: number }; lugares: Lugar[] };
 }
@@ -73,26 +77,38 @@ interface Comum {
   parede: [number, number];
   piso: [number, number];
   enfeite: Enfeite;
+  /** Largura mínima, em peças (padrão 10). */
+  minimo?: number;
 }
 /** As salas de trabalho, com até duas fileiras de mesas. */
+/** A Retenção começa com 16 peças: 8 para as mesas, 8 para o quadro das saídas. */
+export const LARGURA_MINIMA_DA_RETENCAO = 16;
 const DE_CIMA: Comum[] = [
   { sala: "Financeiro", parede: [0, 7], piso: [10, 5], enfeite: "grafico" },
   { sala: "Aquisição", parede: [0, 11], piso: [13, 7], enfeite: "quadro" },
+  // mais larga: o quadro com os motivos das últimas saídas fica no canto direito
+  { sala: "Retenção", parede: [0, 9], piso: [10, 9], enfeite: "grafico", minimo: LARGURA_MINIMA_DA_RETENCAO },
+];
+/** Depois da sala Clientes, na fileira de baixo. */
+const DE_BAIXO: Comum[] = [
+  { sala: "Conteúdo", parede: [0, 11], piso: [10, 11], enfeite: "quadro" },
+  { sala: "Incubadora", parede: [0, 9], piso: [13, 5], enfeite: "grafico" },
   { sala: "Tecnologia", parede: [0, 7], piso: [10, 7], enfeite: "servidor" },
 ];
-const DE_BAIXO: Comum[] = [
-  { sala: "Clientes", parede: [0, 5], piso: [13, 9], enfeite: "quadro" },
-  { sala: "Incubadora", parede: [0, 9], piso: [13, 5], enfeite: "grafico" },
-  { sala: "Conteúdo", parede: [0, 11], piso: [10, 11], enfeite: "quadro" },
-];
+
+/** A sala Clientes: cadeiras em três fileiras, 3 peças entre uma e outra. */
+const FILEIRAS_DE_CLIENTES = 3;
+export function larguraDaSalaDeClientes(cadeiras: number): number {
+  return Math.max(10, 3 * Math.max(1, Math.ceil(cadeiras / FILEIRAS_DE_CLIENTES)) + 3);
+}
 
 /** Quantas colunas de mesas uma sala comum precisa para n bonecos em duas fileiras. */
 export function colunasDeMesas(n: number): number {
   return Math.max(1, Math.ceil(n / 2));
 }
 /** Largura (em peças) de uma sala comum com n bonecos: 3 peças por coluna de mesas, no mínimo 10. */
-export function larguraDaSala(n: number): number {
-  return Math.max(10, 3 * colunasDeMesas(n) + 3);
+export function larguraDaSala(n: number, minimo = 10): number {
+  return Math.max(minimo, 3 * colunasDeMesas(n) + 3);
 }
 
 /** Lugares da sala da Direção, na ordem em que os bonecos sentam. */
@@ -100,8 +116,8 @@ const DIRECAO_X = [16, 18, 20];
 
 export function montarPlanta(quantos: Record<string, number>): Planta {
   const n = (sala: string) => Math.max(0, Math.floor(quantos[sala] ?? 0));
-  const larguraDeCima = 12 + 13 + DE_CIMA.reduce((s, r) => s + larguraDaSala(n(r.sala)), 0);
-  const larguraDeBaixo = DE_BAIXO.reduce((s, r) => s + larguraDaSala(n(r.sala)), 0) + LARGURA_DA_REUNIAO;
+  const larguraDeCima = 12 + 13 + DE_CIMA.reduce((s, r) => s + larguraDaSala(n(r.sala), r.minimo), 0);
+  const larguraDeBaixo = larguraDaSalaDeClientes(n("Clientes")) + DE_BAIXO.reduce((s, r) => s + larguraDaSala(n(r.sala), r.minimo), 0) + LARGURA_DA_REUNIAO;
   const W = Math.max(larguraDeCima, larguraDeBaixo);
   const camadas = Object.fromEntries(NOMES_DAS_CAMADAS.map((k) => [k, new Array<number>(W * LINHAS).fill(0)])) as Record<NomeDaCamada, number[]>;
   const lugares: Lugar[] = [];
@@ -180,7 +196,7 @@ export function montarPlanta(quantos: Record<string, number>): Planta {
   // ---- salas comuns: mesas em duas fileiras, uma por boneco
   const comum = (r: Comum, x0: number, y0: number) => {
     const quantas = n(r.sala);
-    const w = larguraDaSala(quantas);
+    const w = larguraDaSala(quantas, r.minimo);
     caixa(r.sala, x0, y0, w, r.parede, r.piso);
     const [col, lin, bw, bh] = ENFEITES[r.enfeite];
     bloco("sobre", x0 + 2, y0, col, lin, bw, bh);
@@ -200,7 +216,25 @@ export function montarPlanta(quantos: Record<string, number>): Planta {
   };
   let x = 25;
   for (const r of DE_CIMA) x += comum(r, x, 0);
-  x = 0;
+  // ---- Clientes: uma cadeira por lugar, em três fileiras; quem senta é cada cliente ativo
+  const cadeiras: Lugar[] = [];
+  {
+    const quantas = n("Clientes");
+    const w = larguraDaSalaDeClientes(quantas);
+    const y0 = FILEIRA_DE_BAIXO;
+    caixa("Clientes", 0, y0, w, [0, 5], [13, 9]);
+    bloco("sobre", 2, y0, 9, 10, 2, 2);
+    bloco("sobre", w - 4, y0, 15, 2, 1, 2);
+    bloco("moveis", w - 2, y0 + 7, 6, 12, 1, 2);
+    const cols = Math.max(1, Math.ceil(quantas / FILEIRAS_DE_CLIENTES));
+    for (let k = 0; k < quantas; k++) {
+      const cx = 2 + 3 * (k % cols);
+      const cy = y0 + 2 + 3 * Math.floor(k / cols);
+      bloco("moveis", cx, cy, 0, 8, 1, 2); // cadeira
+      cadeiras.push({ sala: "Clientes", x: cx * T, y: cy * T + 2, olhaParaCima: false });
+    }
+    x = w;
+  }
   for (const r of DE_BAIXO) x += comum(r, x, FILEIRA_DE_BAIXO);
 
   // ---- Reunião: uma mesa grande e ninguém sentado; os convocados aparecem em volta durante a reunião
@@ -222,5 +256,5 @@ export function montarPlanta(quantos: Record<string, number>): Planta {
   // ---- corredores
   for (const y of CORREDORES) for (let cx = 0; cx < W; cx++) por("chao", cx, y, c(10 + (cx % 3), 7 + (y % 2)));
 
-  return { colunas: W, linhas: LINHAS, camadas, lugares, salas, reuniao: { mesa, lugares: lugaresDaReuniao } };
+  return { colunas: W, linhas: LINHAS, camadas, lugares, salas, cadeiras, reuniao: { mesa, lugares: lugaresDaReuniao } };
 }

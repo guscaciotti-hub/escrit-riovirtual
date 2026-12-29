@@ -18,7 +18,114 @@ export type Desempenho = "bom" | "atencao" | "ruim";
 export const DESEMPENHOS: readonly Desempenho[] = ["bom", "atencao", "ruim"];
 
 /** As salas do escritório, na ordem do mapa (cerebro_participantes só aceita estas). */
-export const SALAS_DO_ESCRITORIO = ["CEO", "Direção", "Financeiro", "Clientes", "Aquisição", "Conteúdo", "Incubadora", "Tecnologia"] as const;
+export const SALAS_DO_ESCRITORIO = ["CEO", "Direção", "Financeiro", "Aquisição", "Retenção", "Clientes", "Conteúdo", "Incubadora", "Tecnologia"] as const;
+
+/** A meta de carteira: a sala Clientes sempre mostra pelo menos estes lugares. */
+export const LUGARES_DA_CARTEIRA = 25;
+
+/** Um cliente ativo (tabela clientes, só leitura) sentado na sala Clientes. */
+export interface ClienteNaSala {
+  id: string;
+  nome: string;
+  /** Até duas letras, para quando não há logo. */
+  iniciais: string;
+  mensalidade: number | null;
+  /** data_entrada, já escrita (dd/mm/aaaa), ou null. */
+  desde: string | null;
+  /** Há quanto tempo é cliente ("há 1 ano e 2 meses"), ou null sem data de entrada. */
+  tempo: string | null;
+  origem: string | null;
+  logo: string | null;
+  /** O lugar dele na sala, a partir de 1. */
+  posicao: number;
+  /** Os últimos registros do Cérebro sobre ele, do mais novo para o mais velho. */
+  ultimos: RegistroCurto[];
+  totalRegistros: number;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const eUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
+
+/** Logo aceito: link https ou imagem png, jpeg ou webp em base64, até 200 mil caracteres. */
+export function logoSeguro(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (t.length === 0 || t.length >= 200_000) return null;
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(t)) return t;
+  try {
+    const u = new URL(t);
+    return u.protocol === "https:" && !u.username && !u.password ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function iniciaisDe(nome: string): string {
+  const palavras = nome.normalize("NFD").replace(/\p{M}/gu, "").replace(/\([^)]*\)/g, " ").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const letras = palavras.length >= 2 ? palavras[0]![0]! + palavras[1]![0]! : (palavras[0] ?? "?").slice(0, 2);
+  return letras.toUpperCase();
+}
+
+/** "há 3 meses", "há 1 ano e 2 meses"; null sem data. */
+export function tempoDeCliente(entrada: string | null, hoje: { ano: number; mes: number; dia: number }): string | null {
+  const m = entrada ? /^(\d{4})-(\d{2})-(\d{2})/.exec(entrada) : null;
+  if (!m) return null;
+  let meses = (hoje.ano - Number(m[1])) * 12 + (hoje.mes - Number(m[2]));
+  if (hoje.dia < Number(m[3])) meses--;
+  if (meses < 0) return null;
+  if (meses === 0) return "há menos de 1 mês";
+  const anos = Math.floor(meses / 12);
+  const resto = meses % 12;
+  const txtMeses = resto === 1 ? "1 mês" : `${resto} meses`;
+  if (!anos) return `há ${txtMeses}`;
+  const txtAnos = anos === 1 ? "1 ano" : `${anos} anos`;
+  return resto ? `há ${txtAnos} e ${txtMeses}` : `há ${txtAnos}`;
+}
+
+/** Sem acentos, minúsculo, e tudo que não é letra ou número vira espaço ("Dra.Ana" = "dra ana"). */
+const simples = (t: string) => normalizarOrigem(t).replace(/[^a-z0-9]+/g, " ").trim();
+/** O nome sem o que está entre parênteses, para comparar boneco e cliente. */
+const nomeBase = (nome: string) => simples(nome.replace(/\([^)]*\)/g, " "));
+
+/**
+ * O cliente de um boneco antigo da sala Clientes: o nome de um contém o
+ * outro, palavra inteira, com ou sem o que está entre parênteses
+ * ("Ana (aviso diário)" bate com "Ana"; "Ana" bate com "Pedro (Ana)").
+ */
+export function clienteDoBoneco<C extends { nome: string }>(nomes: string[], clientes: C[]): C | null {
+  const formas = (t: string) => [...new Set([nomeBase(t), simples(t)])].filter((f) => f.length >= 3).map((f) => ` ${f} `);
+  for (const nome of nomes) {
+    const deles = formas(nome);
+    const achado = clientes.find((c) => formas(c.nome).some((b) => deles.some((a) => a.includes(b) || b.includes(a))));
+    if (achado) return achado;
+  }
+  return null;
+}
+
+/**
+ * Os lugares da sala Clientes: quem tem posição salva fica nela; os outros
+ * ocupam os lugares livres, na ordem em que chegaram. A sala tem pelo menos
+ * LUGARES_DA_CARTEIRA lugares, e cresce se precisar.
+ */
+export function sentarClientes(ids: string[], salvas: Map<string, number>): { posicao: Map<string, number>; lugares: number } {
+  const posicao = new Map<string, number>();
+  const ocupadas = new Set<number>();
+  for (const id of ids) {
+    const p = salvas.get(id);
+    if (p !== undefined && Number.isSafeInteger(p) && p >= 1 && p <= 200 && !ocupadas.has(p)) {
+      posicao.set(id, p);
+      ocupadas.add(p);
+    }
+  }
+  let livre = 1;
+  for (const id of ids) {
+    if (posicao.has(id)) continue;
+    while (ocupadas.has(livre)) livre++;
+    posicao.set(id, livre);
+    ocupadas.add(livre);
+  }
+  return { posicao, lugares: Math.max(LUGARES_DA_CARTEIRA, ...ocupadas) };
+}
 
 export interface RegistroCurto {
   id: number;
@@ -73,6 +180,8 @@ export interface PlacaDaSala {
   regra: string[];
   /** O que deixou a sala com a cor de agora. Vazio quando está verde. */
   motivos: string[];
+  /** Linhas curtas embaixo dos números (Retenção: os motivos das últimas saídas). */
+  linhas?: string[];
 }
 
 export interface Boneco {
@@ -136,6 +245,10 @@ export type LeituraEscritorio =
       placas: PlacaDaSala[];
       /** Todas as metas (ativas e não), já medidas, para a aba Metas. */
       metas: MetaMedida[];
+      /** Os clientes ativos sentados na sala Clientes. */
+      clientes: ClienteNaSala[];
+      /** Quantos lugares a sala Clientes tem (no mínimo LUGARES_DA_CARTEIRA). */
+      lugaresDeClientes: number;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -206,6 +319,8 @@ export interface DadosDasPlacas {
   propostasDaSemana?: number | null;
   /** Registros do bloco Evoluze que começam com "Proposta respondida:" nos últimos 7 dias. */
   respondidasDaSemana?: number | null;
+  /** Os motivos (churn_motivo) das últimas saídas, da mais nova para a mais velha. */
+  ultimasSaidas?: { quando: string; motivo: string }[] | null;
 }
 
 interface ContagemDaSala {
@@ -246,16 +361,21 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       const atraso = d.maiorAtraso ?? 0;
       se(atraso >= 15, "vermelho", `Fatura em aberto vencida há ${atraso} dias.`);
       se(atraso > 0 && atraso < 15, "amarelo", `Fatura em aberto vencida há ${atraso} ${atraso === 1 ? "dia" : "dias"}.`);
-    } else if (sala === "Clientes") {
-      const emRisco = deles.filter((b) => b.totalPendencias > 0).length;
+    } else if (sala === "Retenção") {
       numeros = [
-        { rotulo: "clientes ativos", valor: valor(d.clientesAtivos) },
         { rotulo: "saídas no mês", valor: valor(d.saidasNoMes) },
-        { rotulo: "em risco", valor: formatarInteiro(emRisco) },
+        { rotulo: "perda por saídas no mês", valor: valor(d.perdaNoMes ?? null, true) },
+        { rotulo: "clientes ativos", valor: valor(d.clientesAtivos) },
       ];
-      regra.push("Clientes ativos: clientes com status ativo.", "Saídas no mês: clientes com data de saída (churn) desde o dia 1.", "Em risco: bonecos desta sala com pendência registrada no Cérebro.", "Amarela: algum cliente em risco. Vermelha: houve saída no mês.");
+      regra.push("Saídas no mês: clientes que saíram (status de saída) com data de saída desde o dia 1.", "Perda por saídas no mês: soma da mensalidade desses clientes.", "Clientes ativos: clientes com status ativo.", "Embaixo: o motivo das últimas 3 saídas.", "Vermelha: houve saída no mês.");
       se((d.saidasNoMes ?? 0) > 0, "vermelho", `${d.saidasNoMes} ${d.saidasNoMes === 1 ? "saída" : "saídas"} no mês.`);
-      se(emRisco > 0, "amarelo", `${emRisco} ${emRisco === 1 ? "cliente em risco" : "clientes em risco"}.`);
+    } else if (sala === "Clientes") {
+      const ativos = d.clientesAtivos;
+      numeros = [
+        { rotulo: "clientes ativos", valor: valor(ativos), meta: formatarInteiro(LUGARES_DA_CARTEIRA) },
+        { rotulo: "lugares vazios", valor: ativos === null ? "—" : formatarInteiro(Math.max(0, LUGARES_DA_CARTEIRA - ativos)) },
+      ];
+      regra.push(`Uma cadeira por cliente ativo; as tracejadas completam os ${LUGARES_DA_CARTEIRA} lugares da meta de carteira.`, "As metas de perda e de clientes ativos ficam na sala Retenção.");
     } else if (sala === "Aquisição") {
       numeros = [
         { rotulo: "propostas na semana", valor: valor(d.propostasDaSemana ?? null) },
@@ -290,6 +410,7 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       regra.push("Sala sem placa de números: a cor vem só das bolinhas.");
     }
     regra.push(REGRA_BOLINHAS);
+    const extra = sala === "Retenção" && d.ultimasSaidas?.length ? { linhas: d.ultimasSaidas.map((x) => `${x.quando}: ${x.motivo}`) } : {};
     // Sala com meta ativa: a cor passa a vir das metas (e dos chats parados há 14 dias ou mais).
     const daSala = metas.filter((m) => m.ativa && m.sala === sala);
     if (daSala.length) {
@@ -329,9 +450,10 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
         saude,
         regra: [...medidas.map(textoDaMeta), REGRA_METAS, ...definicoes],
         motivos: saude === "verde" ? [] : porMeta,
+        ...extra,
       };
     }
-    return { sala, numeros, saude, regra, motivos: saude === "verde" ? [] : motivos };
+    return { sala, numeros, saude, regra, motivos: saude === "verde" ? [] : motivos, ...extra };
   });
 }
 
@@ -377,13 +499,22 @@ export function ordenarBonecos(bonecos: Boneco[], ordem: OrdemDoPainel = "situac
   return [...bonecos].sort(comparar[ordem]);
 }
 
+/** A primeira linha do motivo, até 70 caracteres: a placa só tem espaço para isso. */
+function resumoDoMotivo(texto: string): string {
+  const linha = texto.trim().split(/\n/)[0]!.replace(/\s+/g, " ").trim();
+  return linha.length > 70 ? `${linha.slice(0, 69).trimEnd()}…` : linha;
+}
+
+/** Status de quem saiu: o banco usa "churn"; "inativo" também conta. */
+const STATUS_DE_SAIDA = "in.(inativo,churn)";
+
 export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<LeituraEscritorio> {
   const mes = inicioDoMes(agora);
   const hoje = hojeEmSaoPaulo(agora);
   const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
   const semanaPassada = new Date(agora.getTime() - 7 * DIA);
   const desdeLeads = Math.min(Date.parse(mes.instante), semanaPassada.getTime());
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas] = await Promise.all([
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -392,9 +523,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome", order: "id.asc", limit: 50 }),
     lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,bloco,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
     lerLinhas(acesso, "cerebro_conexoes", { select: "registro_id,sala_origem,sala_destino", order: "id.asc", limit: 2000 }),
-    // números das placas: só valores e datas, nunca nomes de clientes
-    lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "created_at.asc", limit: 2000 }),
-    lerLinhas(acesso, "clientes", { select: "churn_data,valor_mensal", filtros: { churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
+    // clientes: só leitura, e só estas colunas (nunca documento, e-mail, telefone ou endereço)
+    lerLinhas(acesso, "clientes", { select: "id,nome,valor_mensal,data_entrada,origem", filtros: { status: "eq.ativo" }, order: "created_at.asc,id.asc", limit: 2000 }),
+    lerLinhas(acesso, "clientes", { select: "churn_data,valor_mensal", filtros: { status: STATUS_DE_SAIDA, churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
     lerLinhas(acesso, "faturas", { select: "vencimento", filtros: { status: "eq.pendente" }, order: "vencimento.asc", limit: 5000 }),
     lerLinhas(acesso, "leads", { select: "status,proposta_valor,created_at", filtros: { created_at: `gte.${new Date(desdeLeads).toISOString()}` }, order: "created_at.asc", limit: 10000 }),
@@ -403,6 +534,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_links", { select: "sala_id,titulo,url", order: "ordem.asc,id.asc", limit: 2000 }),
     // sem a tabela de metas, as salas ficam com as regras de antes
     lerLinhas(acesso, "cerebro_metas", { select: "id,sala,indicador,valor_meta,sentido,periodo,ativa,subida_mensal,inicio,teto", order: "id.asc", limit: 200 }),
+    lerLinhas(acesso, "clientes", { select: "churn_data,churn_motivo", filtros: { status: STATUS_DE_SAIDA, churn_data: "not.is.null" }, order: "churn_data.desc", limit: 3 }),
+    lerLinhas(acesso, "cerebro_cadeiras_clientes", { select: "cliente_id,posicao", order: "posicao.asc", limit: 500 }),
+    lerLinhas(acesso, "cerebro_logos_clientes", { select: "cliente_id,logo_url", order: "cliente_id.asc", limit: 500 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -482,6 +616,41 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       if (q && seguro && typeof titulo === "string") q.links.push({ titulo, url: seguro });
     }
 
+  // ---- sala Clientes: um lugar por cliente ativo; os bonecos antigos da sala viram o cliente de mesmo nome
+  const logoDe = new Map<string, string>();
+  if (logos.ok) for (const { cliente_id, logo_url } of logos.valor) if (eUuid(cliente_id)) { const l = logoSeguro(logo_url); if (l) logoDe.set(cliente_id, l); }
+  const salvas = new Map<string, number>();
+  if (cadeiras.ok) for (const { cliente_id, posicao } of cadeiras.valor) if (eUuid(cliente_id) && typeof posicao === "number") salvas.set(cliente_id, posicao);
+  const clientes: ClienteNaSala[] = [];
+  if (ativos.ok)
+    for (const c of ativos.valor) {
+      if (!eUuid(c.id) || typeof c.nome !== "string" || !c.nome.trim()) continue;
+      const entrada = typeof c.data_entrada === "string" ? c.data_entrada : null;
+      const m = entrada ? /^(\d{4})-(\d{2})-(\d{2})/.exec(entrada) : null;
+      clientes.push({
+        id: c.id,
+        nome: c.nome.trim(),
+        iniciais: iniciaisDe(c.nome),
+        mensalidade: c.valor_mensal === null || c.valor_mensal === undefined ? null : numero(c.valor_mensal),
+        desde: m ? `${m[3]}/${m[2]}/${m[1]}` : null,
+        tempo: tempoDeCliente(entrada, hoje),
+        origem: typeof c.origem === "string" && c.origem.trim() ? c.origem.trim() : null,
+        logo: logoDe.get(c.id) ?? null,
+        posicao: 0,
+        ultimos: [],
+        totalRegistros: 0,
+      });
+    }
+  const sentados = sentarClientes(clientes.map((c) => c.id), salvas);
+  for (const c of clientes) c.posicao = sentados.posicao.get(c.id) ?? 0;
+  clientes.sort((a, b) => a.posicao - b.posicao);
+  /** Boneco antigo da sala Clientes → o cliente dele (ou null: os registros vão para Sem dono). */
+  const virouCliente = new Map<Boneco, ClienteNaSala | null>();
+  for (const b of bonecos) if (b.sala === "Clientes") virouCliente.set(b, clienteDoBoneco([b.nome, ...b.origens], clientes));
+  const clientePelaOrigem = new Map<string, ClienteNaSala>();
+  for (const c of clientes) clientePelaOrigem.set(nomeBase(c.nome), c);
+  const citados = clientes.map((c) => ({ c, chave: ` ${nomeBase(c.nome)} ` })).filter((x) => x.chave.trim().length >= 4);
+
   const semanaAtras = agora.getTime() - 7 * DIA;
   const daSemana = new Map<string, Set<number>>();
   const pendenciasDaSala = new Map<string, Set<number>>();
@@ -503,7 +672,22 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       if (proposta === "enviada" && quando.getTime() >= semanaAtras) propostas.enviadas++;
       if (proposta === "respondida" && quando.getTime() >= semanaAtras) propostas.respondidas++;
       if (proposta === "fechada" && quando.getTime() >= inicioDoMesMs) propostas.fechadas++;
-      const deles = proposta && bonecoDePropostas && !pelaOrigem.includes(bonecoDePropostas) ? [...pelaOrigem, bonecoDePropostas] : pelaOrigem;
+      const todos = proposta && bonecoDePropostas && !pelaOrigem.includes(bonecoDePropostas) ? [...pelaOrigem, bonecoDePropostas] : pelaOrigem;
+      // os bonecos antigos da sala Clientes saíram do mapa: o registro vai para o cliente deles
+      const deles = todos.filter((b) => !virouCliente.has(b));
+      const sobre = new Set<ClienteNaSala>();
+      for (const b of todos) {
+        const c = virouCliente.get(b);
+        if (c) sobre.add(c);
+      }
+      const pelaOrigemDoCliente = origemTexto ? clientePelaOrigem.get(nomeBase(origemTexto)) : undefined;
+      if (pelaOrigemDoCliente) sobre.add(pelaOrigemDoCliente);
+      const textoBase = ` ${nomeBase(texto)} `;
+      for (const { c, chave } of citados) if (textoBase.includes(chave)) sobre.add(c);
+      for (const c of sobre) {
+        c.totalRegistros++;
+        if (c.ultimos.length < NO_PAINEL) c.ultimos.push(curto);
+      }
       const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
       if (q && curto.tipo === "decisao" && q.decisoes.length < 10) q.decisoes.push(curto);
       for (const b of deles) {
@@ -519,7 +703,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       }
       // sem dono: a origem não bate com ninguém e o registro não diz o bloco
       const temBloco = typeof bloco === "string" && (BLOCOS_DE_REGISTRO as readonly string[]).includes(bloco.trim());
-      if (!deles.length && !temBloco) semDono.push(curto);
+      const deClienteSemDono = todos.length > 0 && !deles.length && !sobre.size;
+      if (!deles.length && !sobre.size && (!temBloco || deClienteSemDono)) semDono.push(curto);
     }
 
   for (const b of bonecos) {
@@ -536,7 +721,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const listaDeLeads = leads.ok ? leads.valor.filter((l) => !(criadoMs(l) < inicioDoMesMs)) : null;
   const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
   const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
-  const ativos_ = bonecos.filter((b) => !b.arquivado);
+  const ativos_ = bonecos.filter((b) => !b.arquivado && !virouCliente.has(b));
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
@@ -554,6 +739,13 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     propostasDoMes: listaDeLeads ? listaDeLeads.filter(comProposta).length : null,
     fechadosNoMes: contouPropostas ? propostas.fechadas : null,
     perdaNoMes: saidas.ok ? saidas.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
+    ultimasSaidas: ultimasSaidas.ok
+      ? ultimasSaidas.valor.flatMap((c) => {
+          const m = typeof c.churn_data === "string" ? /^(\d{4})-(\d{2})-(\d{2})/.exec(c.churn_data) : null;
+          const motivo = typeof c.churn_motivo === "string" && c.churn_motivo.trim() ? resumoDoMotivo(c.churn_motivo) : "sem motivo anotado";
+          return m ? [{ quando: `${m[3]}/${m[2]}`, motivo }] : [];
+        })
+      : null,
     propostasDaSemana: contouPropostas ? propostas.enviadas : null,
     respondidasDaSemana: contouPropostas ? propostas.respondidas : null,
   }, metas, agora);
@@ -581,5 +773,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
   };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado), metas: medidas, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: sentados.lugares, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
 }

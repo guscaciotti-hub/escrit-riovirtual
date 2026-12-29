@@ -94,17 +94,21 @@ function tabelasDeExemplo(atrasoDataMs) {
     { id: 5, sala_id: null, origem: "painel de exemplo", tipo: "achado", texto: "Faturamento do mês fechou", created_at: new Date(agora - 10 * 86_400_000).toISOString() },
     { id: 6, sala_id: null, origem: "SEQUENCIA 2.0", tipo: "pendencia", texto: "Gravar a aula 2", created_at: new Date(agora - 20 * 86_400_000).toISOString() },
     { id: 7, sala_id: null, origem: "Pessoal avulso", bloco: "Pessoal", tipo: "achado", texto: "Chat avulso com bloco", created_at: new Date(agora - 1 * 86_400_000).toISOString() },
+    { id: 8, sala_id: null, origem: "Loja Exemplo (aviso diário)", bloco: "Evoluze", tipo: "achado", texto: "Aviso diário enviado à loja", created_at: new Date(agora - 1 * 86_400_000).toISOString() },
   ];
   tabelas.cerebro_registros = { ...tabelas.cerebro_registros, linhas: registros.length, registros, gravavel: true };
   tabelas.cerebro_links = { linhas: 1, registros: [{ id: 1, sala_id: 1, titulo: "Página do teste", url: "https://exemplo.com/teste", tipo: "site", ordem: 1 }], gravavel: true };
   tabelas.clientes = {
     ...tabelas.clientes,
     registros: [
-      { id: "c1", nome: "Clínica Odonto Exemplo", status: "ativo", plataforma: "Meta", valor_mensal: 1500 },
-      { id: "c2", nome: "Loja Exemplo", status: "ativo", plataforma: "Google", valor_mensal: 2200 },
-      { id: "c3", nome: "Cliente Antigo Exemplo", status: "churn", plataforma: "Meta", valor_mensal: 900 },
+      { id: "c1000000-0000-4000-8000-000000000001", nome: "Clínica Odonto Exemplo", status: "ativo", plataforma: "Meta", valor_mensal: 1500, data_entrada: "2025-06-02", origem: "indicação", churn_data: null, churn_motivo: null },
+      { id: "c1000000-0000-4000-8000-000000000002", nome: "Loja Exemplo", status: "ativo", plataforma: "Google", valor_mensal: 2200, data_entrada: null, origem: "Instagram", churn_data: null, churn_motivo: null },
+      { id: "c1000000-0000-4000-8000-000000000003", nome: "Cliente Antigo Exemplo", status: "churn", plataforma: "Meta", valor_mensal: 900, data_entrada: null, origem: null, churn_data: new Date(agora).toISOString().slice(0, 8) + "01", churn_motivo: "Exemplo ilustrativo: cortou verba" },
     ],
   };
+  // Sala Clientes: a cadeira e o logo de cada cliente (tabelas do escritório, aceitam escrita).
+  tabelas.cerebro_cadeiras_clientes = { linhas: 0, registros: [], gravavel: true };
+  tabelas.cerebro_logos_clientes = { linhas: 0, registros: [], gravavel: true };
   // Reator: os seis blocos, alguns participantes (exemplos ilustrativos), faturas e leads do mês.
   const hoje = new Date(agora).toISOString().slice(0, 10);
   tabelas.cerebro_blocos = {
@@ -113,7 +117,7 @@ function tabelasDeExemplo(atrasoDataMs) {
   };
   tabelas.cerebro_salas.registros.forEach((sala) => (sala.bloco_id = sala.id <= 4 ? 2 : 1));
   tabelas.cerebro_participantes = {
-    linhas: 6,
+    linhas: 7,
     registros: [
       { id: 1, nome: "Direção", sala: "Direção", mesa: null, bloco_id: 6, origem: "Direção", status: "validado", ordem: 1 },
       { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1, etapa: "em teste", desempenho: "bom", motivo_desempenho: "3 ideias novas na semana" },
@@ -121,6 +125,8 @@ function tabelasDeExemplo(atrasoDataMs) {
       { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1, url_chat: "https://claude.ai/chat/exemplo" },
       { id: 5, nome: "Painel de Exemplo", sala: "Financeiro", mesa: null, bloco_id: 1, origem: "Painel de Exemplo", status: "em_teste", ordem: 1 },
       { id: 6, nome: "Você", sala: "CEO", mesa: null, bloco_id: 6, origem: "Você", status: "validado", ordem: 1 },
+      // chat antigo da sala Clientes: vira o cliente de mesmo nome
+      { id: 7, nome: "Loja Exemplo (aviso diário)", sala: "Clientes", mesa: null, bloco_id: 1, origem: "Loja Exemplo (aviso diário)", status: "validado", ordem: 1 },
     ].map((p) => ({ etapa: null, desempenho: null, motivo_desempenho: null, url_chat: null, atualizado_em: null, salas_convidado: [], arquivado: false, ...p })),
     gravavel: true,
   };
@@ -128,8 +134,8 @@ function tabelasDeExemplo(atrasoDataMs) {
   tabelas.cerebro_metas = {
     linhas: 7,
     registros: [
-      { id: 1, sala: "Clientes", indicador: "perda_saidas_mes", valor_meta: 1000, sentido: "maximo", periodo: "mes", ativa: true },
-      { id: 2, sala: "Clientes", indicador: "clientes_ativos", valor_meta: 15, sentido: "minimo", periodo: "mes", ativa: true },
+      { id: 1, sala: "Retenção", indicador: "perda_saidas_mes", valor_meta: 1000, sentido: "maximo", periodo: "mes", ativa: true },
+      { id: 2, sala: "Retenção", indicador: "clientes_ativos", valor_meta: 15, sentido: "minimo", periodo: "mes", ativa: true },
       { id: 3, sala: "Aquisição", indicador: "propostas_semana", valor_meta: 5, sentido: "minimo", periodo: "semana", ativa: true },
       { id: 4, sala: "Aquisição", indicador: "fechados_mes", valor_meta: 2, sentido: "minimo", periodo: "mes", ativa: true },
       { id: 5, sala: "Financeiro", indicador: "mensalidade_ativa", valor_meta: 20000, sentido: "minimo", periodo: "mes", ativa: true, subida_mensal: 1500, inicio: "2027-01-01", teto: 35000 },

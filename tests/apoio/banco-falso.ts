@@ -53,7 +53,7 @@ function json(status: number, corpo: unknown, cabecalhos: Record<string, string>
 
 const dormir = (ms: number) => new Promise<void>((pronto) => setTimeout(pronto, ms));
 
-const PARAMETROS = new Set(["select", "order", "limit", "offset"]);
+const PARAMETROS = new Set(["select", "order", "limit", "offset", "on_conflict"]);
 
 /** Confere uma linha contra os filtros da consulta (eq, neq, is, gt, gte, lt, lte, ilike), como a API faz. */
 function passa(linha: Record<string, unknown>, consulta: Record<string, string>): boolean {
@@ -84,6 +84,14 @@ function passa(linha: Record<string, unknown>, consulta: Record<string, string>)
         if (op === "gt" ? !(a > b) : op === "gte" ? !(a >= b) : op === "lt" ? !(a < b) : !(a <= b)) return false;
         break;
       }
+      case "in": {
+        const lista = alvo.replace(/^\(|\)$/g, "").split(",");
+        if (texto === null || !lista.includes(texto)) return false;
+        break;
+      }
+      case "not":
+        if (alvo === "is.null" ? valor === null || valor === undefined : true) return false;
+        break;
       case "ilike": {
         const padrao = new RegExp(`^${alvo.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "is");
         if (texto === null || !padrao.test(texto)) return false;
@@ -171,6 +179,17 @@ export function criarBancoFalso(chaveAceita: string, tabelas: Record<string, Tab
     if (pedido.method !== "GET" && pedido.method !== "HEAD") {
       if (!dados?.gravavel || !dados.registros) return json(405, { message: "o teste não aceita escrita nesta tabela" });
       if (dados.erroStatus) return json(dados.erroStatus, { code: "XX000", message: "erro forçado pelo teste" });
+      if (pedido.method === "POST" && Array.isArray(registro.corpo)) {
+        // várias linhas; com on_conflict, a linha de mesma chave é substituída
+        const chave = consulta.on_conflict;
+        for (const linha of registro.corpo as Record<string, unknown>[]) {
+          const existente = chave ? dados.registros.find((r) => r[chave] === linha[chave]) : undefined;
+          if (existente) Object.assign(existente, linha);
+          else dados.registros.push({ ...linha });
+        }
+        dados.linhas = dados.registros.length;
+        return new Response(null, { status: 201 });
+      }
       if (pedido.method === "POST") {
         const corpo = registro.corpo as Record<string, unknown>;
         const id = Math.max(0, ...dados.registros.map((r) => Number(r.id) || 0)) + 1;

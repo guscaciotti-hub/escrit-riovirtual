@@ -156,7 +156,9 @@ async function portaria({ placar, cenario, codigoDaSenha }) {
   const htmlEntrada = await entrada.text();
   confere("a tela de entrada abre sem sessão", entrada.status === 200 && htmlEntrada.includes("Senha"));
   const csp = entrada.headers.get("content-security-policy") ?? "";
-  confere("política de conteúdo presente e sem liberar endereço de fora", csp.includes("default-src 'self'") && csp.includes("frame-ancestors 'none'") && !/https?:/.test(csp), csp);
+  // só imagens podem vir de fora (https), para o logo de cliente colado como link; script, conexão e frame, nunca
+  const semImagens = csp.split(";").filter((d) => !d.trim().startsWith("img-src")).join(";");
+  confere("política de conteúdo presente e sem liberar endereço de fora (fora imagens https)", csp.includes("default-src 'self'") && csp.includes("frame-ancestors 'none'") && csp.includes("img-src 'self' blob: data: https:;") && !/https?:/.test(semImagens), csp);
   confere("demais cabeçalhos de segurança", entrada.headers.get("x-content-type-options") === "nosniff" && entrada.headers.get("x-frame-options") === "DENY" && entrada.headers.get("referrer-policy") === "same-origin" && (entrada.headers.get("strict-transport-security") ?? "").includes("max-age") && entrada.headers.get("x-powered-by") === null);
   confere("fora de buscador", (entrada.headers.get("x-robots-tag") ?? "").includes("noindex") && /<meta name="robots" content="noindex/.test(htmlEntrada));
   const nomesDeArea = config.areas.map((a) => a.nome).filter((nome) => htmlEntrada.includes(`>${nome}<`));

@@ -60,7 +60,7 @@ export const reuniao = async ({ navegador, placar, porta }) => {
       await pagina.goto(`${BASE}/escritorio`);
       await pagina.locator('[data-mapa="pronto"]').waitFor();
       confere("a sala Reunião tem placa no mapa", (await pagina.locator('.placa[data-sala="Reunião"]').count()) === 1);
-      confere("ninguém sentado na sala de Reunião antes de convocar", (await pagina.locator(".boneco").count()) === 6);
+      confere("ninguém sentado na sala de Reunião antes de convocar", (await pagina.locator(".boneco:not(.boneco-cliente)").count()) === 6);
       await pagina.locator("[data-mesa-reuniao]").click();
       const painel = pagina.locator("[data-painel-reuniao]");
       await painel.getByText("Convocar reunião").waitFor();
