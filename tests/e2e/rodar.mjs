@@ -25,6 +25,7 @@ import { cerebroConteudo, escritorio, salas } from "./etapa2.mjs";
 import { reator } from "./reator.mjs";
 import { james } from "./james.mjs";
 import { reuniao } from "./reuniao.mjs";
+import { desempenho } from "./desempenho.mjs";
 
 const PARTES = {
   principal,
@@ -51,6 +52,7 @@ const PARTES = {
   reator,
   james,
   reuniao,
+  desempenho,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type Termometro, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -301,6 +301,94 @@ function TabelaDoTermometro({ t }: { t: Termometro }) {
   );
 }
 
+const NOME_DA_COR: Record<string, string> = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho", aprendendo: "aprendendo" };
+
+/** O painel de desempenho de um boneco de proposta (Workana, 99 Freela/Upwork). */
+function PainelDeDesempenho({ t, d }: { t: Termometro; d: DesempenhoDePropostas }) {
+  const linhas: [string, (c: ContagemDePropostas) => string][] = [
+    ["Enviadas", (c) => String(c.enviadas)],
+    ["Respondidas", (c) => String(c.respondidas)],
+    ["Calls", (c) => String(c.calls)],
+    ["Fechadas", (c) => String(c.fechadas)],
+    ["R$ fechado/mês", (c) => reais(c.reais)],
+  ];
+  const maior = Math.max(1, ...d.porDia.map((p) => p.enviadas));
+  return (
+    <section className="pb-desempenho" data-desempenho>
+      <div className="pd-rodada" data-rodada={d.ultimaRodada ? (d.ultimaRodada.problema ? "problema" : "ok") : "nenhuma"}>
+        <p className="pd-titulo">Última rodada</p>
+        {d.ultimaRodada ? (
+          <p>
+            <strong>{d.ultimaRodada.quando}</strong> · {d.ultimaRodada.texto}
+          </p>
+        ) : (
+          <p>Nenhuma linha “Rodada automática:” ainda.</p>
+        )}
+        {d.naoRodouHoje && (
+          <p className="pd-aviso" role="alert" data-nao-rodou>
+            Não rodou hoje
+          </p>
+        )}
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Indicador" />
+            <th scope="col">Hoje</th>
+            <th scope="col">7 dias</th>
+            <th scope="col">30 dias</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(([nome, f]) => (
+            <tr key={nome}>
+              <th scope="row">{nome}</th>
+              <td>{f(d.hoje)}</td>
+              <td>{f(t.d7)}</td>
+              <td>{f(t.d30)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <dl className="pd-metas">
+        <div data-em-aberto>
+          <dt>Em aberto (30 dias)</dt>
+          <dd>{d.emAberto}</dd>
+        </div>
+        <div data-taxa={d.estadoDaTaxa}>
+          <dt>Taxa de resposta (30 dias) · meta 10%</dt>
+          <dd>
+            <i className="termometro" data-termometro={d.estadoDaTaxa} aria-hidden="true" /> {d.taxa === null ? "—" : `${Math.round(d.taxa * 100)}%`}
+            <small> {d.estadoDaTaxa === "aprendendo" ? `aprendendo (menos de ${MINIMO_PARA_TAXA} enviadas)` : NOME_DA_COR[d.estadoDaTaxa]}</small>
+          </dd>
+        </div>
+        <div data-volume={d.estadoDoVolume}>
+          <dt>Volume na semana · meta {META_DE_VOLUME}+</dt>
+          <dd>
+            <span className="pd-bolinha" data-cor={d.estadoDoVolume} aria-hidden="true" /> {d.daSemana} {d.daSemana === 1 ? "proposta" : "propostas"}
+            <small> {NOME_DA_COR[d.estadoDoVolume]}</small>
+          </dd>
+        </div>
+      </dl>
+
+      <figure className="pd-grafico" data-grafico>
+        <figcaption>Enviadas por dia, últimos 14 dias</figcaption>
+        <div className="pd-barras" role="img" aria-label={d.porDia.map((p) => `${p.dia}: ${p.enviadas}`).join(", ")}>
+          {d.porDia.map((p, i) => (
+            <div key={p.dia} className="pd-barra" data-hoje={i === d.porDia.length - 1 || undefined} title={`${p.dia}: ${p.enviadas}`}>
+              <span className="pd-valor">{p.enviadas || ""}</span>
+              <span className="pd-coluna" style={{ height: `${(p.enviadas / maior) * 100}%` }} />
+              <span className="pd-dia">{i % 2 === 1 || i === d.porDia.length - 1 ? p.dia.slice(0, 2) : ""}</span>
+            </div>
+          ))}
+        </div>
+      </figure>
+    </section>
+  );
+}
+
 const haDias = (d: number | null) => (d === null ? "" : d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${d} dias`);
 
 /** O painel do boneco: só leitura. Etapa e desempenho vêm do James; aqui só se cola o link do chat. */
@@ -332,7 +420,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
-      {boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
+      {boneco.termometro?.desempenho ? <PainelDeDesempenho t={boneco.termometro} d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}

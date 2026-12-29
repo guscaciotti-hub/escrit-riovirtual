@@ -78,7 +78,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
                 <span className="ligacao-amostra" aria-hidden="true" /> salas que se citam
               </p>
               <p className="escritorio-legenda">
-                <i className="termometro" data-termometro="verde" aria-hidden="true" /> termômetro da Aquisição (verde: fechou; amarelo: teve resposta ou call; vermelho: só envios; cinza: aprendendo)
+                <i className="termometro" data-termometro="verde" aria-hidden="true" /> termômetro da Aquisição (verde: fechou; amarelo: teve resposta ou call; vermelho: só envios; cinza: aprendendo). Nos bonecos de proposta (Workana, 99 Freela/Upwork), pela taxa de resposta em 30 dias: verde 10% ou mais, amarelo 5 a 9%, vermelho abaixo de 5%, cinza com menos de 20 enviadas
               </p>
             </div>
           )}

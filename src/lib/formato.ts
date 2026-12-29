@@ -132,6 +132,11 @@ export function hojeEmSaoPaulo(instante: Date): { ano: number; mes: number; dia:
   return { ano: r.ano, mes: r.mes, dia: r.dia };
 }
 
+/** A hora de agora no relógio de São Paulo (0 a 23). */
+export function horaEmSaoPaulo(instante: Date): number {
+  return noFuso(instante).hora;
+}
+
 /** "2026-12-27": a data do calendário de São Paulo, deslocada `dias` para frente ou para trás. */
 export function dataIsoEmSaoPaulo(instante: Date, dias = 0): string {
   const r = noFuso(instante);

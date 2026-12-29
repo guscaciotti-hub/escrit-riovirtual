@@ -2648,3 +2648,136 @@ button.gs-nome {
 .boneco-rotulo {
   max-width: none;
 }
+
+/* ---- Painel de desempenho dos bonecos de proposta (Aquisição). */
+.pb-desempenho {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.6rem;
+}
+.pd-titulo {
+  margin: 0 0 0.15rem;
+  color: var(--color-tinta-suave);
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pd-rodada {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-linha);
+  border-radius: 10px;
+  font-size: 0.9em;
+}
+.pd-rodada p {
+  margin: 0;
+}
+.pd-rodada[data-rodada="problema"] {
+  border-color: #f2c14e;
+}
+.pd-aviso {
+  margin-top: 0.4rem !important;
+  padding: 0.3rem 0.55rem;
+  border-radius: 8px;
+  background: rgb(229 72 77 / 18%);
+  color: #ff8a8d;
+  font-weight: 700;
+}
+.pb-desempenho table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pb-desempenho th,
+.pb-desempenho td {
+  padding: 0.25rem 0.4rem;
+  border-bottom: 1px solid var(--color-linha);
+  text-align: right;
+}
+.pb-desempenho tbody th {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+  text-align: left;
+}
+.pb-desempenho thead th {
+  color: var(--color-tinta-suave);
+  font-size: 0.8em;
+}
+.pd-metas {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+.pd-metas > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+.pd-metas dt {
+  color: var(--color-tinta-suave);
+  font-size: 0.9em;
+}
+.pd-metas dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pd-metas small {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+}
+.pd-bolinha {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #8a93a3;
+}
+.pd-bolinha[data-cor="verde"] {
+  background: #3ecf8e;
+}
+.pd-bolinha[data-cor="amarelo"] {
+  background: #f2c14e;
+}
+.pd-bolinha[data-cor="vermelho"] {
+  background: #e5484d;
+}
+.pd-grafico {
+  margin: 0;
+}
+.pd-grafico figcaption {
+  margin-bottom: 0.3rem;
+  color: var(--color-tinta-suave);
+  font-size: 0.8em;
+}
+.pd-barras {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 3px;
+  height: 90px;
+}
+.pd-barra {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.65em;
+  font-variant-numeric: tabular-nums;
+}
+.pd-coluna {
+  align-self: end;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: #169c99;
+}
+.pd-barra[data-hoje] .pd-coluna {
+  background: #5fd3ce;
+}
+.pd-valor,
+.pd-dia {
+  height: 1.3em;
+  color: var(--color-tinta-suave);
+  line-height: 1.3;
+}

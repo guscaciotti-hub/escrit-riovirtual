@@ -5,7 +5,7 @@
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
 import { medirMeta, lerMeta, textoDaMeta, type Meta, type MetaMedida, type ValoresDasMetas } from "./metas.ts";
-import { formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
+import { dataIsoEmSaoPaulo, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, horaEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { BLOCOS_DE_REGISTRO, normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
 import { inicioDoMes } from "./reator.ts";
@@ -248,6 +248,84 @@ export interface Termometro {
   d30: ContagemDePropostas;
   /** R$ mensal fechado desde o dia 1 do mês. */
   reaisNoMes: number;
+  /** Só nos bonecos de proposta (Workana, 99 Freela/Upwork): o painel de desempenho. */
+  desempenho?: DesempenhoDePropostas | null;
+}
+
+export type CorDeMeta = "verde" | "amarelo" | "vermelho";
+/** A última linha "Rodada automática:" de um boneco de proposta. */
+export interface RodadaAutomatica {
+  quando: string;
+  texto: string;
+  /** O texto fala de erro, falha, bloqueio ou problema. */
+  problema: boolean;
+}
+export interface DesempenhoDePropostas {
+  hoje: ContagemDePropostas;
+  /** Propostas enviadas nos últimos 30 dias sem resposta, perda ou fechamento. */
+  emAberto: number;
+  /** Respondidas ÷ enviadas, 30 dias; null sem envios. */
+  taxa: number | null;
+  estadoDaTaxa: EstadoDoTermometro;
+  /** Enviadas nos últimos 7 dias, contra a meta de volume. */
+  daSemana: number;
+  estadoDoVolume: CorDeMeta;
+  /** Enviadas por dia, dos últimos 14 dias, do mais velho para hoje. */
+  porDia: { dia: string; enviadas: number }[];
+  ultimaRodada: RodadaAutomatica | null;
+  /** Já passou das 10h (São Paulo) e não houve rodada hoje. */
+  naoRodouHoje: boolean;
+}
+export const META_DE_RESPOSTA = 0.1;
+export const META_DE_VOLUME = 5;
+export const MINIMO_PARA_TAXA = 20;
+export const HORA_DA_RODADA = 10;
+
+/** Boneco de proposta: na Aquisição, com Workana, 99 Freela ou Upwork no nome ou na origem. */
+export function ehBonecoDePropostas(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
+  return b.sala === "Aquisição" && /workana|99 ?freela|up ?work/.test(normalizarOrigem([b.nome, ...b.origens].join(" ")));
+}
+
+/** A cor da taxa de resposta (30 dias) contra a meta de 10%; cinza com menos de 20 enviadas. */
+export function estadoDaTaxa(enviadas: number, respondidas: number): EstadoDoTermometro {
+  if (enviadas < MINIMO_PARA_TAXA) return "aprendendo";
+  const t = respondidas / enviadas;
+  return t >= META_DE_RESPOSTA ? "verde" : t >= 0.05 ? "amarelo" : "vermelho";
+}
+
+/** A cor da meta de volume (≥5 por semana), como as outras metas: dentro verde, até 20% abaixo amarelo. */
+export function estadoDoVolume(daSemana: number): CorDeMeta {
+  const fora = daSemana >= META_DE_VOLUME ? 0 : (META_DE_VOLUME - daSemana) / META_DE_VOLUME;
+  return fora === 0 ? "verde" : fora > 0.2 ? "vermelho" : "amarelo";
+}
+
+export const ehRodadaAutomatica = (texto: string) => /^rodada automatica\s*:/.test(normalizarOrigem(texto.slice(0, 30)));
+export const problemaNaRodada = (texto: string) => /erro|falh|problema|bloque|captcha|nao (rodou|conseg|envio|foi)|travou|expir/.test(normalizarOrigem(texto));
+
+/** A chave de uma proposta pelo título: sem o marcador, sem a plataforma, até o primeiro separador. */
+export function chaveDaProposta(texto: string): string {
+  let resto = texto.slice(texto.indexOf(":") + 1);
+  resto = resto.replace(/^\s*(workana|99\s*freelas?|up\s*work)\s*[—–\-,:]\s*/i, "");
+  resto = resto.split(/\s[—–-]\s|,\s*R\$|\(R\$|;/)[0] ?? resto;
+  return normalizarOrigem(resto).replace(/[^\p{L}\p{N} ]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/**
+ * Quantas propostas seguem em aberto: cada resposta, perda ou fechamento fecha a enviada de mesmo título;
+ * sem título igual, fecha a mais antiga ainda aberta. Eventos do mais velho para o mais novo.
+ */
+export function contarEmAberto(eventos: { tipo: "enviada" | "fecha"; chave: string }[]): number {
+  const abertas: string[] = [];
+  const casa = (a: string, b: string) => a.length >= 8 && b.length >= 8 && (a.startsWith(b.slice(0, 30)) || b.startsWith(a.slice(0, 30)));
+  for (const e of eventos) {
+    if (e.tipo === "enviada") abertas.push(e.chave);
+    else {
+      const i = abertas.findIndex((a) => casa(a, e.chave));
+      if (i >= 0) abertas.splice(i, 1);
+      else if (abertas.length) abertas.shift();
+    }
+  }
+  return abertas.length;
 }
 export const FRASE_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "Vale manter", amarelo: "Ajustar", vermelho: "Rever ou pausar", aprendendo: "Ainda aprendendo" };
 export const NOME_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho", aprendendo: "aprendendo" };
@@ -481,6 +559,18 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
         numeros.push(melhor.termometro!.reaisNoMes > 0 ? { rotulo: `mais R$ no mês: ${melhor.nome}`, valor: formatarDinheiro(melhor.termometro!.reaisNoMes) } : { rotulo: "mais R$ no mês: ninguém fechou ainda", valor: "—" });
         regra.splice(regra.length - 1, 0, "Da sala em 7 dias: soma dos registros dos bonecos desta sala (pela origem). Mais R$ no mês: o boneco com mais valor mensal em “Proposta fechada:” desde o dia 1.");
       }
+      // bonecos de proposta: enviadas na semana, taxa de resposta da sala e o fechado no mês
+      const deProposta = deles.filter((b) => b.termometro?.desempenho);
+      if (deProposta.length) {
+        const soma = (f: (t: Termometro) => number) => deProposta.reduce((s, b) => s + f(b.termometro!), 0);
+        const env30 = soma((t) => t.d30.enviadas);
+        numeros.push(
+          { rotulo: "enviadas pelos bonecos de proposta na semana", valor: formatarInteiro(soma((t) => t.d7.enviadas)) },
+          { rotulo: "taxa de resposta da sala (30 dias)", valor: env30 ? `${Math.round((soma((t) => t.d30.respondidas) / env30) * 100)}%` : "—", meta: "10%", ...(env30 >= MINIMO_PARA_TAXA ? { dentro: soma((t) => t.d30.respondidas) / env30 >= META_DE_RESPOSTA } : {}) },
+          { rotulo: "fechado no mês (R$ por mês)", valor: formatarDinheiro(soma((t) => t.reaisNoMes)) },
+        );
+        regra.splice(regra.length - 1, 0, `Bonecos de proposta (${deProposta.map((b) => b.nome).join(", ")}): enviadas nos últimos 7 dias; taxa de resposta = respondidas ÷ enviadas em 30 dias (meta 10%, só conta com ${MINIMO_PARA_TAXA}+ enviadas); fechado no mês = valor mensal das “Proposta fechada:” desde o dia 1.`);
+      }
     } else if (sala === "Incubadora") {
       const emTeste = deles.filter((b) => b.status === "em_teste").length;
       numeros = [
@@ -688,7 +778,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       pendencias: [],
     };
     bonecos.push(boneco);
-    for (const o of separarOrigens(p.origem)) donos.set(o, [...(donos.get(o) ?? []), boneco]);
+    // a origem inteira também vale: o título de um chat pode ter vírgula ("99 freela, up work propostas")
+    const inteira = typeof p.origem === "string" && p.origem.includes(",") ? [normalizarOrigem(p.origem)] : [];
+    for (const o of new Set([...separarOrigens(p.origem), ...inteira])) donos.set(o, [...(donos.get(o) ?? []), boneco]);
   }
 
   // Quadro 2027: cada sala antiga vai para o boneco de mesmo nome
@@ -763,6 +855,15 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const primeiroDe = new Map<number, number>();
   const inicioDoMesMs = Date.parse(mes.instante);
   const propostas = { enviadas: 0, respondidas: 0, fechadas: 0 };
+  const hojeIso = dataIsoEmSaoPaulo(agora);
+  const catorzeDias = dataIsoEmSaoPaulo(agora, -13);
+  type DadosDoPainel = { hoje: ContagemDePropostas; porDia: Map<string, number>; eventos: { tipo: "enviada" | "fecha"; chave: string }[]; rodada: (RodadaAutomatica & { dia: string }) | null; temRodada: boolean };
+  const dadosDoPainel = new Map<number, DadosDoPainel>();
+  const dadosDe = (id: number) => {
+    let d = dadosDoPainel.get(id);
+    if (!d) dadosDoPainel.set(id, (d = { hoje: contagemVazia(), porDia: new Map(), eventos: [], rodada: null, temRodada: false }));
+    return d;
+  };
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
@@ -777,6 +878,23 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         const t = (b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 });
         primeiroDe.set(b.id, quando.getTime());
         const ms = quando.getTime();
+        // painel de desempenho: hoje, por dia, propostas em aberto e a última rodada automática
+        const dp = dadosDe(b.id);
+        if (ehRodadaAutomatica(texto)) {
+          dp.temRodada = true;
+          dp.rodada ??= { quando: formatarDataHora(quando), texto: texto.slice(texto.indexOf(":") + 1).trim(), problema: problemaNaRodada(texto.slice(texto.indexOf(":") + 1)), dia: dataIsoEmSaoPaulo(quando) };
+        }
+        const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+        if (diaDoRegistro === hojeIso) somarProposta(dp.hoje, texto);
+        if (diaDoRegistro >= catorzeDias) {
+          const c = contagemVazia();
+          if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
+        }
+        if (ms >= agora.getTime() - 30 * DIA) {
+          const tp = tipoDeProposta(texto);
+          if (tp === "enviada") dp.eventos.push({ tipo: "enviada", chave: chaveDaProposta(texto) });
+          else if (tp === "respondida" || tp === "fechada" || /^proposta perdida\s*:/.test(normalizarOrigem(texto.slice(0, 30)))) dp.eventos.push({ tipo: "fecha", chave: chaveDaProposta(texto) });
+        }
         if (ms >= agora.getTime() - 30 * DIA) somarProposta(t.d30, texto);
         if (ms >= semanaAtras) somarProposta(t.d7, texto);
         if (ms >= inicioDoMesMs) {
@@ -829,6 +947,29 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 };
       const primeiro = primeiroDe.get(b.id);
       b.termometro.estado = estadoDoTermometro(b.termometro.d30, primeiro === undefined ? null : Math.floor((agora.getTime() - primeiro) / DIA));
+      const dp = dadosDoPainel.get(b.id);
+      if (ehBonecoDePropostas(b) || dp?.temRodada) {
+        const d = dp ?? dadosDe(b.id);
+        const { d7, d30 } = b.termometro;
+        const rodada = d.rodada;
+        b.termometro.desempenho = {
+          hoje: d.hoje,
+          // os registros vêm do mais novo para o mais velho: a contagem precisa da ordem do tempo
+          emAberto: contarEmAberto([...d.eventos].reverse()),
+          taxa: d30.enviadas ? d30.respondidas / d30.enviadas : null,
+          estadoDaTaxa: estadoDaTaxa(d30.enviadas, d30.respondidas),
+          daSemana: d7.enviadas,
+          estadoDoVolume: estadoDoVolume(d7.enviadas),
+          porDia: Array.from({ length: 14 }, (_, i) => {
+            const dia = dataIsoEmSaoPaulo(agora, i - 13);
+            return { dia: `${dia.slice(8, 10)}/${dia.slice(5, 7)}`, enviadas: d.porDia.get(dia) ?? 0 };
+          }),
+          ultimaRodada: rodada ? { quando: rodada.quando, texto: rodada.texto, problema: rodada.problema } : null,
+          naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && rodada?.dia !== hojeIso,
+        };
+        // na cabeça: a cor pela taxa de resposta
+        b.termometro.estado = b.termometro.desempenho.estadoDaTaxa;
+      }
     }
     const desde = ultimoDe.get(b.id);
     b.diasParado = desde === undefined ? null : Math.max(0, Math.floor((agora.getTime() - desde) / DIA));
