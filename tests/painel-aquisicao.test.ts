@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diasDoPeriodo, lerEscritorio, montarPainelDaAquisicao, tipoNaSala } from "@/lib/escritorio";
+import { diasDoPeriodo, lerEscritorio, lerRodadaGoogle, montarPainelDaAquisicao, plataformaDoTexto, siteDoTexto, somarGoogle, contagemGoogleVazia, tipoNaSala } from "@/lib/escritorio";
 import { criarBancoFalso } from "./apoio/banco-falso";
 import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
 
@@ -75,5 +75,41 @@ describe("painel da sala Aquisição", () => {
     // regra nova do Muse: registro de hoje = rodando, mesmo sem a linha da rodada
     const muse = l.bonecos.find((b) => b.id === 41)!.termometro!.instagram!;
     expect([muse.ultimoHoje, muse.naoRodouHoje]).toEqual(["10:00", false]);
+  });
+
+  it("Agente de Propostas: uma linha por plataforma, com PDFs e a última caixa verificada", () => {
+    const r = (id: number, texto: string, quando: Date) => ({ id, boneco: 30, texto, quando });
+    expect(plataformaDoTexto("Proposta enviada: 99Freelas — Projeto sobre Workana")).toBe("99Freelas");
+    const p = montarPainelDaAquisicao(
+      [{ id: 30, nome: "Agente de Propostas", porPlataforma: true }],
+      [
+        r(1, "Proposta enviada: Workana — A", horasAtras(1)),
+        r(2, "Proposta enviada: 99Freelas — B | PDF: sim", horasAtras(2)),
+        r(3, "PDF enviado: 99Freelas — B", horasAtras(1.5)),
+        r(4, "Proposta respondida: 99Freelas — B", horasAtras(1)),
+        r(5, "Proposta fechada: Workana — C — R$900/mês", diasAtras(2)),
+        r(6, "Caixa verificada: Workana — 2 mensagens novas", horasAtras(0.5)),
+        r(7, "Caixa verificada: 99Freelas — nada novo", diasAtras(1)),
+      ],
+      AGORA,
+    );
+    expect(p.agentes.map((a) => a.nome)).toEqual(["Agente de Propostas · Workana", "Agente de Propostas · 99Freelas"]);
+    const [w, n] = p.agentes;
+    expect([w!.periodos.d7.envios, w!.periodos.d7.fechadas, w!.periodos.d7.reais, w!.periodos.d7.pdfs]).toEqual([1, 1, 900, 0]);
+    expect([n!.periodos.d7.envios, n!.periodos.d7.pdfs, n!.periodos.d7.respostas]).toEqual([1, 2, 1]);
+    expect([w!.ultimaCaixa, n!.ultimaCaixa]).toEqual(["29 dez 2026, 11:30", "28 dez 2026, 12:00"]);
+    expect(p.periodos.d7.atual.envios).toBe(2);
+  });
+
+  it("Agente Google Ads: leads como respostas, qualificados, A/B por site e os números da rodada", () => {
+    expect(["Lead recebido: Google Ads — site Evoluze", "Lead qualificado: Google Ads — site Gustavo"].map((t) => tipoNaSala(t)?.tipo)).toEqual(["resposta", "qualificada"]);
+    const c = contagemGoogleVazia();
+    for (const t of ["Lead recebido: Google Ads — site Evoluze — clínica", "Lead recebido: Google Ads — site Gustavo", "Lead recebido: Google Ads — site Evoluze", "Lead qualificado: Google Ads — site Evoluze", "Call agendada: Google Ads — X", "Proposta fechada: Google Ads — X — R$2.500/mês", "Rodada automática: Google Ads — ok"]) somarGoogle(c, t);
+    expect([c.leads, c.qualificados, c.calls, c.fechadas, c.reais]).toEqual([3, 1, 1, 1, 2500]);
+    expect(c.porSite).toEqual({ Evoluze: { leads: 2, qualificados: 1 }, Gustavo: { leads: 1, qualificados: 0 } });
+    expect(siteDoTexto("Lead recebido: Google Ads — nenhum site")).toBeNull();
+    expect(lerRodadaGoogle("Google Ads — gasto R$ 120,50; 35 cliques; CPC R$ 3,44; 4 leads, 2 qualificados; CPL: R$ 30,13; A/B: Evoluze 3 x Gustavo 1")).toEqual({ gasto: 120.5, cliques: 35, cpc: 3.44, leads: 4, qualificados: 2, cpl: 30.13 });
+    const p = montarPainelDaAquisicao([{ id: 33, nome: "Agente Google Ads" }], [{ id: 1, boneco: 33, texto: "Lead recebido: Google Ads — site Evoluze", quando: horasAtras(1) }, { id: 2, boneco: 33, texto: "Lead qualificado: Google Ads — site Evoluze", quando: horasAtras(1) }], AGORA);
+    expect([p.periodos.hoje.atual.respostas, p.periodos.hoje.atual.qualificadas]).toEqual([1, 1]);
   });
 });

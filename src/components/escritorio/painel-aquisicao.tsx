@@ -62,13 +62,16 @@ export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGer
     { id: "fechadas", nome: "Fechadas", valor: inteiro(atual.fechadas), agora: atual.fechadas, antes: anterior.fechadas },
     { id: "reais", nome: "R$ fechado/mês", valor: reais(atual.reais), agora: atual.reais, antes: anterior.reais },
   ];
+  // "Qualificadas" (leads qualificados do Google Ads) só entra no funil quando houver alguma no período
+  const comQualificadas = atual.qualificadas > 0;
   const etapas: { nome: string; valor: number; de?: number }[] = [
     { nome: "Envios", valor: atual.envios },
     { nome: "Respostas", valor: atual.respostas, de: atual.envios },
-    { nome: "Calls", valor: atual.calls, de: atual.respostas },
+    ...(comQualificadas ? [{ nome: "Qualificadas", valor: atual.qualificadas, de: atual.respostas }] : []),
+    { nome: "Calls", valor: atual.calls, de: comQualificadas ? atual.qualificadas : atual.respostas },
     { nome: "Fechadas", valor: atual.fechadas, de: atual.calls },
   ];
-  const topo = Math.max(1, atual.envios, atual.respostas, atual.calls, atual.fechadas);
+  const topo = Math.max(1, atual.envios, atual.respostas, atual.qualificadas, atual.calls, atual.fechadas);
   const naMeta = taxaAgora !== null && taxaAgora >= META_DE_RESPOSTA_DA_SALA;
   // a barra vai até 2× a meta, para a marca dos 10% ficar no meio
   const escala = META_DE_RESPOSTA_DA_SALA * 2;
@@ -122,7 +125,7 @@ export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGer
             </li>
           ))}
         </ol>
-        <p className="pa-nota">A porcentagem é a conversão da etapa anterior para esta. Seguimento (mensagens e PDFs): {inteiro(atual.seguimento)} · Perdidas: {inteiro(atual.perdidas)}.</p>
+        <p className="pa-nota">A porcentagem é a conversão da etapa anterior para esta. Respostas incluem os leads do Google Ads. Seguimento (mensagens e PDFs): {inteiro(atual.seguimento)} · PDFs: {inteiro(atual.pdfs)} · Perdidas: {inteiro(atual.perdidas)}.</p>
       </section>
 
       <section className="pa-agentes" aria-label="Por agente">
@@ -133,6 +136,7 @@ export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGer
               <tr>
                 <th scope="col">Agente</th>
                 <th scope="col" title="Envios">Env.</th>
+                <th scope="col" title="PDFs enviados">PDFs</th>
                 <th scope="col" title="Respostas">Resp.</th>
                 <th scope="col">Taxa</th>
                 <th scope="col">Calls</th>
@@ -142,14 +146,22 @@ export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGer
             </thead>
             <tbody>
               {linhas.map(({ a, n }) => (
-                <tr key={a.id} data-agente={a.id} onClick={() => aoAbrir(a.id)}>
+                <tr key={a.chave} data-agente={a.chave} onClick={() => aoAbrir(a.id)}>
                   <th scope="row">
                     <button type="button" onClick={(e) => (e.stopPropagation(), aoAbrir(a.id))} title={a.ultimoHoje ? `Registrou hoje, último às ${a.ultimoHoje}. Abrir o painel` : "Sem registro hoje. Abrir o painel"}>
                       <i className="pa-status" data-status={a.ultimoHoje ? "hoje" : "sem"} aria-label={a.ultimoHoje ? "registrou hoje" : "sem registro hoje"} />
-                      {a.nome}
+                      <span>
+                        {a.nome}
+                        {a.plataforma !== undefined && (
+                          <small className="pa-caixa" data-caixa-agente={a.chave}>
+                            Caixa: {a.ultimaCaixa ?? "sem checagem"}
+                          </small>
+                        )}
+                      </span>
                     </button>
                   </th>
                   <td>{inteiro(n.envios)}</td>
+                  <td>{inteiro(n.pdfs)}</td>
                   <td>{inteiro(n.respostas)}</td>
                   <td>{pct(taxa(n.respostas, n.envios))}</td>
                   <td>{inteiro(n.calls)}</td>

@@ -313,6 +313,8 @@ export interface Termometro {
   linkedin?: DesempenhoLinkedIn | null;
   /** Só no Agente Muse Instagram: o painel dele. */
   instagram?: DesempenhoInstagram | null;
+  /** Só no Agente Google Ads: o painel dele. */
+  google?: DesempenhoGoogle | null;
 }
 
 // ---- Agente Muse Instagram
@@ -395,9 +397,94 @@ export function estadoDaTaxaInstagram(abordagens: number, respostas: number): Es
 }
 export const ehRodadaDoInstagram = (texto: string) => /^rodada automatica\s*:\s*instagram\b/.test(normalizarOrigem(texto.slice(0, 50)));
 
+// ---- Agente Google Ads
+export const AGENTE_GOOGLE = "Agente Google Ads";
+export const SITES_DO_AB = ["Evoluze", "Gustavo"] as const;
+export type SiteDoAB = (typeof SITES_DO_AB)[number];
+export interface ContagemGoogle {
+  leads: number;
+  qualificados: number;
+  calls: number;
+  fechadas: number;
+  reais: number;
+  /** O A/B: leads e qualificados de cada site, pelo texto da linha do lead. */
+  porSite: Record<SiteDoAB, { leads: number; qualificados: number }>;
+}
+export const contagemGoogleVazia = (): ContagemGoogle => ({ leads: 0, qualificados: 0, calls: 0, fechadas: 0, reais: 0, porSite: { Evoluze: { leads: 0, qualificados: 0 }, Gustavo: { leads: 0, qualificados: 0 } } });
+/** Os números da última "Rodada automática: Google Ads" (null: o texto não traz). */
+export interface NumerosDaRodadaGoogle {
+  gasto: number | null;
+  cliques: number | null;
+  cpc: number | null;
+  leads: number | null;
+  qualificados: number | null;
+  cpl: number | null;
+}
+export interface DesempenhoGoogle {
+  hoje: ContagemGoogle;
+  d7: ContagemGoogle;
+  d30: ContagemGoogle;
+  total: ContagemGoogle;
+  ultima: RodadaAutomatica | null;
+  numeros: NumerosDaRodadaGoogle | null;
+  ultimoHoje: string | null;
+  /** Já passou das 10h (São Paulo) e o agente não gravou nada hoje. */
+  naoRodouHoje: boolean;
+}
+export function ehAgenteGoogle(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
+  const alvo = normalizarOrigem(AGENTE_GOOGLE);
+  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo));
+}
+export const ehRodadaDoGoogle = (texto: string) => /^rodada automatica\s*:\s*google( ads)?\b/.test(normalizarOrigem(texto.slice(0, 50)));
+/** O site do A/B citado no texto (o primeiro que aparecer), ou null. */
+export function siteDoTexto(texto: string): SiteDoAB | null {
+  const t = normalizarOrigem(texto.slice(texto.indexOf(":") + 1));
+  const e = t.search(/evoluze/);
+  const g = t.search(/gustavo/);
+  if (e < 0 && g < 0) return null;
+  return g < 0 || (e >= 0 && e < g) ? "Evoluze" : "Gustavo";
+}
+export function somarGoogle(c: ContagemGoogle, texto: string): boolean {
+  const m = /^(lead recebido|lead qualificado|call agendada|proposta fechada)\s*:/.exec(normalizarOrigem(texto.slice(0, 40)));
+  if (!m) return false;
+  const site = siteDoTexto(texto);
+  if (m[1] === "lead recebido") {
+    c.leads++;
+    if (site) c.porSite[site].leads++;
+  } else if (m[1] === "lead qualificado") {
+    c.qualificados++;
+    if (site) c.porSite[site].qualificados++;
+  } else if (m[1] === "call agendada") c.calls++;
+  else {
+    c.fechadas++;
+    c.reais += valorEmReais(texto.slice(texto.indexOf(":") + 1));
+  }
+  return true;
+}
+/** Número em português ("1.234,56", "2,10", "50") ou null. */
+function numeroPt(t: string | undefined): number | null {
+  if (!t) return null;
+  let v = t.replace(/[.,]$/, "");
+  if (/,\d{1,2}$/.test(v)) v = v.replace(/\./g, "").replace(",", ".");
+  else if (/\.\d{3}/.test(v)) v = v.replace(/\./g, "");
+  const n = Number(v.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+/** Lê gasto, cliques, CPC, leads, qualificados e CPL do texto da rodada ("gasto R$ 120,50", "35 cliques", "CPC: R$ 3,44"…). */
+export function lerRodadaGoogle(texto: string): NumerosDaRodadaGoogle {
+  const t = normalizarOrigem(texto);
+  const achar = (rotulos: string) => {
+    const depois = new RegExp(`\\b(?:${rotulos})\\b\\s*(?:[:=]|de)?\\s*(?:r\\$\\s*)?(\\d[\\d.,]*)`).exec(t);
+    if (depois) return numeroPt(depois[1]);
+    const antes = new RegExp(`(?:r\\$\\s*)?(\\d[\\d.,]*)\\s*(?:${rotulos})\\b`).exec(t);
+    return antes ? numeroPt(antes[1]) : null;
+  };
+  return { gasto: achar("gasto|gastos|investido|investimento"), cliques: achar("cliques|clique"), cpc: achar("cpc"), leads: achar("leads|lead"), qualificados: achar("qualificados|qualificado"), cpl: achar("cpl") };
+}
+
 // ---- Painel da sala Aquisição: o núcleo inteiro, somando todos os bonecos da sala
 export const META_DE_RESPOSTA_DA_SALA = 0.1;
-export type TipoNaSala = "envio" | "seguimento" | "resposta" | "call" | "fechada" | "perdida";
+export type TipoNaSala = "envio" | "seguimento" | "resposta" | "qualificada" | "call" | "fechada" | "perdida";
 export interface NumerosDaSala {
   envios: number;
   seguimento: number;
@@ -407,8 +494,12 @@ export interface NumerosDaSala {
   perdidas: number;
   /** Soma do "R$X/mês" das fechadas. */
   reais: number;
+  /** "PDF enviado:" e "Proposta enviada: … | PDF: sim". */
+  pdfs: number;
+  /** "Lead qualificado:" (Google Ads): respostas qualificadas. */
+  qualificadas: number;
 }
-export const numerosDaSalaVazios = (): NumerosDaSala => ({ envios: 0, seguimento: 0, respostas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0 });
+export const numerosDaSalaVazios = (): NumerosDaSala => ({ envios: 0, seguimento: 0, respostas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0, pdfs: 0, qualificadas: 0 });
 export const PERIODOS_DA_SALA = [
   { id: "hoje", nome: "Hoje", anterior: "ontem" },
   { id: "ontem", nome: "Ontem", anterior: "anteontem" },
@@ -433,9 +524,13 @@ export function diasDoPeriodo(periodo: PeriodoDaSala, agora: Date): { atual: [st
 /** O tipo do registro pelo começo do texto; null para rodadas, decisões e avisos. */
 export function tipoNaSala(texto: string): { tipo: TipoNaSala; quantos: number } | null {
   const t = normalizarOrigem(texto.slice(0, 40));
-  const m = /^(proposta enviada|abordagem enviada|convite enviado|convites enviados|mensagem enviada|pdf enviado|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:/.exec(t);
+  const m = /^(proposta enviada|abordagem enviada|convite enviado|convites enviados|mensagem enviada|pdf enviado|proposta respondida|lead recebido|lead qualificado|call agendada|proposta fechada|proposta perdida)\s*:/.exec(t);
   if (!m) return null;
   switch (m[1]) {
+    case "lead recebido":
+      return { tipo: "resposta", quantos: 1 };
+    case "lead qualificado":
+      return { tipo: "qualificada", quantos: 1 };
     case "convites enviados": {
       const n = /\d+/.exec(texto.slice(texto.indexOf(":") + 1));
       return { tipo: "envio", quantos: n ? Number(n[0]) : 1 };
@@ -460,9 +555,14 @@ export function tipoNaSala(texto: string): { tipo: TipoNaSala; quantos: number }
 export function somarNaSala(n: NumerosDaSala, texto: string): boolean {
   const t = tipoNaSala(texto);
   if (!t) return false;
-  if (t.tipo === "envio") n.envios += t.quantos;
-  else if (t.tipo === "seguimento") n.seguimento++;
-  else if (t.tipo === "resposta") n.respostas++;
+  if (t.tipo === "envio") {
+    n.envios += t.quantos;
+    if (/\|\s*pdf\s*:\s*sim\b/i.test(texto)) n.pdfs++;
+  } else if (t.tipo === "seguimento") {
+    n.seguimento++;
+    if (/^\s*pdf enviado/i.test(texto)) n.pdfs++;
+  } else if (t.tipo === "resposta") n.respostas++;
+  else if (t.tipo === "qualificada") n.qualificadas++;
   else if (t.tipo === "call") n.calls++;
   else if (t.tipo === "fechada") {
     n.fechadas++;
@@ -471,8 +571,14 @@ export function somarNaSala(n: NumerosDaSala, texto: string): boolean {
   return true;
 }
 export interface AgenteDaSala {
+  /** Única por linha: o id do boneco, ou "id:Workana" nas linhas por plataforma. */
+  chave: string;
   id: number;
   nome: string;
+  /** Só nas linhas por plataforma do Agente de Propostas. */
+  plataforma?: Plataforma | null;
+  /** Última "Caixa verificada:" da plataforma (data e hora), quando houver. */
+  ultimaCaixa?: string | null;
   /** Hora (HH:MM) do último registro de hoje, de qualquer tipo; null sem registro hoje. */
   ultimoHoje: string | null;
   periodos: Record<PeriodoDaSala, NumerosDaSala>;
@@ -489,17 +595,52 @@ export interface RegistroDaSala {
   quando: Date;
 }
 /** Soma os registros de todos os bonecos da sala, por período, no total e por agente. */
-export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
+export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string; porPlataforma?: boolean }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const limites = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, diasDoPeriodo(p.id, agora)])) as Record<PeriodoDaSala, ReturnType<typeof diasDoPeriodo>>;
   const dentro = (dia: string, [de, ate]: [string, string]) => dia >= de && dia <= ate;
   const periodos = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, { atual: numerosDaSalaVazios(), anterior: numerosDaSalaVazios() }])) as PainelDaAquisicao["periodos"];
-  const agentes = new Map<number, AgenteDaSala & { ultimoMs: number }>();
+  type Linha = AgenteDaSala & { ultimoMs: number; caixaMs: number };
+  const vazia = (b: { id: number; nome: string }, plataforma?: Plataforma | null): Linha => ({
+    chave: plataforma === undefined ? String(b.id) : `${b.id}:${plataforma ?? "sem"}`,
+    id: b.id,
+    nome: plataforma === undefined ? b.nome : `${b.nome} · ${plataforma ?? "sem plataforma"}`,
+    ...(plataforma === undefined ? {} : { plataforma, ultimaCaixa: null }),
+    ultimoHoje: null,
+    ultimoMs: 0,
+    caixaMs: 0,
+    periodos: Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, numerosDaSalaVazios()])) as Record<PeriodoDaSala, NumerosDaSala>,
+  });
+  // o Agente de Propostas vira uma linha por plataforma (e uma "sem plataforma" só se aparecer algo nela)
+  const linhas = new Map<string, Linha>();
+  const porPlataforma = new Map<number, { id: number; nome: string }>();
   for (const b of bonecos)
-    agentes.set(b.id, { id: b.id, nome: b.nome, ultimoHoje: null, ultimoMs: 0, periodos: Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, numerosDaSalaVazios()])) as Record<PeriodoDaSala, NumerosDaSala> });
+    if (b.porPlataforma) {
+      porPlataforma.set(b.id, b);
+      for (const pl of PLATAFORMAS) linhas.set(`${b.id}:${pl}`, vazia(b, pl));
+    } else linhas.set(String(b.id), vazia(b));
   const vistos = new Set<number>();
   for (const r of registros) {
-    const a = agentes.get(r.boneco);
+    const dividido = porPlataforma.get(r.boneco);
+    let a: Linha | undefined;
+    if (dividido) {
+      const pl = plataformaDoTexto(r.texto);
+      const chave = `${r.boneco}:${pl ?? "sem"}`;
+      a = linhas.get(chave);
+      if (!a && !pl && (tipoNaSala(r.texto) || /^\s*caixa verificada\s*:/i.test(r.texto))) linhas.set(chave, (a = vazia(dividido, null)));
+      if (!a) {
+        // um registro sem plataforma que não conta (decisão, aviso) ainda diz que o agente rodou hoje
+        if (dataIsoEmSaoPaulo(r.quando) === hojeIso) for (const p of PLATAFORMAS) {
+          const l = linhas.get(`${r.boneco}:${p}`)!;
+          if (r.quando.getTime() > l.ultimoMs) (l.ultimoMs = r.quando.getTime()), (l.ultimoHoje = formatarHora(r.quando));
+        }
+        continue;
+      }
+      if (/^\s*caixa verificada\s*:/i.test(r.texto) && r.quando.getTime() > a.caixaMs) {
+        a.caixaMs = r.quando.getTime();
+        a.ultimaCaixa = formatarDataHora(r.quando);
+      }
+    } else a = linhas.get(String(r.boneco));
     if (!a) continue;
     const dia = dataIsoEmSaoPaulo(r.quando);
     if (dia === hojeIso && r.quando.getTime() > a.ultimoMs) {
@@ -516,7 +657,7 @@ export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: st
       } else if (novo && dentro(dia, limites[p.id].anterior)) somarNaSala(periodos[p.id].anterior, r.texto);
     }
   }
-  return { periodos, agentes: [...agentes.values()].map(({ ultimoMs: _, ...a }) => a) };
+  return { periodos, agentes: [...linhas.values()].map(({ ultimoMs: _, caixaMs: __, ...a }) => a) };
 }
 
 // ---- Agente LinkedIn Parceiros
@@ -633,12 +774,16 @@ export interface NumerosDaPlataforma {
   estadoDaTaxa: EstadoDoTermometro;
   /** Só na 99Freelas: a meta de 100% das propostas com PDF (30 dias). */
   pdf: CorDeMeta | null;
+  /** Linhas "Caixa verificada:" contadas por período. */
+  caixas: { hoje: number; d7: number; d30: number };
 }
 export interface RodadaDaPlataforma {
   plataforma: Plataforma;
   ultima: RodadaAutomatica | null;
   /** Hora (HH:MM) do último registro de hoje desta plataforma (ou sem plataforma no texto); null sem registro hoje. */
   ultimoHoje: string | null;
+  /** A última "Caixa verificada:" desta plataforma (ou sem plataforma no texto). */
+  ultimaCaixa: { quando: string; texto: string } | null;
   /** Já passou das 10h (São Paulo) e o agente não gravou nada desta plataforma hoje. */
   naoRodouHoje: boolean;
 }
@@ -656,6 +801,9 @@ export interface DesempenhoDePropostas {
 /** A plataforma pelo texto do registro: "Workana" ou "99Freelas"; null se não diz. */
 export function plataformaDoTexto(texto: string): Plataforma | null {
   const t = normalizarOrigem(texto);
+  // primeiro, logo depois do prefixo ("Proposta enviada: Workana —")
+  const logo = /^[^:]{1,40}:\s*(workana|99 ?freelas?)\b/.exec(t);
+  if (logo) return logo[1] === "workana" ? "Workana" : "99Freelas";
   const w = t.search(/workana/);
   const n = t.search(/99 ?freelas?/);
   if (w < 0 && n < 0) return null;
@@ -1306,12 +1454,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const catorzeDias = dataIsoEmSaoPaulo(agora, -13);
   type Balde = { hoje: ContagemDePropostas; d7: ContagemDePropostas; d30: ContagemDePropostas; eventos: { tipo: "enviada" | "fecha"; chave: string }[] };
-  type DadosDoPainel = { baldes: Record<Plataforma | "Total", Balde>; porDia: Map<string, number>; rodadas: Partial<Record<Plataforma, RodadaAutomatica & { dia: string }>>; ultimoHoje: Partial<Record<Plataforma, string>> };
+  type DadosDoPainel = { baldes: Record<Plataforma | "Total", Balde>; porDia: Map<string, number>; rodadas: Partial<Record<Plataforma, RodadaAutomatica & { dia: string }>>; ultimoHoje: Partial<Record<Plataforma, string>>; caixas: Partial<Record<Plataforma, { quando: string; texto: string }>>; contaCaixas: Record<Plataforma | "Total", { hoje: number; d7: number; d30: number }> };
   const baldeVazio = (): Balde => ({ hoje: contagemVazia(), d7: contagemVazia(), d30: contagemVazia(), eventos: [] });
   const dadosDoPainel = new Map<number, DadosDoPainel>();
   const dadosDe = (id: number) => {
     let d = dadosDoPainel.get(id);
-    if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {}, ultimoHoje: {} }));
+    if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {}, ultimoHoje: {}, caixas: {}, contaCaixas: { Workana: { hoje: 0, d7: 0, d30: 0 }, "99Freelas": { hoje: 0, d7: 0, d30: 0 }, Total: { hoje: 0, d7: 0, d30: 0 } } }));
     return d;
   };
   /** Os registros do Agente Instagram, do mais novo para o mais velho; contados no fim (a resposta precisa da abordagem, mais velha). */
@@ -1320,6 +1468,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   /** Os registros de todos os bonecos (não arquivados) da sala Aquisição, para o painel da sala. */
   const registrosDaSala: RegistroDaSala[] = [];
+  const dadosDoGoogle = new Map<number, { hoje: ContagemGoogle; d7: ContagemGoogle; d30: ContagemGoogle; total: ContagemGoogle; ultima: (RodadaAutomatica & { numeros: NumerosDaRodadaGoogle }) | null; ultimoHoje: string | null }>();
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
@@ -1342,6 +1491,16 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           const diaDoRegistro = dataIsoEmSaoPaulo(quando);
           // o registro mais novo de hoje (vêm do mais novo para o mais velho) diz que o agente está rodando
           if (diaDoRegistro === hojeIso) for (const pl of plataforma ? [plataforma] : PLATAFORMAS) dp.ultimoHoje[pl] ??= formatarHora(quando);
+          if (/^\s*caixa verificada\s*:/i.test(texto)) {
+            const corpo = texto.slice(texto.indexOf(":") + 1).trim();
+            for (const pl of plataforma ? [plataforma] : PLATAFORMAS) dp.caixas[pl] ??= { quando: formatarDataHora(quando), texto: corpo };
+            for (const k of plataforma ? [plataforma, "Total" as const] : (["Total"] as const)) {
+              const c = dp.contaCaixas[k];
+              if (diaDoRegistro === hojeIso) c.hoje++;
+              if (ms >= semanaAtras) c.d7++;
+              if (ms >= agora.getTime() - 30 * DIA) c.d30++;
+            }
+          }
           if (ehRodadaAutomatica(texto)) {
             const corpo = texto.slice(texto.indexOf(":") + 1).trim();
             // uma rodada sem plataforma no texto vale para as duas
@@ -1360,6 +1519,21 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           if (diaDoRegistro >= catorzeDias) {
             const c = contagemVazia();
             if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
+          }
+        }
+        if (ehAgenteGoogle(b)) {
+          let dg = dadosDoGoogle.get(b.id);
+          if (!dg) dadosDoGoogle.set(b.id, (dg = { hoje: contagemGoogleVazia(), d7: contagemGoogleVazia(), d30: contagemGoogleVazia(), total: contagemGoogleVazia(), ultima: null, ultimoHoje: null }));
+          const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+          if (diaDoRegistro === hojeIso) dg.ultimoHoje ??= formatarHora(quando);
+          if (!dg.ultima && ehRodadaDoGoogle(texto)) {
+            const corpo = texto.slice(texto.indexOf(":") + 1).trim();
+            dg.ultima = { quando: formatarDataHora(quando), texto: corpo, problema: problemaNaRodada(corpo), numeros: lerRodadaGoogle(corpo) };
+          }
+          if (somarGoogle(dg.total, texto)) {
+            if (diaDoRegistro === hojeIso) somarGoogle(dg.hoje, texto);
+            if (ms >= semanaAtras) somarGoogle(dg.d7, texto);
+            if (ms >= agora.getTime() - 30 * DIA) somarGoogle(dg.d30, texto);
           }
         }
         if (ehAgenteInstagram(b)) registrosDoInstagram.set(b.id, [...(registrosDoInstagram.get(b.id) ?? []), { texto, ms, dia: dataIsoEmSaoPaulo(quando), quando }]);
@@ -1445,6 +1619,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
             taxa: bd.d30.enviadas ? bd.d30.respondidas / bd.d30.enviadas : null,
             estadoDaTaxa: estadoDaTaxa(bd.d30.enviadas, bd.d30.respondidas),
             pdf: nome === "99Freelas" ? estadoDoPdf(bd.d30) : null,
+            caixas: d.contaCaixas[nome],
           };
         };
         const total = d.baldes.Total;
@@ -1452,7 +1627,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           plataformas: [numeros("Workana"), numeros("99Freelas"), numeros("Total")],
           rodadas: PLATAFORMAS.map((pl) => {
             const r = d.rodadas[pl];
-            return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, ultimoHoje: d.ultimoHoje[pl] ?? null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !d.ultimoHoje[pl] };
+            return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, ultimoHoje: d.ultimoHoje[pl] ?? null, ultimaCaixa: d.caixas[pl] ?? null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !d.ultimoHoje[pl] };
           }),
           daSemana: total.d7.enviadas,
           estadoDoVolume: estadoDoVolume(total.d7.enviadas),
@@ -1483,6 +1658,19 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         };
         // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 aceites)
         b.termometro.estado = b.termometro.linkedin.estadoDaResposta;
+      }
+      if (ehAgenteGoogle(b)) {
+        const dg = dadosDoGoogle.get(b.id);
+        b.termometro.google = {
+          hoje: dg?.hoje ?? contagemGoogleVazia(),
+          d7: dg?.d7 ?? contagemGoogleVazia(),
+          d30: dg?.d30 ?? contagemGoogleVazia(),
+          total: dg?.total ?? contagemGoogleVazia(),
+          ultima: dg?.ultima ? { quando: dg.ultima.quando, texto: dg.ultima.texto, problema: dg.ultima.problema } : null,
+          numeros: dg?.ultima?.numeros ?? null,
+          ultimoHoje: dg?.ultimoHoje ?? null,
+          naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !dg?.ultimoHoje,
+        };
       }
       if (ehAgenteInstagram(b)) {
         const hoje = contagemInstagramVazia();
@@ -1545,7 +1733,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
   const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
   const ativos_ = bonecos.filter((b) => !b.arquivado && !virouCliente.has(b));
-  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição"), registrosDaSala, agora) : null;
+  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição").map((b) => ({ id: b.id, nome: b.nome, porPlataforma: ehBonecoDePropostas(b) })), registrosDaSala, agora) : null;
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,

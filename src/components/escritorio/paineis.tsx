@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type DesempenhoGoogle, type ContagemGoogle, SITES_DO_AB, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -325,6 +325,7 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
     { nome: "Fechadas", f: (p) => p.d30.fechadas, dado: "fechadas" },
     { nome: "R$ fechado/mês", f: (p) => reais(p.d30.reais), dado: "reais" },
     { nome: "Em aberto", f: (p) => p.emAberto, dado: "em-aberto" },
+    { nome: "Caixas verificadas 30 dias", f: (p) => p.caixas.d30, dado: "caixas" },
     {
       nome: "Taxa de resposta",
       f: (p) => (
@@ -351,6 +352,9 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
               <p>Nenhuma “Rodada automática:” ainda.</p>
             )}
             <EstadoDeHoje ultimoHoje={r.ultimoHoje} naoRodouHoje={r.naoRodouHoje} />
+            <p className="pd-caixa" data-caixa-de={r.plataforma}>
+              <span>Última checagem de caixa:</span> {r.ultimaCaixa ? <><strong>{r.ultimaCaixa.quando}</strong> · {r.ultimaCaixa.texto}</> : "nenhuma “Caixa verificada:” ainda."}
+            </p>
           </div>
         ))}
       </div>
@@ -405,6 +409,121 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
           ))}
         </div>
       </figure>
+    </section>
+  );
+}
+
+/** O painel do Agente Google Ads: a última rodada com os números dela, Hoje | 7 dias | 30 dias | Total e o placar do A/B. */
+function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
+  const colunas: { nome: string; c: ContagemGoogle }[] = [
+    { nome: "Hoje", c: d.hoje },
+    { nome: "7 dias", c: d.d7 },
+    { nome: "30 dias", c: d.d30 },
+    { nome: "Total", c: d.total },
+  ];
+  const inteiros = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  const centavos = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+  const num = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-BR"));
+  const linhas: { nome: string; dado: string; f: (c: ContagemGoogle) => ReactNode }[] = [
+    { nome: "Leads", dado: "leads", f: (c) => c.leads },
+    { nome: "Qualificados", dado: "qualificados", f: (c) => c.qualificados },
+    { nome: "Calls", dado: "calls", f: (c) => c.calls },
+    { nome: "Fechadas", dado: "fechadas", f: (c) => c.fechadas },
+    { nome: "R$ fechado/mês", dado: "reais", f: (c) => inteiros(c.reais) },
+  ];
+  const r = d.ultima;
+  const n = d.numeros;
+  const placar = (c: ContagemGoogle) => {
+    const [e, g] = [c.porSite.Evoluze, c.porSite.Gustavo];
+    if (!e.leads && !g.leads) return "sem leads ainda";
+    if (e.qualificados !== g.qualificados) return `${e.qualificados > g.qualificados ? "Evoluze" : "Gustavo"} na frente em qualificados`;
+    if (e.leads !== g.leads) return `${e.leads > g.leads ? "Evoluze" : "Gustavo"} na frente em leads`;
+    return "empate";
+  };
+  return (
+    <section className="pb-desempenho pd-linkedin" data-desempenho data-google>
+      <div className="pd-rodadas">
+        <div className="pd-rodada" data-rodada={r ? (r.problema ? "problema" : "ok") : "nenhuma"} data-rodada-de="Google Ads">
+          <p className="pd-titulo">Última rodada · Google Ads</p>
+          {r ? (
+            <p>
+              <strong>{r.quando}</strong> · {r.texto}
+            </p>
+          ) : (
+            <p>Nenhuma “Rodada automática: Google Ads” ainda.</p>
+          )}
+          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
+        </div>
+      </div>
+
+      <dl className="pd-numeros-google" data-numeros-google>
+        {[
+          ["Gasto", centavos(n?.gasto ?? null)],
+          ["Cliques", num(n?.cliques ?? null)],
+          ["CPC", centavos(n?.cpc ?? null)],
+          ["Leads", num(n?.leads ?? null)],
+          ["Qualificados", num(n?.qualificados ?? null)],
+          ["CPL", centavos(n?.cpl ?? null)],
+        ].map(([rotulo, valor]) => (
+          <div key={rotulo} data-numero={rotulo}>
+            <dt>{rotulo}</dt>
+            <dd>{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="pd-nota">Números da última rodada, como vieram no texto (— quando a rodada não traz).</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Indicador" />
+            {colunas.map((c) => (
+              <th key={c.nome} scope="col">
+                {c.nome}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.dado} data-linha={l.dado}>
+              <th scope="row">{l.nome}</th>
+              {colunas.map((c) => (
+                <td key={c.nome}>{l.f(c.c)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <section className="pd-ab" data-placar-ab aria-label="Placar do A/B">
+        <p className="pd-titulo">Placar do A/B · Evoluze x Gustavo</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Site</th>
+              <th scope="col">Leads 7d</th>
+              <th scope="col">Qualif. 7d</th>
+              <th scope="col">Leads</th>
+              <th scope="col">Qualif.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SITES_DO_AB.map((site) => (
+              <tr key={site} data-site={site}>
+                <th scope="row">{site}</th>
+                <td>{d.d7.porSite[site].leads}</td>
+                <td>{d.d7.porSite[site].qualificados}</td>
+                <td>{d.total.porSite[site].leads}</td>
+                <td>{d.total.porSite[site].qualificados}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="pd-nota" data-placar-resumo>
+          No total: {placar(d.total)}. O site vem do texto de “Lead recebido:” e “Lead qualificado:” (Evoluze ou Gustavo).
+        </p>
+      </section>
     </section>
   );
 }
@@ -632,7 +751,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
-      {boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
+      {boneco.termometro?.google ? <PainelDoGoogle d={boneco.termometro.google} /> : boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}
