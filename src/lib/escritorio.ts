@@ -240,6 +240,8 @@ export interface ContagemDePropostas {
   perdidas: number;
   /** Soma do valor mensal (R$) das "Proposta fechada:". */
   reais: number;
+  /** "Proposta enviada:" com " | PDF: sim" no texto, mais as linhas "PDF enviado:". */
+  comPdf: number;
 }
 export type EstadoDoTermometro = "aprendendo" | "verde" | "amarelo" | "vermelho";
 export interface Termometro {
@@ -275,6 +277,13 @@ export interface DesempenhoDePropostas {
   ultimaRodada: RodadaAutomatica | null;
   /** Já passou das 10h (São Paulo) e não houve rodada hoje. */
   naoRodouHoje: boolean;
+  /** Só no 99 Freela: a meta de 100% das propostas com PDF. */
+  metaDePdf: boolean;
+}
+
+/** A cor do PDF no 99 Freela: verde com todas as enviadas com PDF, vermelho abaixo; null sem envios. */
+export function estadoDoPdf(c: ContagemDePropostas): CorDeMeta | null {
+  return c.enviadas ? (c.comPdf >= c.enviadas ? "verde" : "vermelho") : null;
 }
 export const META_DE_RESPOSTA = 0.1;
 export const META_DE_VOLUME = 5;
@@ -340,7 +349,7 @@ export function contarEmAberto(eventos: { tipo: "enviada" | "fecha"; chave: stri
 export const FRASE_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "Vale manter", amarelo: "Ajustar", vermelho: "Rever ou pausar", aprendendo: "Ainda aprendendo" };
 export const NOME_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho", aprendendo: "aprendendo" };
 
-export const contagemVazia = (): ContagemDePropostas => ({ enviadas: 0, respondidas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0 });
+export const contagemVazia = (): ContagemDePropostas => ({ enviadas: 0, respondidas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0, comPdf: 0 });
 
 /** Lê "R$ 1.500", "R$ 1.500,00" ou "R$ 1500.50"; 0 sem valor. */
 export function valorEmReais(texto: string): number {
@@ -356,12 +365,16 @@ export function valorEmReais(texto: string): number {
 
 /** Soma um registro na contagem, se o texto começa com um dos marcadores das propostas. */
 export function somarProposta(c: ContagemDePropostas, texto: string): boolean {
-  const m = /^(proposta enviada|convites enviados|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:/.exec(normalizarOrigem(texto.slice(0, 40)));
+  const m = /^(proposta enviada|convites enviados|proposta respondida|call agendada|proposta fechada|proposta perdida|pdf enviado)\s*:/.exec(normalizarOrigem(texto.slice(0, 40)));
   if (!m) return false;
   const resto = texto.slice(texto.indexOf(":") + 1);
   switch (m[1]!.toLowerCase()) {
     case "proposta enviada":
       c.enviadas++;
+      if (/\|\s*pdf\s*:\s*sim\b/i.test(resto)) c.comPdf++;
+      break;
+    case "pdf enviado":
+      c.comPdf++;
       break;
     case "convites enviados": {
       const n = /\d+/.exec(resto);
@@ -975,6 +988,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           }),
           ultimaRodada: rodada ? { quando: rodada.quando, texto: rodada.texto, problema: rodada.problema } : null,
           naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && rodada?.dia !== hojeIso,
+          metaDePdf: /99 ?freela/.test(normalizarOrigem([b.nome, ...b.origens].join(" "))),
         };
         // na cabeça: a cor pela taxa de resposta
         b.termometro.estado = b.termometro.desempenho.estadoDaTaxa;

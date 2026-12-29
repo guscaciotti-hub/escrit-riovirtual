@@ -2781,3 +2781,16 @@ button.gs-nome {
   color: var(--color-tinta-suave);
   line-height: 1.3;
 }
+.pb-desempenho td small,
+.pb-desempenho th small {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+}
+.pb-desempenho td[data-pdf="verde"],
+.pb-desempenho td[data-pdf="verde"] small {
+  color: #3ecf8e;
+}
+.pb-desempenho td[data-pdf="vermelho"],
+.pb-desempenho td[data-pdf="vermelho"] small {
+  color: #ff8a8d;
+}

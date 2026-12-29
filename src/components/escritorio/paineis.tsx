@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, estadoDoPdf, type ContagemDePropostas, type DesempenhoDePropostas, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -349,6 +349,17 @@ function PainelDeDesempenho({ t, d }: { t: Termometro; d: DesempenhoDePropostas 
               <td>{f(t.d30)}</td>
             </tr>
           ))}
+          <tr data-com-pdf>
+            <th scope="row">Com PDF{d.metaDePdf && <small> · meta 100%</small>}</th>
+            {[d.hoje, t.d7, t.d30].map((c, i) => {
+              const cor = d.metaDePdf ? estadoDoPdf(c) : null;
+              return (
+                <td key={i} data-pdf={cor ?? undefined}>
+                  {c.comPdf} <small>({c.enviadas ? `${Math.round((c.comPdf / c.enviadas) * 100)}%` : "—"})</small>
+                </td>
+              );
+            })}
+          </tr>
         </tbody>
       </table>
 

@@ -97,3 +97,15 @@ describe("origens com vírgula", () => {
     expect(o).toEqual(expect.arrayContaining(["99 freela, up work propostas", "agente 99 freela"]));
   });
 });
+
+describe("com PDF", () => {
+  it("conta “| PDF: sim” nas enviadas e as linhas “PDF enviado:”; meta de 100% só no 99 Freela", async () => {
+    const { contagemVazia, somarProposta, estadoDoPdf } = await import("@/lib/escritorio");
+    const c = contagemVazia();
+    for (const t of ["Proposta enviada: 99Freelas — Site — R$ 900 | PDF: sim", "Proposta enviada: 99Freelas — App — R$ 1.500 | PDF: não", "PDF enviado: App", "Proposta enviada: 99Freelas — Loja — R$ 700"]) somarProposta(c, t);
+    expect([c.enviadas, c.comPdf]).toEqual([3, 2]);
+    expect(estadoDoPdf(c)).toBe("vermelho");
+    expect(estadoDoPdf({ ...c, comPdf: 3 })).toBe("verde");
+    expect(estadoDoPdf(contagemVazia())).toBeNull();
+  });
+});

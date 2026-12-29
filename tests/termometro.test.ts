@@ -11,7 +11,7 @@ describe("termômetro de performance da Aquisição", () => {
   it("conta pelo começo do texto, soma convites e o valor fechado", () => {
     const c = contagemVazia();
     for (const t of ["Proposta enviada: site", "Convites enviados: 12 no LinkedIn", "proposta respondida: pediu ajuste", "Call agendada: quinta", "Proposta fechada: landing, R$ 1.500,00/mês", "Proposta perdida: preço", "Outra coisa: x"]) somarProposta(c, t);
-    expect(c).toEqual({ enviadas: 13, respondidas: 1, calls: 1, fechadas: 1, perdidas: 1, reais: 1500 });
+    expect(c).toEqual({ enviadas: 13, respondidas: 1, calls: 1, fechadas: 1, perdidas: 1, reais: 1500, comPdf: 0 });
     expect([valorEmReais("R$ 1.500"), valorEmReais("R$1500.50"), valorEmReais("R$ 2.000,5"), valorEmReais("sem valor")]).toEqual([1500, 1500.5, 2000.5, 0]);
   });
 
