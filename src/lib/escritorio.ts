@@ -97,6 +97,10 @@ export interface Boneco {
   quadro: Quadro2027 | null;
   totalRegistros: number;
   totalPendencias: number;
+  /** Salas em que ele também senta, como convidado (não conta nas placas, na cor da sala nem no reator). */
+  convidadoEm: string[];
+  /** Arquivado: some do mapa e das contas, mas os registros continuam dele. */
+  arquivado: boolean;
   /** Os últimos registros, até 5, do mais novo para o mais velho. */
   ultimos: RegistroCurto[];
   /** As pendências, até 5, das mais novas para as mais velhas. */
@@ -116,7 +120,17 @@ export interface BlocoDoEscritorio {
 }
 
 export type LeituraEscritorio =
-  | { ok: true; bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; ligacoes: LigacaoEntreSalas[]; placas: PlacaDaSala[]; lidoEmHora: string }
+  | {
+      ok: true;
+      /** Só os ativos (sem os arquivados). */
+      bonecos: Boneco[];
+      arquivados: Boneco[];
+      blocos: BlocoDoEscritorio[];
+      semDono: RegistroCurto[];
+      ligacoes: LigacaoEntreSalas[];
+      placas: PlacaDaSala[];
+      lidoEmHora: string;
+    }
   | { ok: false; falha: FalhaGeral };
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -278,7 +292,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
   const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
-      select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem",
+      select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
       limit: 500,
     }),
@@ -335,6 +349,10 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       quadro: null,
       totalRegistros: 0,
       totalPendencias: 0,
+      convidadoEm: Array.isArray(p.salas_convidado)
+        ? [...new Set(p.salas_convidado.filter((x): x is string => typeof x === "string" && (SALAS_DO_ESCRITORIO as readonly string[]).includes(x) && x !== p.sala))]
+        : [],
+      arquivado: p.arquivado === true,
       ultimos: [],
       pendencias: [],
     };
@@ -385,8 +403,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       const q = typeof sala_id === "number" ? quadroDaSala.get(sala_id) : undefined;
       if (q && curto.tipo === "decisao" && q.decisoes.length < 10) q.decisoes.push(curto);
       for (const b of deles) {
-        if (quando.getTime() >= semanaAtras) contar(daSemana, b.sala, id);
-        if (curto.tipo === "pendencia") contar(pendenciasDaSala, b.sala, id);
+        if (!b.arquivado && quando.getTime() >= semanaAtras) contar(daSemana, b.sala, id);
+        if (!b.arquivado && curto.tipo === "pendencia") contar(pendenciasDaSala, b.sala, id);
         b.totalRegistros++;
         if (!ultimoDe.has(b.id)) ultimoDe.set(b.id, quando.getTime());
         if (b.ultimos.length < NO_PAINEL) b.ultimos.push(curto);
@@ -409,7 +427,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
 
   const contagens = new Map<string, ContagemDaSala>(SALAS_DO_ESCRITORIO.map((s) => [s, { registrosDaSemana: daSemana.get(s)?.size ?? 0, pendencias: pendenciasDaSala.get(s)?.size ?? 0 }]));
   const listaDeLeads = leads.ok ? leads.valor : null;
-  const placas = montarPlacas(bonecos, contagens, {
+  const ativos_ = bonecos.filter((b) => !b.arquivado);
+  const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
     clientesAtivos: ativos.ok ? ativos.valor.length : null,
@@ -440,5 +459,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     }
 
   const listaDeBlocos = [...nomeDoBloco].map(([id, nome]) => ({ id, nome }));
-  return { ok: true, bonecos, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado), blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
 }

@@ -122,7 +122,7 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
   const [blocosLidos, salas, participantes, registros, clientes, faturas, leads, conexoesLidas] = await Promise.all([
     lerLinhas(acesso, "cerebro_blocos", { select: "id,nome,ordem", order: "ordem.asc,id.asc", limit: 50 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome,bloco_id", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
-    lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat", order: "ordem.asc,id.asc", limit: 500 }),
+    lerLinhas(acesso, "cerebro_participantes", { select: "nome,sala,mesa,bloco_id,origem,status,url_chat,arquivado", order: "ordem.asc,id.asc", limit: 500 }),
     lerLinhas(acesso, "cerebro_registros", { select: "id,sala_id,origem,bloco,tipo,texto,created_at", order: "created_at.desc,id.desc", limit: 5000 }),
     lerLinhas(acesso, "clientes", { select: "valor_mensal", filtros: { status: "eq.ativo" }, order: "nome.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
@@ -177,7 +177,9 @@ export async function lerReator(acesso: AcessoBanco, agora: Date): Promise<Leitu
   const blocoDaOrigem = new Map<string, number>();
   const frentes = new Map<string, FrenteDaIncubadora>();
   if (participantes.ok)
-    for (const { nome, sala, mesa, bloco_id, origem, status, url_chat } of participantes.valor) {
+    for (const { nome, sala, mesa, bloco_id, origem, status, url_chat, arquivado } of participantes.valor) {
+      // arquivado não aparece no reator (os registros dele continuam contando pela origem, como os sem dono)
+      if (arquivado === true) continue;
       if (typeof nome !== "string" || typeof bloco_id !== "number") continue;
       const bloco = blocos.get(bloco_id);
       if (!bloco) continue;

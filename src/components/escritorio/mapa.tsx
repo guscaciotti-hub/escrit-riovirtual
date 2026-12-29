@@ -34,31 +34,44 @@ export interface Sentado {
   olhaParaCima: boolean;
   /** Linha da folha de bonecos (a aparência). */
   linha: number;
+  /** Sentado como convidado nesta sala (a sala principal dele é outra). */
+  convidado?: boolean;
 }
+
+/** Cada boneco na sala dele e, como convidado, nas salas para onde foi chamado. */
+function ocupantes(bonecos: Boneco[]): { boneco: Boneco; sala: string; convidado: boolean }[] {
+  const lista = bonecos.map((boneco) => ({ boneco, sala: boneco.sala, convidado: false }));
+  for (const b of bonecos) for (const sala of b.convidadoEm ?? []) if (sala !== b.sala) lista.push({ boneco: b, sala, convidado: true });
+  return lista;
+}
+
+const chaveDe = (s: Sentado) => (s.convidado ? `${s.boneco.id}@${s.lugar.sala}` : String(s.boneco.id));
 
 /** Quantos bonecos há em cada sala: é o que a planta usa para pôr uma mesa para cada um. */
 export function contarPorSala(bonecos: Boneco[]): Record<string, number> {
   const quantos: Record<string, number> = {};
-  for (const b of bonecos) quantos[b.sala] = (quantos[b.sala] ?? 0) + 1;
+  for (const o of ocupantes(bonecos)) quantos[o.sala] = (quantos[o.sala] ?? 0) + 1;
   return quantos;
 }
 
 /** Cada participante na próxima mesa livre da sala dele, na ordem do banco. Quem não cabe fica de fora do mapa. */
 export function sentarBonecos(bonecos: Boneco[], linhasDaFolha: number, lugares: Lugar[]): { sentados: Sentado[]; semMesa: Map<string, number> } {
-  const porSala = new Map<string, Boneco[]>();
-  for (const b of bonecos) porSala.set(b.sala, [...(porSala.get(b.sala) ?? []), b]);
+  // os principais primeiro, os convidados depois
+  const porSala = new Map<string, { boneco: Boneco; convidado: boolean }[]>();
+  for (const o of ocupantes(bonecos).sort((a, b) => Number(a.convidado) - Number(b.convidado))) porSala.set(o.sala, [...(porSala.get(o.sala) ?? []), o]);
   const usados = new Map<string, number>();
   const sentados: Sentado[] = [];
   let outros = 0;
   for (const lugar of lugares) {
     const sala = lugar.sala;
     const k = usados.get(sala) ?? 0;
-    const boneco = porSala.get(sala)?.[k];
+    const ocupante = porSala.get(sala)?.[k];
     usados.set(sala, k + 1);
-    if (!boneco) continue;
+    if (!ocupante) continue;
+    const { boneco, convidado } = ocupante;
     // você (CEO) é a primeira linha da folha; os outros se revezam nas demais, vizinhos nunca iguais
     const linha = sala === "CEO" || linhasDaFolha < 2 ? 0 : 1 + (outros++ % (linhasDaFolha - 1));
-    sentados.push({ boneco, lugar, olhaParaCima: lugar.olhaParaCima, linha });
+    sentados.push({ boneco, lugar, olhaParaCima: lugar.olhaParaCima, linha, ...(convidado ? { convidado: true } : {}) });
   }
   const semMesa = new Map<string, number>();
   for (const [sala, lista] of porSala) {
@@ -85,7 +98,9 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido, largura, altura }: { s: S
     <button
       type="button"
       className="boneco"
-      data-boneco={boneco.id}
+      data-boneco={s.convidado ? undefined : boneco.id}
+      data-boneco-convidado={s.convidado ? boneco.id : undefined}
+      data-convidado={s.convidado || undefined}
       data-sinal={boneco.sinal ?? undefined}
       data-saude={boneco.saude}
       data-desempenho={boneco.desempenho ?? undefined}
@@ -95,7 +110,7 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido, largura, altura }: { s: S
         e.stopPropagation();
         aoTocar(boneco);
       }}
-      aria-label={eu ? `${boneco.nome}, minha mesa: abrir o painel geral` : `${boneco.nome}, ${boneco.sala}${boneco.mesa ? `, mesa ${boneco.mesa}` : ""}: ${textoDoSinal(boneco)}`}
+      aria-label={eu && !s.convidado ? `${boneco.nome}, minha mesa: abrir o painel geral` : s.convidado ? `${boneco.nome}, convidado na sala ${lugar.sala} (sala principal: ${boneco.sala})` : `${boneco.nome}, ${boneco.sala}${boneco.mesa ? `, mesa ${boneco.mesa}` : ""}: ${textoDoSinal(boneco)}`}
     >
       <span className="boneco-corpo" aria-hidden="true" />
       {(boneco.sinal === "atencao" || boneco.sinal === "parado") && (
@@ -133,9 +148,18 @@ function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: 
 function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const { boneco, lugar } = s;
   return (
-    <span className="boneco-rotulo" data-rotulo={boneco.id} data-saude={boneco.saude} title={boneco.nome} style={{ left: pct(lugar.x + T / 2, largura), top: pct(lugar.y, altura) }}>
+    <span
+      className="boneco-rotulo"
+      data-rotulo={s.convidado ? undefined : boneco.id}
+      data-rotulo-convidado={s.convidado ? boneco.id : undefined}
+      data-convidado={s.convidado || undefined}
+      data-saude={boneco.saude}
+      title={s.convidado ? `${boneco.nome} (convidado)` : boneco.nome}
+      style={{ left: pct(lugar.x + T / 2, largura), top: pct(lugar.y, altura) }}
+    >
       <i aria-hidden="true" />
       {boneco.nome}
+      {s.convidado && <em className="rotulo-convidado">convidado</em>}
     </span>
   );
 }
@@ -143,14 +167,20 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
 const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
 /** O nome da sala, com o "i" que explica a cor, e a placa de números na porta. */
-function PlacasDaSala({ sala, placa, largura, altura, sobra }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number }) {
+function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void }) {
   const [aberta, setAberta] = useState(false);
   return (
     <>
       <span className="sala-luz" data-sala-luz={sala.sala} data-saude={placa?.saude} aria-hidden="true" style={{ left: pct(sala.x, largura), top: pct(sala.y, altura), width: pct(sala.largura, largura), height: pct(sala.altura, altura) }} />
       <span className="placa" data-sala={sala.sala} data-saude={placa?.saude} style={{ left: pct(sala.x + T * 0.6, largura), top: pct(sala.y + T * 0.15, altura) }}>
         <i className="placa-luz" aria-hidden="true" />
-        {sala.sala}
+        {aoGerenciar && sala.sala !== "Reunião" ? (
+          <button type="button" className="placa-nome" data-gerenciar={sala.sala} title={`Gerenciar a sala ${sala.sala}`} onClick={(e) => (e.stopPropagation(), aoGerenciar(sala.sala))}>
+            {sala.sala}
+          </button>
+        ) : (
+          sala.sala
+        )}
         {sobra ? <small> +{sobra} sem mesa</small> : null}
         {placa && (
           <button type="button" className="placa-info" aria-expanded={aberta} aria-label={`Por que a sala ${sala.sala} está ${NOME_DA_SAUDE[placa.saude]}`} onClick={(e) => (e.stopPropagation(), setAberta(!aberta))}>
@@ -200,6 +230,7 @@ export function Mapa({
   escolhido = null,
   naReuniao = [],
   aoTocarMesa,
+  aoGerenciar,
 }: {
   bonecos: Boneco[];
   ligacoes: LigacaoEntreSalas[];
@@ -209,6 +240,8 @@ export function Mapa({
   /** Ids de quem está sentado na mesa da Reunião agora (a moderadora primeiro). */
   naReuniao?: number[];
   aoTocarMesa?: () => void;
+  /** Tocar no nome de uma sala abre o painel Gerenciar sala. */
+  aoGerenciar?: (sala: string) => void;
 }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
@@ -226,7 +259,7 @@ export function Mapa({
     // durante uma reunião, os convocados saem da mesa deles e sentam em volta da mesa grande
     const ids = chaveDaReuniao ? chaveDaReuniao.split(",").map(Number) : [];
     const sentados = r.sentados.map((s) => {
-      const k = ids.indexOf(s.boneco.id);
+      const k = s.convidado ? -1 : ids.indexOf(s.boneco.id);
       const lugar = k >= 0 ? planta.reuniao.lugares[k] : undefined;
       return lugar ? { ...s, lugar, olhaParaCima: lugar.olhaParaCima } : s;
     });
@@ -363,14 +396,14 @@ export function Mapa({
           {estado === "pronto" && (
             <>
               <div className="mapa-bonecos mapa-bonecos-baixo">
-                {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
+                {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
               </div>
               <div className="mapa-bonecos mapa-bonecos-cima">
-                {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={s.boneco.id} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
+                {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
               </div>
               <div className="mapa-rotulos" aria-hidden="true">
                 {sentados.map((s) => (
-                  <NomeDoBoneco key={s.boneco.id} s={s} largura={LARGURA} altura={ALTURA} />
+                  <NomeDoBoneco key={chaveDe(s)} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
               </div>
             </>
@@ -397,7 +430,7 @@ export function Mapa({
                 />
               )}
               {planta.salas.map((s) => (
-                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} />
+                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} />
               ))}
             </>
           )}

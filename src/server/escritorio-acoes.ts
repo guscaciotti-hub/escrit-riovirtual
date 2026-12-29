@@ -86,6 +86,9 @@ export interface CadastroDoBoneco {
   blocoId: number | null;
   /** Os nomes de origem, separados por vírgula. */
   origem: string;
+  /** Só ao criar: o link do chat e o status inicial (padrão: ideia). */
+  link?: string;
+  status?: Etapa;
 }
 
 function conferirCadastro(c: CadastroDoBoneco): { erro: string } | { linha: Record<string, unknown> } {
@@ -111,8 +114,12 @@ export async function criarBoneco(cadastro: CadastroDoBoneco): Promise<Resultado
   if (typeof banco === "string") return { ok: false, erro: banco };
   const conferido = conferirCadastro(cadastro);
   if ("erro" in conferido) return { ok: false, erro: conferido.erro };
+  const link = curto(cadastro.link, 2000);
+  if (link && !/^https?:\/\/[^\s]+$/i.test(link)) return { ok: false, erro: "O link do chat precisa começar com https://" };
+  const status = cadastro.status === undefined ? "ideia" : cadastro.status;
+  if (!(ETAPAS as readonly unknown[]).includes(status)) return { ok: false, erro: "Escolha o status." };
   const ordem = await proximaOrdem(banco, String(conferido.linha.sala));
-  const escrita = await inserir(banco, "cerebro_participantes", { ...conferido.linha, ordem, status: "ideia", atualizado_em: new Date().toISOString() });
+  const escrita = await inserir(banco, "cerebro_participantes", { ...conferido.linha, ordem, status, url_chat: link || null, atualizado_em: new Date().toISOString() });
   if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
   refresh();
   return { ok: true };
@@ -145,6 +152,75 @@ export async function tirarBoneco(id: number): Promise<Resultado> {
   if (typeof banco === "string") return { ok: false, erro: banco };
   if (!idValido(id)) return { ok: false, erro: "Boneco inválido." };
   const escrita = await apagar(banco, "cerebro_participantes", id);
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+const salaValida = (v: unknown): v is string => (SALAS_DO_ESCRITORIO as readonly unknown[]).includes(v);
+
+async function lerSalas(banco: AcessoBanco, id: number): Promise<{ sala: string; convidado: string[] } | null> {
+  const lido = await lerLinhas(banco, "cerebro_participantes", { select: "id,sala,salas_convidado", filtros: { id: `eq.${id}` }, order: "id.asc", limit: 1 });
+  const p = lido.ok ? lido.valor[0] : undefined;
+  if (!p || typeof p.sala !== "string") return null;
+  const convidado = Array.isArray(p.salas_convidado) ? p.salas_convidado.filter((x): x is string => typeof x === "string") : [];
+  return { sala: p.sala, convidado };
+}
+
+/** Senta o boneco também nesta sala, como convidado. Os registros continuam contando só na sala principal. */
+export async function convidarParaSala(id: number, sala: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id) || !salaValida(sala)) return { ok: false, erro: "Sala inválida." };
+  const atual = await lerSalas(banco, id);
+  if (!atual) return { ok: false, erro: "Não achei esse boneco." };
+  if (atual.sala === sala) return { ok: false, erro: "Esta já é a sala principal dele." };
+  if (atual.convidado.includes(sala)) return { ok: true };
+  const escrita = await alterar(banco, "cerebro_participantes", id, { salas_convidado: [...atual.convidado, sala], atualizado_em: new Date().toISOString() });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Tira o convidado desta sala. Na sala principal não se tira: muda de sala ou arquiva. */
+export async function tirarDaSala(id: number, sala: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id) || !salaValida(sala)) return { ok: false, erro: "Sala inválida." };
+  const atual = await lerSalas(banco, id);
+  if (!atual) return { ok: false, erro: "Não achei esse boneco." };
+  if (atual.sala === sala) return { ok: false, erro: "Esta é a sala principal dele: mova para outra sala ou arquive." };
+  const escrita = await alterar(banco, "cerebro_participantes", id, { salas_convidado: atual.convidado.filter((s) => s !== sala), atualizado_em: new Date().toISOString() });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Muda a sala principal; se ele era convidado na sala nova, deixa de ser. Vai para a última mesa. */
+export async function moverParaSala(id: number, sala: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id) || !salaValida(sala)) return { ok: false, erro: "Sala inválida." };
+  const atual = await lerSalas(banco, id);
+  if (!atual) return { ok: false, erro: "Não achei esse boneco." };
+  if (atual.sala === sala) return { ok: true };
+  const escrita = await alterar(banco, "cerebro_participantes", id, {
+    sala,
+    ordem: await proximaOrdem(banco, sala),
+    salas_convidado: atual.convidado.filter((s) => s !== sala),
+    atualizado_em: new Date().toISOString(),
+  });
+  if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/** Arquiva (some do mapa e das contas, os registros continuam dele) ou restaura. */
+export async function arquivarBoneco(id: number, arquivado: boolean): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!idValido(id) || typeof arquivado !== "boolean") return { ok: false, erro: "Boneco inválido." };
+  const escrita = await alterar(banco, "cerebro_participantes", id, { arquivado, atualizado_em: new Date().toISOString() });
   if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
   refresh();
   return { ok: true };

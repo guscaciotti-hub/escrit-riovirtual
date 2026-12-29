@@ -877,7 +877,8 @@
 
 /* Cores de status: só em selos, bolinhas e na luz de cada sala. */
 .mapa,
-.escritorio-legenda {
+.escritorio-legenda,
+.escritorio-lateral {
   --saude-verde: #43c88a;
   --saude-amarelo: #e7b733;
   --saude-vermelho: #ff6b5f;
@@ -1898,4 +1899,220 @@
   .escritorio.com-reuniao {
     padding-right: calc(min(420px, 100%) + 16px);
   }
+}
+
+/* ------------------------------------- convidados e Gerenciar sala */
+.boneco[data-convidado] {
+  opacity: 0.5;
+}
+.boneco[data-convidado]:hover,
+.boneco[data-convidado]:focus-visible {
+  opacity: 0.8;
+}
+.boneco-rotulo[data-convidado] {
+  max-width: 8cqw;
+  opacity: 0.75;
+  border: 1px dashed rgb(169 199 255 / 45%);
+}
+.rotulo-convidado {
+  flex: none;
+  margin-left: 0.2em;
+  padding: 0 0.3em;
+  border-radius: 3px;
+  background: rgb(169 199 255 / 18%);
+  color: #a9c7ff;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 0.85em;
+}
+.placa-nome {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  text-decoration: underline dotted rgb(169 199 255 / 55%);
+  text-underline-offset: 0.2em;
+}
+.placa-nome:hover,
+.placa-nome:focus-visible {
+  color: #a9c7ff;
+}
+.painel-sala {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+.gs-lista {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gs-lista li {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-linha);
+  border-radius: 10px;
+  background: var(--color-fundo);
+}
+.gs-nome {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-tinta);
+  font: 500 14px var(--fonte-texto);
+  text-align: left;
+}
+button.gs-nome {
+  cursor: pointer;
+}
+.gs-nome small {
+  grid-column: 2;
+  color: var(--color-tinta-suave);
+  font-size: 12px;
+}
+.gs-nome:not(:has(.bolinha)) small {
+  grid-column: 1 / -1;
+}
+.gs-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gs-acoes select {
+  flex: 1 1 140px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+  background: var(--color-superficie-escura);
+  color: var(--color-tinta);
+  font: 400 13px var(--fonte-texto);
+}
+.gs-acoes button,
+.gs-existe button,
+.gs-editar {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-petroleo);
+  color: var(--color-sobre-petroleo);
+  font: 600 13px var(--fonte-texto);
+  cursor: pointer;
+}
+.gs-acoes .gs-discreto {
+  border: 1px solid var(--color-linha);
+  background: none;
+  color: var(--color-tinta);
+}
+.gs-acoes button:disabled,
+.gs-existe button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.gs-existe {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed rgb(169 199 255 / 40%);
+  border-radius: 10px;
+}
+.gs-existe p {
+  margin: 0;
+  font-size: 13px;
+}
+.pg-abas {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-linha);
+  border-radius: 999px;
+}
+.pg-abas button {
+  flex: 1;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-tinta-suave);
+  font: 600 13px var(--fonte-texto);
+  cursor: pointer;
+}
+.pg-abas button[aria-selected="true"] {
+  background: var(--color-petroleo);
+  color: var(--color-sobre-petroleo);
+}
+.pg-abas span {
+  opacity: 0.7;
+  font-weight: 500;
+}
+.escritorio-lateral:has(.painel-geral[data-aba="chats"]) {
+  width: min(760px, 100%);
+}
+.gs-chats {
+  display: grid;
+  gap: 12px;
+}
+.gs-busca {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+  background: var(--color-superficie-escura);
+  color: var(--color-tinta);
+  font: 400 14px var(--fonte-texto);
+}
+.gs-tabela-rolagem {
+  overflow-x: auto;
+  border: 1px solid var(--color-linha);
+  border-radius: 10px;
+}
+.gs-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 13px/1.35 var(--fonte-texto);
+}
+.gs-tabela th,
+.gs-tabela td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-linha);
+  text-align: left;
+  white-space: nowrap;
+}
+.gs-tabela tr:last-child td {
+  border-bottom: 0;
+}
+.gs-tabela th button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-tinta-suave);
+  font: 600 11px var(--fonte-texto);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.gs-tabela th[aria-sort] button {
+  color: var(--color-ciano);
+}
+.gs-editar {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+.pg-novo {
+  margin: 0;
+  font: 500 14px var(--fonte-texto);
+}
+.gs-tabela td .bolinha {
+  margin-right: 4px;
 }

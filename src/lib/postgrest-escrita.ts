@@ -17,7 +17,7 @@ const PERMISSOES = {
   cerebro_salas: { colunas: ["estado", "etapa", "updated_at"], inserir: false, alterar: true, apagar: false },
   cerebro_links: { colunas: ["sala_id", "titulo", "url", "tipo", "ordem"], inserir: true, alterar: false, apagar: true },
   cerebro_participantes: {
-    colunas: ["nome", "sala", "mesa", "bloco_id", "ordem", "etapa", "status", "desempenho", "motivo_desempenho", "url_chat", "origem", "atualizado_em"],
+    colunas: ["nome", "sala", "mesa", "bloco_id", "ordem", "etapa", "status", "desempenho", "motivo_desempenho", "url_chat", "origem", "salas_convidado", "arquivado", "atualizado_em"],
     inserir: true,
     alterar: true,
     apagar: true,

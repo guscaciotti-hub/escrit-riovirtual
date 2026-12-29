@@ -121,7 +121,7 @@ function tabelasDeExemplo(atrasoDataMs) {
       { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1, url_chat: "https://claude.ai/chat/exemplo" },
       { id: 5, nome: "Painel de Exemplo", sala: "Financeiro", mesa: null, bloco_id: 1, origem: "Painel de Exemplo", status: "em_teste", ordem: 1 },
       { id: 6, nome: "Você", sala: "CEO", mesa: null, bloco_id: 6, origem: "Você", status: "validado", ordem: 1 },
-    ].map((p) => ({ etapa: null, desempenho: null, motivo_desempenho: null, url_chat: null, atualizado_em: null, ...p })),
+    ].map((p) => ({ etapa: null, desempenho: null, motivo_desempenho: null, url_chat: null, atualizado_em: null, salas_convidado: [], arquivado: false, ...p })),
     gravavel: true,
   };
   // Conexões: um registro do Financeiro cita a Incubadora.

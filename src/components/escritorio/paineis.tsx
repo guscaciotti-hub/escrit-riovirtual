@@ -7,6 +7,8 @@ import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarBoneco, salvarCadastro, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
+import { normalizarOrigem } from "@/lib/origem";
+import { TabelaDeChats } from "./gerenciar";
 import { textoDoSinal } from "./mapa";
 
 export const NOME_STATUS: Record<Etapa, string> = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" };
@@ -208,7 +210,7 @@ function Cadastro({ boneco, blocos, aoTerminar }: { boneco?: Boneco; blocos: Blo
 }
 
 /** Painel lateral de um boneco: o que ele é, o que registrou e o que dá para mudar nele. */
-export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar }: { boneco: Boneco; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoVoltar?: () => void }) {
+export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara = "Painel geral" }: { boneco: Boneco; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoVoltar?: () => void; voltarPara?: string }) {
   const [etapa, setEtapa] = useState(boneco.etapa ?? "");
   const [status, setStatus] = useState<Etapa>(boneco.status ?? "ideia");
   const [desempenho, setDesempenho] = useState<Desempenho | null>(boneco.desempenho);
@@ -250,7 +252,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar }: { boneco:
       </div>
       {aoVoltar && (
         <button type="button" className="pb-voltar" onClick={aoVoltar}>
-          ← Painel geral
+          ← {voltarPara}
         </button>
       )}
 
@@ -336,56 +338,123 @@ const ORDENS: { valor: OrdemDoPainel; nome: string }[] = [
   { valor: "nome", nome: "Por nome" },
 ];
 
-function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: Boneco[] }) {
-  const [escolha, setEscolha] = useState<Record<number, string>>({});
-  const [aviso, setAviso] = useState<string | null>(null);
+/** Um chat que gravou com uma origem que ninguém tem: vira boneco novo ou junta com um que já existe. */
+function NovoChat({ origem, ultimo, quantos, bonecos, setAviso }: { origem: string; ultimo: RegistroCurto; quantos: number; bonecos: Boneco[]; setAviso: (a: { ok: boolean; texto: string }) => void }) {
+  const [modo, setModo] = useState<"criar" | "juntar" | null>(null);
+  const [sala, setSala] = useState("Incubadora");
+  const [mesmo, setMesmo] = useState("");
   const [gravando, iniciar] = useTransition();
   const opcoes = ordenarBonecos(bonecos, "sala");
+  return (
+    <li data-sem-dono={ultimo.id} data-novo-chat={origem}>
+      <p className="pg-novo">
+        Novo chat apareceu: <strong>{origem}</strong>
+      </p>
+      <p className="pg-origem">
+        {quantos} {quantos === 1 ? "registro" : "registros"} · último {ultimo.quando} · {NOME_TIPO_REGISTRO[ultimo.tipo]}
+      </p>
+      <p>{ultimo.texto}</p>
+      <div className="pb-opcoes">
+        <button type="button" aria-pressed={modo === "criar"} onClick={() => setModo(modo === "criar" ? null : "criar")}>
+          Criar boneco
+        </button>
+        <button type="button" aria-pressed={modo === "juntar"} onClick={() => setModo(modo === "juntar" ? null : "juntar")}>
+          É o mesmo que…
+        </button>
+      </div>
+      {modo === "criar" && (
+        <div className="pg-dono">
+          <select aria-label={`Sala do boneco ${origem}`} value={sala} onChange={(e) => setSala(e.target.value)}>
+            {SALAS_DO_ESCRITORIO.filter((s) => s !== "CEO").map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={gravando}
+            onClick={() =>
+              iniciar(async () => {
+                const r = await criarBoneco({ nome: origem, sala, mesa: "", blocoId: null, origem: "" });
+                setAviso(r.ok ? { ok: true, texto: `${origem} entrou na sala ${sala}.` } : { ok: false, texto: r.erro });
+              })
+            }
+          >
+            Pôr na sala
+          </button>
+        </div>
+      )}
+      {modo === "juntar" && (
+        <div className="pg-dono">
+          <select aria-label={`Participante para a origem ${origem}`} value={mesmo} onChange={(e) => setMesmo(e.target.value)}>
+            <option value="">Escolher participante…</option>
+            {opcoes.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.sala} · {b.nome}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!mesmo || gravando}
+            onClick={() =>
+              iniciar(async () => {
+                const r = await darDono(Number(mesmo), origem);
+                setAviso(r.ok ? { ok: true, texto: `“${origem}” agora cai no participante escolhido.` } : { ok: false, texto: r.erro });
+              })
+            }
+          >
+            Juntar
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: Boneco[] }) {
+  // o aviso fica na bandeja: quando o chat ganha dono, o item some da lista
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  // um item por origem (o registro mais novo primeiro); sem origem não dá para dar dono
+  const porOrigem = new Map<string, { origem: string; registros: RegistroCurto[] }>();
+  const semOrigem: RegistroCurto[] = [];
+  for (const r of registros) {
+    if (!r.origem) {
+      semOrigem.push(r);
+      continue;
+    }
+    const chave = normalizarOrigem(r.origem);
+    const grupo = porOrigem.get(chave) ?? { origem: r.origem, registros: [] };
+    grupo.registros.push(r);
+    porOrigem.set(chave, grupo);
+  }
   return (
     <section className="pg-sem-dono" aria-labelledby="pg-sem-dono-titulo">
       <h3 id="pg-sem-dono-titulo">
         Sem dono <span>{registros.length}</span>
       </h3>
-      <p className="pb-vazio">Registros cuja origem não bate com nenhum participante e que não dizem o bloco. Escolha quem responde por essa origem: os próximos caem sozinhos.</p>
+      <p className="pb-vazio">Registros cuja origem não bate com nenhum participante e que não dizem o bloco. Crie o boneco desse chat ou diga com quem ele é o mesmo: os próximos caem sozinhos.</p>
       {registros.length ? (
         <ul>
-          {registros.map((r) => (
+          {[...porOrigem.values()].map((g) => (
+            <NovoChat key={g.origem} origem={g.origem} ultimo={g.registros[0]!} quantos={g.registros.length} bonecos={bonecos} setAviso={setAviso} />
+          ))}
+          {semOrigem.map((r) => (
             <li key={r.id} data-sem-dono={r.id}>
               <p className="pg-origem">
-                <strong>{r.origem || "sem origem"}</strong> · {NOME_TIPO_REGISTRO[r.tipo]} · {r.quando}
+                <strong>sem origem</strong> · {NOME_TIPO_REGISTRO[r.tipo]} · {r.quando}
               </p>
               <p>{r.texto}</p>
-              {r.origem && (
-                <div className="pg-dono">
-                  <select aria-label={`Participante para a origem ${r.origem}`} value={escolha[r.id] ?? ""} onChange={(e) => setEscolha({ ...escolha, [r.id]: e.target.value })}>
-                    <option value="">Escolher participante…</option>
-                    {opcoes.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.sala} · {b.nome}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!escolha[r.id] || gravando}
-                    onClick={() =>
-                      iniciar(async () => {
-                        const res = await darDono(Number(escolha[r.id]), r.origem);
-                        setAviso(res.ok ? `“${r.origem}” agora cai no participante escolhido.` : res.erro);
-                      })
-                    }
-                  >
-                    Dar dono
-                  </button>
-                </div>
-              )}
             </li>
           ))}
         </ul>
       ) : (
         <p className="pb-vazio">Nada sem dono.</p>
       )}
-      {aviso && <p role="status">{aviso}</p>}
+      {aviso && (
+        <p role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
+          {aviso.texto}
+        </p>
+      )}
     </section>
   );
 }
@@ -393,9 +462,10 @@ function SemDono({ registros, bonecos }: { registros: RegistroCurto[]; bonecos: 
 /** Minha mesa: todos os bonecos numa lista ordenável, com parados e ruins no topo, e a bandeja "Sem dono". */
 export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { bonecos: Boneco[]; blocos: BlocoDoEscritorio[]; semDono: RegistroCurto[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
   const [ordem, setOrdem] = useState<OrdemDoPainel>("situacao");
+  const [aba, setAba] = useState<"painel" | "chats">("painel");
   const lista = ordenarBonecos(bonecos, ordem);
   return (
-    <div className="painel-geral">
+    <div className="painel-geral" data-aba={aba}>
       <div className="pb-topo">
         <div>
           <p className="pb-rotulo">Minha mesa</p>
@@ -409,6 +479,18 @@ export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { b
           <IconX size={18} aria-hidden="true" />
         </button>
       </div>
+      <div className="pg-abas" role="tablist" aria-label="Minha mesa">
+        <button type="button" role="tab" aria-selected={aba === "painel"} onClick={() => setAba("painel")}>
+          Painel
+        </button>
+        <button type="button" role="tab" aria-selected={aba === "chats"} onClick={() => setAba("chats")}>
+          Chats <span>{bonecos.length}</span>
+        </button>
+      </div>
+      {aba === "chats" ? (
+        <TabelaDeChats bonecos={bonecos} aoAbrir={aoAbrir} />
+      ) : (
+        <>
       <SemDono registros={semDono} bonecos={bonecos} />
       <details className="pb-secao pb-detalhes">
         <summary>Novo boneco</summary>
@@ -453,6 +535,8 @@ export function PainelGeral({ bonecos, blocos, semDono, aoFechar, aoAbrir }: { b
           </li>
         ))}
       </ol>
+        </>
+      )}
     </div>
   );
 }
