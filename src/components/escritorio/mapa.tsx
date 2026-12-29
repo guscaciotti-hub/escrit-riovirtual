@@ -58,9 +58,10 @@ export function contarPorSala(bonecos: Boneco[]): Record<string, number> {
 
 /** Cada participante na próxima mesa livre da sala dele, na ordem do banco. Quem não cabe fica de fora do mapa. */
 export function sentarBonecos(bonecos: Boneco[], linhasDaFolha: number, lugares: Lugar[]): { sentados: Sentado[]; semMesa: Map<string, number> } {
-  // os principais primeiro, os convidados depois
+  // os principais primeiro, os convidados depois; na Aquisição, os agentes ("Agente …") nas primeiras mesas
   const porSala = new Map<string, { boneco: Boneco; convidado: boolean }[]>();
-  for (const o of ocupantes(bonecos).sort((a, b) => Number(a.convidado) - Number(b.convidado))) porSala.set(o.sala, [...(porSala.get(o.sala) ?? []), o]);
+  const agente = (o: { boneco: Boneco; sala: string }) => (o.sala === "Aquisição" && /^agente\s/i.test(o.boneco.nome.trim()) ? 0 : 1);
+  for (const o of ocupantes(bonecos).sort((a, b) => Number(a.convidado) - Number(b.convidado) || agente(a) - agente(b))) porSala.set(o.sala, [...(porSala.get(o.sala) ?? []), o]);
   const usados = new Map<string, number>();
   const sentados: Sentado[] = [];
   let outros = 0;

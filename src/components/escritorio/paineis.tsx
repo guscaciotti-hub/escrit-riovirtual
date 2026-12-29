@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -413,6 +413,96 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
   );
 }
 
+/** O painel do Agente LinkedIn Parceiros: Hoje | 7 dias | 30 dias | Total, as taxas e a última rodada. */
+function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
+  const colunas: { nome: string; c: ContagemLinkedIn }[] = [
+    { nome: "Hoje", c: d.hoje },
+    { nome: "7 dias", c: d.d7 },
+    { nome: "30 dias", c: d.d30 },
+    { nome: "Total", c: d.total },
+  ];
+  const reaisInteiros = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  // os toques só aparecem quando algum registro diz o toque
+  const comToques = d.total.toques.some(Boolean);
+  const linhas: { nome: string; dado: string; f: (c: ContagemLinkedIn) => ReactNode }[] = [
+    { nome: "Convites", dado: "convites", f: (c) => c.convites },
+    { nome: "Aceites", dado: "aceites", f: (c) => c.aceites },
+    { nome: "Mensagens", dado: "mensagens", f: (c) => c.mensagens },
+    ...(comToques ? ([0, 1, 2] as const).map((k) => ({ nome: `· toque ${k + 1}`, dado: `toque-${k + 1}`, f: (c: ContagemLinkedIn) => c.toques[k] })) : []),
+    { nome: "PDFs", dado: "pdfs", f: (c) => c.pdfs },
+    { nome: "Respostas", dado: "respostas", f: (c) => c.respostas },
+    { nome: "Calls", dado: "calls", f: (c) => c.calls },
+    { nome: "Fechadas", dado: "fechadas", f: (c) => c.fechadas },
+    { nome: "R$ fechado/mês", dado: "reais", f: (c) => reaisInteiros(c.reais) },
+  ];
+  const pct = (t: number | null) => (t === null ? "—" : `${Math.round(t * 100)}%`);
+  const r = d.ultima;
+  return (
+    <section className="pb-desempenho pd-linkedin" data-desempenho data-linkedin>
+      <div className="pd-rodadas">
+        <div className="pd-rodada" data-rodada={r ? (r.problema ? "problema" : "ok") : "nenhuma"} data-rodada-de="LinkedIn">
+          <p className="pd-titulo">Última rodada · LinkedIn</p>
+          {r ? (
+            <p>
+              <strong>{r.quando}</strong> · {r.texto}
+            </p>
+          ) : (
+            <p>Nenhuma “Rodada automática: LinkedIn” ainda.</p>
+          )}
+          {d.naoRodouHoje && (
+            <p className="pd-aviso" role="alert" data-nao-rodou>
+              Não rodou hoje
+            </p>
+          )}
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Indicador" />
+            {colunas.map((c) => (
+              <th key={c.nome} scope="col">
+                {c.nome}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.dado} data-linha={l.dado}>
+              <th scope="row">{l.nome}</th>
+              {colunas.map((c) => (
+                <td key={c.nome}>{l.f(c.c)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <dl className="pd-metas pd-taxas">
+        <div data-taxa="aceite">
+          <dt>Taxa de aceite · aceites ÷ convites · meta 15%</dt>
+          <dd>
+            <i className="termometro" data-termometro={d.estadoDoAceite} aria-hidden="true" /> {pct(d.taxaDeAceite)} <small>{NOME_DA_COR[d.estadoDoAceite]}</small>
+          </dd>
+        </div>
+        <div data-taxa="resposta">
+          <dt>Taxa de resposta · respostas ÷ aceites · meta 15%</dt>
+          <dd>
+            <i className="termometro" data-termometro={d.estadoDaResposta} aria-hidden="true" /> {pct(d.taxaDeResposta)} <small>{NOME_DA_COR[d.estadoDaResposta]}</small>
+          </dd>
+        </div>
+        <div data-taxa="call">
+          <dt>Call · calls ÷ respostas</dt>
+          <dd>{pct(d.taxaDeCall)}</dd>
+        </div>
+      </dl>
+      <p className="pd-nota">Taxas sobre o total. Cinza: menos de {MINIMO_PARA_TAXA} na base (aprendendo). Perdidas no total: {d.total.perdidas}.</p>
+    </section>
+  );
+}
+
 const haDias = (d: number | null) => (d === null ? "" : d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${d} dias`);
 
 /** O painel do boneco: só leitura. Etapa e desempenho vêm do James; aqui só se cola o link do chat. */
@@ -444,7 +534,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
-      {boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
+      {boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}

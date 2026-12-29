@@ -309,7 +309,98 @@ export interface Termometro {
   reaisNoMes: number;
   /** Só nos bonecos de proposta (Workana, 99 Freela/Upwork): o painel de desempenho. */
   desempenho?: DesempenhoDePropostas | null;
+  /** Só no Agente LinkedIn Parceiros: o painel dele. */
+  linkedin?: DesempenhoLinkedIn | null;
 }
+
+// ---- Agente LinkedIn Parceiros
+export const AGENTE_LINKEDIN = "Agente LinkedIn Parceiros";
+export const META_DO_LINKEDIN = 0.15;
+/** O que o Agente LinkedIn registrou num período, pelo começo do texto ("Convite enviado: LinkedIn — …"). */
+export interface ContagemLinkedIn {
+  convites: number;
+  aceites: number;
+  mensagens: number;
+  /** Mensagens por toque: 1, 2 e 3 (as que não dizem o toque ficam só no total). */
+  toques: [number, number, number];
+  pdfs: number;
+  respostas: number;
+  calls: number;
+  fechadas: number;
+  perdidas: number;
+  /** Soma do "R$X/mês" das "Proposta fechada: LinkedIn". */
+  reais: number;
+}
+export const contagemLinkedInVazia = (): ContagemLinkedIn => ({ convites: 0, aceites: 0, mensagens: 0, toques: [0, 0, 0], pdfs: 0, respostas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0 });
+export interface DesempenhoLinkedIn {
+  hoje: ContagemLinkedIn;
+  d7: ContagemLinkedIn;
+  d30: ContagemLinkedIn;
+  total: ContagemLinkedIn;
+  /** Aceites ÷ convites (meta 15%), sobre o total; null sem convites. */
+  taxaDeAceite: number | null;
+  estadoDoAceite: EstadoDoTermometro;
+  /** Respostas ÷ aceites (meta 15%), sobre o total; null sem aceites. */
+  taxaDeResposta: number | null;
+  estadoDaResposta: EstadoDoTermometro;
+  /** Calls ÷ respostas, sobre o total; null sem respostas. */
+  taxaDeCall: number | null;
+  ultima: RodadaAutomatica | null;
+  /** Dia útil, já passou das 10h (São Paulo) e não houve "Rodada automática: LinkedIn" hoje. */
+  naoRodouHoje: boolean;
+}
+
+/** Agente LinkedIn: o boneco da Aquisição com esse nome ou essa origem. */
+export function ehAgenteLinkedIn(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
+  const alvo = normalizarOrigem(AGENTE_LINKEDIN);
+  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo));
+}
+
+/** Soma um registro do Agente LinkedIn na contagem; false se o texto não começa com um dos marcadores. */
+export function somarLinkedIn(c: ContagemLinkedIn, texto: string): boolean {
+  const m = /^(convite enviado|convite aceito|mensagem enviada|pdf enviado|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:\s*linkedin\b/.exec(normalizarOrigem(texto.slice(0, 60)));
+  if (!m) return false;
+  switch (m[1]) {
+    case "convite enviado":
+      c.convites++;
+      break;
+    case "convite aceito":
+      c.aceites++;
+      break;
+    case "mensagem enviada": {
+      c.mensagens++;
+      const t = /toque\s*([123])\b/.exec(normalizarOrigem(texto));
+      if (t) c.toques[Number(t[1]) - 1]!++;
+      break;
+    }
+    case "pdf enviado":
+      c.pdfs++;
+      break;
+    case "proposta respondida":
+      c.respostas++;
+      break;
+    case "call agendada":
+      c.calls++;
+      break;
+    case "proposta fechada":
+      c.fechadas++;
+      c.reais += valorEmReais(texto.slice(texto.indexOf(":") + 1));
+      break;
+    default:
+      c.perdidas++;
+  }
+  return true;
+}
+
+/** A cor de uma taxa do LinkedIn contra a meta de 15%: cinza com menos de 20 na base; amarelo a partir da metade da meta. */
+export function estadoDaTaxaLinkedIn(base: number, parte: number): EstadoDoTermometro {
+  if (base < MINIMO_PARA_TAXA) return "aprendendo";
+  const t = parte / base;
+  return t >= META_DO_LINKEDIN ? "verde" : t >= META_DO_LINKEDIN / 2 ? "amarelo" : "vermelho";
+}
+export const ehRodadaDoLinkedIn = (texto: string) => /^rodada automatica\s*:\s*linkedin\b/.test(normalizarOrigem(texto.slice(0, 50)));
+/** Dia útil (segunda a sexta) pela data "aaaa-mm-dd". */
+export const ehDiaUtil = (iso: string) => ![0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay());
 
 export type CorDeMeta = "verde" | "amarelo" | "vermelho";
 /** A última linha "Rodada automática:" de um boneco de proposta. */
@@ -1005,6 +1096,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {} }));
     return d;
   };
+  const dadosDoLinkedIn = new Map<number, { hoje: ContagemLinkedIn; d7: ContagemLinkedIn; d30: ContagemLinkedIn; total: ContagemLinkedIn; ultima: (RodadaAutomatica & { dia: string }) | null }>();
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
@@ -1043,6 +1135,21 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           if (diaDoRegistro >= catorzeDias) {
             const c = contagemVazia();
             if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
+          }
+        }
+        if (ehAgenteLinkedIn(b)) {
+          let dl = dadosDoLinkedIn.get(b.id);
+          if (!dl) dadosDoLinkedIn.set(b.id, (dl = { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null }));
+          const diaDoRegistro = dataIsoEmSaoPaulo(quando);
+          // os registros vêm do mais novo para o mais velho: a primeira rodada é a última
+          if (!dl.ultima && ehRodadaDoLinkedIn(texto)) {
+            const corpo = texto.slice(texto.indexOf(":") + 1).trim();
+            dl.ultima = { quando: formatarDataHora(quando), texto: corpo, problema: problemaNaRodada(corpo), dia: diaDoRegistro };
+          }
+          if (somarLinkedIn(dl.total, texto)) {
+            if (diaDoRegistro === hojeIso) somarLinkedIn(dl.hoje, texto);
+            if (ms >= semanaAtras) somarLinkedIn(dl.d7, texto);
+            if (ms >= agora.getTime() - 30 * DIA) somarLinkedIn(dl.d30, texto);
           }
         }
         if (ms >= agora.getTime() - 30 * DIA) somarProposta(t.d30, texto);
@@ -1129,6 +1236,25 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         };
         // na cabeça: a cor pela taxa de resposta total
         b.termometro.estado = b.termometro.desempenho.plataformas[2]!.estadoDaTaxa;
+      }
+      if (ehAgenteLinkedIn(b)) {
+        const dl = dadosDoLinkedIn.get(b.id) ?? { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null };
+        const tt = dl.total;
+        b.termometro.linkedin = {
+          hoje: dl.hoje,
+          d7: dl.d7,
+          d30: dl.d30,
+          total: tt,
+          taxaDeAceite: tt.convites ? tt.aceites / tt.convites : null,
+          estadoDoAceite: estadoDaTaxaLinkedIn(tt.convites, tt.aceites),
+          taxaDeResposta: tt.aceites ? tt.respostas / tt.aceites : null,
+          estadoDaResposta: estadoDaTaxaLinkedIn(tt.aceites, tt.respostas),
+          taxaDeCall: tt.respostas ? tt.calls / tt.respostas : null,
+          ultima: dl.ultima ? { quando: dl.ultima.quando, texto: dl.ultima.texto, problema: dl.ultima.problema } : null,
+          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && dl.ultima?.dia !== hojeIso,
+        };
+        // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 aceites)
+        b.termometro.estado = b.termometro.linkedin.estadoDaResposta;
       }
     }
     const desde = ultimoDe.get(b.id);

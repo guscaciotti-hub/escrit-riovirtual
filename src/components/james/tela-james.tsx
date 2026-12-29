@@ -161,7 +161,7 @@ function ConfigurarJames({ instrucoes, link, voz }: { instrucoes: string; link: 
 
 /** O pedido que o botão "Nova leitura" copia, para colar na conversa do James no Claude. */
 export const PEDIDO_DE_LEITURA =
-  "James, faça uma nova leitura agora: leia o banco, dê a nota de 0 a 100 com as 5 partes, compare com o último retrato, atualize os bonecos e grave o retrato novo em cerebro_james_retratos.";
+  "James, faça uma nova leitura agora: leia o banco, dê a nota de 0 a 100 com as 5 partes, compare com o último retrato, atualize os bonecos e grave o retrato novo.";
 
 /**
  * "Nova leitura": o James roda no projeto dele no Claude (sem API paga), então
