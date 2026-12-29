@@ -311,7 +311,87 @@ export interface Termometro {
   desempenho?: DesempenhoDePropostas | null;
   /** Só no Agente LinkedIn Parceiros: o painel dele. */
   linkedin?: DesempenhoLinkedIn | null;
+  /** Só no Agente Muse Instagram: o painel dele. */
+  instagram?: DesempenhoInstagram | null;
 }
+
+// ---- Agente Muse Instagram
+export const AGENTE_INSTAGRAM = "Agente Muse Instagram";
+export const META_DO_INSTAGRAM = 0.1;
+export type SegmentoInstagram = "odonto" | "outras";
+/** O que o Agente Muse Instagram registrou num período ("Abordagem enviada: Instagram — …"). */
+export interface ContagemInstagram {
+  abordagens: number;
+  /** Abordagens por especialidade: odontológica ou outras. */
+  porSegmento: Record<SegmentoInstagram, number>;
+  respostas: number;
+  /** Respostas cuja abordagem (pela pessoa) ou o próprio texto diz o segmento. */
+  respostasPorSegmento: Record<SegmentoInstagram, number>;
+  diagnosticos: number;
+  fechadas: number;
+  semInteresse: number;
+  /** Soma do "R$X/mês" das "Proposta fechada: Instagram". */
+  reais: number;
+}
+export const contagemInstagramVazia = (): ContagemInstagram => ({ abordagens: 0, porSegmento: { odonto: 0, outras: 0 }, respostas: 0, respostasPorSegmento: { odonto: 0, outras: 0 }, diagnosticos: 0, fechadas: 0, semInteresse: 0, reais: 0 });
+export interface DesempenhoInstagram {
+  hoje: ContagemInstagram;
+  d7: ContagemInstagram;
+  d30: ContagemInstagram;
+  total: ContagemInstagram;
+  /** Respostas ÷ abordagens (meta 10%), sobre o total; null sem abordagens. */
+  taxaDeResposta: number | null;
+  estadoDaResposta: EstadoDoTermometro;
+  /** Diagnósticos ÷ respostas, sobre o total; null sem respostas. */
+  taxaDeDiagnostico: number | null;
+  ultima: RodadaAutomatica | null;
+  /** Dia útil, já passou das 10h (São Paulo) e não houve "Rodada automática: Instagram" hoje. */
+  naoRodouHoje: boolean;
+}
+
+/** Agente Muse Instagram: o boneco da Aquisição com esse nome ou essa origem. */
+export function ehAgenteInstagram(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
+  const alvo = normalizarOrigem(AGENTE_INSTAGRAM);
+  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo));
+}
+/** Especialidade odontológica no texto (dentista, implante, ortodontia, odontologia e variações). */
+export const ehOdonto = (texto: string) => /dentist|implant|ortodont|odonto/.test(normalizarOrigem(texto));
+/** O tipo do registro do Agente Instagram pelo começo do texto; null se não é dele. */
+export function tipoDoInstagram(texto: string): "abordagem" | "resposta" | "diagnostico" | "fechada" | "perdida" | null {
+  const m = /^(abordagem enviada|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:\s*instagram\b/.exec(normalizarOrigem(texto.slice(0, 60)));
+  if (!m) return null;
+  return ({ "abordagem enviada": "abordagem", "proposta respondida": "resposta", "call agendada": "diagnostico", "proposta fechada": "fechada", "proposta perdida": "perdida" } as const)[m[1] as "abordagem enviada"];
+}
+/** A pessoa do registro: o que vem depois do primeiro " — ", até o próximo separador. */
+export function pessoaDoRegistro(texto: string): string {
+  const depois = texto.split(/\s[—–-]\s/)[1] ?? "";
+  return normalizarOrigem(depois.split(/\s[—–-]\s|\(|,|;|\|/)[0] ?? "").trim();
+}
+/** Soma um registro do Agente Instagram; segmentoDaResposta vem da abordagem da mesma pessoa. */
+export function somarInstagram(c: ContagemInstagram, texto: string, segmentoDaResposta: SegmentoInstagram | null = null): boolean {
+  const tipo = tipoDoInstagram(texto);
+  if (!tipo) return false;
+  if (tipo === "abordagem") {
+    c.abordagens++;
+    c.porSegmento[ehOdonto(texto) ? "odonto" : "outras"]++;
+  } else if (tipo === "resposta") {
+    c.respostas++;
+    const seg = segmentoDaResposta ?? (ehOdonto(texto) ? "odonto" : null);
+    if (seg) c.respostasPorSegmento[seg]++;
+  } else if (tipo === "diagnostico") c.diagnosticos++;
+  else if (tipo === "fechada") {
+    c.fechadas++;
+    c.reais += valorEmReais(texto.slice(texto.indexOf(":") + 1));
+  } else c.semInteresse++;
+  return true;
+}
+/** A cor da taxa de resposta do Instagram contra a meta de 10%: cinza com menos de 20 abordagens. */
+export function estadoDaTaxaInstagram(abordagens: number, respostas: number): EstadoDoTermometro {
+  if (abordagens < MINIMO_PARA_TAXA) return "aprendendo";
+  const t = respostas / abordagens;
+  return t >= META_DO_INSTAGRAM ? "verde" : t >= META_DO_INSTAGRAM / 2 ? "amarelo" : "vermelho";
+}
+export const ehRodadaDoInstagram = (texto: string) => /^rodada automatica\s*:\s*instagram\b/.test(normalizarOrigem(texto.slice(0, 50)));
 
 // ---- Agente LinkedIn Parceiros
 export const AGENTE_LINKEDIN = "Agente LinkedIn Parceiros";
@@ -1096,6 +1176,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     if (!d) dadosDoPainel.set(id, (d = { baldes: { Workana: baldeVazio(), "99Freelas": baldeVazio(), Total: baldeVazio() }, porDia: new Map(), rodadas: {} }));
     return d;
   };
+  /** Os registros do Agente Instagram, do mais novo para o mais velho; contados no fim (a resposta precisa da abordagem, mais velha). */
+  const registrosDoInstagram = new Map<number, { texto: string; ms: number; dia: string; quando: Date }[]>();
   const dadosDoLinkedIn = new Map<number, { hoje: ContagemLinkedIn; d7: ContagemLinkedIn; d30: ContagemLinkedIn; total: ContagemLinkedIn; ultima: (RodadaAutomatica & { dia: string }) | null }>();
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   if (registros.ok)
@@ -1137,6 +1219,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
             if (somarProposta(c, texto) && c.enviadas) dp.porDia.set(diaDoRegistro, (dp.porDia.get(diaDoRegistro) ?? 0) + c.enviadas);
           }
         }
+        if (ehAgenteInstagram(b)) registrosDoInstagram.set(b.id, [...(registrosDoInstagram.get(b.id) ?? []), { texto, ms, dia: dataIsoEmSaoPaulo(quando), quando }]);
         if (ehAgenteLinkedIn(b)) {
           let dl = dadosDoLinkedIn.get(b.id);
           if (!dl) dadosDoLinkedIn.set(b.id, (dl = { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null }));
@@ -1255,6 +1338,48 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         };
         // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 aceites)
         b.termometro.estado = b.termometro.linkedin.estadoDaResposta;
+      }
+      if (ehAgenteInstagram(b)) {
+        const hoje = contagemInstagramVazia();
+        const d7 = contagemInstagramVazia();
+        const d30 = contagemInstagramVazia();
+        const total = contagemInstagramVazia();
+        // o segmento de cada pessoa vem da abordagem dela (a mais recente vale)
+        const segmentoDe = new Map<string, SegmentoInstagram>();
+        const doInstagram = [...(registrosDoInstagram.get(b.id) ?? [])].reverse();
+        for (const r of doInstagram) {
+          const pessoa = tipoDoInstagram(r.texto) === "abordagem" ? pessoaDoRegistro(r.texto) : "";
+          if (pessoa) segmentoDe.set(pessoa, ehOdonto(r.texto) ? "odonto" : "outras");
+        }
+        let ultima: (RodadaAutomatica & { dia: string }) | null = null;
+        for (const r of doInstagram) {
+          if (ehRodadaDoInstagram(r.texto)) {
+            const corpo = r.texto.slice(r.texto.indexOf(":") + 1).trim();
+            ultima = { quando: formatarDataHora(r.quando), texto: corpo, problema: problemaNaRodada(corpo), dia: r.dia };
+            continue;
+          }
+          const tipo = tipoDoInstagram(r.texto);
+          if (!tipo) continue;
+          const pessoa = pessoaDoRegistro(r.texto);
+          const seg = tipo === "resposta" && pessoa ? (segmentoDe.get(pessoa) ?? null) : null;
+          somarInstagram(total, r.texto, seg);
+          if (r.dia === hojeIso) somarInstagram(hoje, r.texto, seg);
+          if (r.ms >= semanaAtras) somarInstagram(d7, r.texto, seg);
+          if (r.ms >= agora.getTime() - 30 * DIA) somarInstagram(d30, r.texto, seg);
+        }
+        b.termometro.instagram = {
+          hoje,
+          d7,
+          d30,
+          total,
+          taxaDeResposta: total.abordagens ? total.respostas / total.abordagens : null,
+          estadoDaResposta: estadoDaTaxaInstagram(total.abordagens, total.respostas),
+          taxaDeDiagnostico: total.respostas ? total.diagnosticos / total.respostas : null,
+          ultima: ultima ? { quando: ultima.quando, texto: ultima.texto, problema: ultima.problema } : null,
+          naoRodouHoje: ehDiaUtil(hojeIso) && horaEmSaoPaulo(agora) >= HORA_DA_RODADA && ultima?.dia !== hojeIso,
+        };
+        // na cabeça: a cor pela taxa de resposta (cinza com menos de 20 abordagens)
+        b.termometro.estado = b.termometro.instagram.estadoDaResposta;
       }
     }
     const desde = ultimoDe.get(b.id);

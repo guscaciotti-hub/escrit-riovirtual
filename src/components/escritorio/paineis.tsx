@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -503,6 +503,101 @@ function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
   );
 }
 
+/** O painel do Agente Muse Instagram: Hoje | 7 dias | 30 dias | Total, Odonto × Outras, as taxas e a última rodada. */
+function PainelDoInstagram({ d }: { d: DesempenhoInstagram }) {
+  const colunas: { nome: string; c: ContagemInstagram }[] = [
+    { nome: "Hoje", c: d.hoje },
+    { nome: "7 dias", c: d.d7 },
+    { nome: "30 dias", c: d.d30 },
+    { nome: "Total", c: d.total },
+  ];
+  const reaisInteiros = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  const linhas: { nome: string; dado: string; f: (c: ContagemInstagram) => ReactNode }[] = [
+    { nome: "Abordagens", dado: "abordagens", f: (c) => c.abordagens },
+    { nome: "· Odonto", dado: "abordagens-odonto", f: (c) => c.porSegmento.odonto },
+    { nome: "· Outras", dado: "abordagens-outras", f: (c) => c.porSegmento.outras },
+    { nome: "Respostas", dado: "respostas", f: (c) => c.respostas },
+    { nome: "· Odonto", dado: "respostas-odonto", f: (c) => c.respostasPorSegmento.odonto },
+    { nome: "· Outras", dado: "respostas-outras", f: (c) => c.respostasPorSegmento.outras },
+    { nome: "Diagnósticos", dado: "diagnosticos", f: (c) => c.diagnosticos },
+    { nome: "Fechadas", dado: "fechadas", f: (c) => c.fechadas },
+    { nome: "Sem interesse", dado: "sem-interesse", f: (c) => c.semInteresse },
+    { nome: "R$ fechado/mês", dado: "reais", f: (c) => reaisInteiros(c.reais) },
+  ];
+  const pct = (t: number | null) => (t === null ? "—" : `${Math.round(t * 100)}%`);
+  const t = d.total;
+  const porSegmento = (seg: "odonto" | "outras") => (t.porSegmento[seg] ? t.respostasPorSegmento[seg] / t.porSegmento[seg] : null);
+  const r = d.ultima;
+  return (
+    <section className="pb-desempenho pd-linkedin" data-desempenho data-instagram>
+      <div className="pd-rodadas">
+        <div className="pd-rodada" data-rodada={r ? (r.problema ? "problema" : "ok") : "nenhuma"} data-rodada-de="Instagram">
+          <p className="pd-titulo">Última rodada · Instagram</p>
+          {r ? (
+            <p>
+              <strong>{r.quando}</strong> · {r.texto}
+            </p>
+          ) : (
+            <p>Nenhuma “Rodada automática: Instagram” ainda.</p>
+          )}
+          {d.naoRodouHoje && (
+            <p className="pd-aviso" role="alert" data-nao-rodou>
+              Não rodou hoje
+            </p>
+          )}
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Indicador" />
+            {colunas.map((c) => (
+              <th key={c.nome} scope="col">
+                {c.nome}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.dado} data-linha={l.dado}>
+              <th scope="row">{l.nome}</th>
+              {colunas.map((c) => (
+                <td key={c.nome}>{l.f(c.c)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <dl className="pd-metas pd-taxas">
+        <div data-taxa="resposta">
+          <dt>Taxa de resposta · respostas ÷ abordagens · meta 10%</dt>
+          <dd>
+            <i className="termometro" data-termometro={d.estadoDaResposta} aria-hidden="true" /> {pct(d.taxaDeResposta)} <small>{NOME_DA_COR[d.estadoDaResposta]}</small>
+          </dd>
+        </div>
+        <div data-taxa="resposta-odonto">
+          <dt>· Odonto</dt>
+          <dd>{pct(porSegmento("odonto"))}</dd>
+        </div>
+        <div data-taxa="resposta-outras">
+          <dt>· Outras especialidades</dt>
+          <dd>{pct(porSegmento("outras"))}</dd>
+        </div>
+        <div data-taxa="diagnostico">
+          <dt>Diagnóstico · diagnósticos ÷ respostas</dt>
+          <dd>{pct(d.taxaDeDiagnostico)}</dd>
+        </div>
+      </dl>
+      <p className="pd-nota">
+        Taxas sobre o total. Cinza: menos de {MINIMO_PARA_TAXA} abordagens (aprendendo). Odonto: abordagem com dentista, implante, ortodontia ou odontologia no texto; Outras: as demais especialidades; a resposta segue o segmento da abordagem da mesma pessoa.
+      </p>
+    </section>
+  );
+}
+
 const haDias = (d: number | null) => (d === null ? "" : d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${d} dias`);
 
 /** O painel do boneco: só leitura. Etapa e desempenho vêm do James; aqui só se cola o link do chat. */
@@ -534,7 +629,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
-      {boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
+      {boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}

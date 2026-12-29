@@ -28,6 +28,7 @@ import { reuniao } from "./reuniao.mjs";
 import { desempenho } from "./desempenho.mjs";
 import { curvaAbc } from "./curva-abc.mjs";
 import { linkedin } from "./linkedin.mjs";
+import { instagram } from "./instagram.mjs";
 
 const PARTES = {
   principal,
@@ -57,6 +58,7 @@ const PARTES = {
   desempenho,
   "curva-abc": curvaAbc,
   linkedin,
+  instagram,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

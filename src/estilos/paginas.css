@@ -2863,13 +2863,22 @@ button.gs-nome {
   font: 700 clamp(6px, 0.45cqw, 10px) / 1.4 var(--fonte-texto);
   white-space: nowrap;
 }
-.pd-linkedin tbody tr[data-linha^="toque"] th {
+.pd-linkedin tbody tr[data-linha^="toque"] th,
+.pd-linkedin tbody tr[data-linha$="-odonto"] th,
+.pd-linkedin tbody tr[data-linha$="-outras"] th {
   padding-left: 0.9em;
   color: var(--color-tinta-suave);
   font-weight: 400;
 }
 .pd-linkedin td {
   white-space: nowrap;
+}
+.pd-linkedin table {
+  font-size: 0.95em;
+}
+.pd-linkedin :is(td, th) {
+  padding-left: 0.35em;
+  padding-right: 0.35em;
 }
 .pd-taxas dt {
   min-width: 0;
