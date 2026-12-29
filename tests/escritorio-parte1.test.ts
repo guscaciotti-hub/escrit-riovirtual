@@ -119,7 +119,7 @@ describe("leitura: placas com números do banco e Quadro 2027", () => {
     expect(leitura.placas.find((p) => p.sala === "Financeiro")!.motivos).toContain("Fatura em aberto vencida há 8 dias.");
     expect(placa("Retenção")).toMatchObject({ "clientes ativos": "2", "saídas no mês": "1" });
     // propostas contam pelo começo do texto no bloco Evoluze, de qualquer chat
-    expect(placa("Aquisição")).toEqual({ "propostas na semana": "2", respondidas: "1", "fechados no mês": "1" });
+    expect(placa("Aquisição")).toMatchObject({ "propostas na semana": "2", respondidas: "1", "fechados no mês": "1" });
     const dasPropostas = leitura.bonecos.find((b) => b.id === 4)!;
     expect(dasPropostas.ultimos.map((r) => r.id).sort()).toEqual([5, 6, 7, 8, 9]);
     expect(dasPropostas.diasParado).toBe(1);

@@ -182,6 +182,13 @@ export interface PlacaDaSala {
   motivos: string[];
   /** Linhas curtas embaixo dos números (Retenção: os motivos das últimas saídas). */
   linhas?: string[];
+  /** O número principal da sala, para o selo no canto do mapa ("R$ 18,7 mil", "15/25"). */
+  selo?: string;
+}
+
+/** "R$ 18,7 mil" acima de mil; "R$ 900" abaixo. */
+export function dinheiroCurto(v: number): string {
+  return v >= 1000 ? `R$ ${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
 }
 
 export interface Boneco {
@@ -219,6 +226,82 @@ export interface Boneco {
   ultimos: RegistroCurto[];
   /** As pendências, até 5, das mais novas para as mais velhas. */
   pendencias: RegistroCurto[];
+  /** Só nos bonecos da sala Aquisição: o termômetro de performance pelas propostas. */
+  termometro?: Termometro | null;
+}
+
+/** O que um boneco da Aquisição registrou num período, pelo começo do texto. */
+export interface ContagemDePropostas {
+  /** "Proposta enviada:" conta 1; "Convites enviados: N" soma N. */
+  enviadas: number;
+  respondidas: number;
+  calls: number;
+  fechadas: number;
+  perdidas: number;
+  /** Soma do valor mensal (R$) das "Proposta fechada:". */
+  reais: number;
+}
+export type EstadoDoTermometro = "aprendendo" | "verde" | "amarelo" | "vermelho";
+export interface Termometro {
+  estado: EstadoDoTermometro;
+  d7: ContagemDePropostas;
+  d30: ContagemDePropostas;
+  /** R$ mensal fechado desde o dia 1 do mês. */
+  reaisNoMes: number;
+}
+export const FRASE_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "Vale manter", amarelo: "Ajustar", vermelho: "Rever ou pausar", aprendendo: "Ainda aprendendo" };
+export const NOME_DO_TERMOMETRO: Record<EstadoDoTermometro, string> = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho", aprendendo: "aprendendo" };
+
+export const contagemVazia = (): ContagemDePropostas => ({ enviadas: 0, respondidas: 0, calls: 0, fechadas: 0, perdidas: 0, reais: 0 });
+
+/** Lê "R$ 1.500", "R$ 1.500,00" ou "R$ 1500.50"; 0 sem valor. */
+export function valorEmReais(texto: string): number {
+  const m = /R\$\s*(\d[\d.,]*)/i.exec(texto);
+  if (!m) return 0;
+  let t = m[1]!.replace(/[.,]$/, "");
+  if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/\.\d{1,2}$/.test(t) && !/\.\d{3}/.test(t)) t = t.replace(/,/g, "");
+  else t = t.replace(/[.,]/g, "");
+  const n = Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Soma um registro na contagem, se o texto começa com um dos marcadores das propostas. */
+export function somarProposta(c: ContagemDePropostas, texto: string): boolean {
+  const m = /^(proposta enviada|convites enviados|proposta respondida|call agendada|proposta fechada|proposta perdida)\s*:/.exec(normalizarOrigem(texto.slice(0, 40)));
+  if (!m) return false;
+  const resto = texto.slice(texto.indexOf(":") + 1);
+  switch (m[1]!.toLowerCase()) {
+    case "proposta enviada":
+      c.enviadas++;
+      break;
+    case "convites enviados": {
+      const n = /\d+/.exec(resto);
+      c.enviadas += n ? Number(n[0]) : 1;
+      break;
+    }
+    case "proposta respondida":
+      c.respondidas++;
+      break;
+    case "call agendada":
+      c.calls++;
+      break;
+    case "proposta fechada":
+      c.fechadas++;
+      c.reais += valorEmReais(resto);
+      break;
+    default:
+      c.perdidas++;
+  }
+  return true;
+}
+
+/** A cor do termômetro, pelos últimos 30 dias. */
+export function estadoDoTermometro(d30: ContagemDePropostas, diasDesdeOPrimeiro: number | null): EstadoDoTermometro {
+  if (diasDesdeOPrimeiro === null || diasDesdeOPrimeiro < 14) return "aprendendo";
+  if (d30.fechadas > 0) return "verde";
+  if (d30.respondidas + d30.calls > 0) return "amarelo";
+  return "vermelho";
 }
 
 /** Duas salas do escritório ligadas por registros que citam a outra (cerebro_conexoes). */
@@ -389,6 +472,15 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
         "Amarela: nenhuma proposta na semana.",
       );
       se(d.propostasDaSemana === 0, "amarelo", "Nenhuma proposta enviada na semana.");
+      // termômetro: o total dos bonecos da sala em 7 dias e quem trouxe mais R$ no mês
+      const comTermometro = deles.filter((b) => b.termometro);
+      if (comTermometro.length) {
+        const t7 = comTermometro.reduce((s, b) => ({ e: s.e + b.termometro!.d7.enviadas, r: s.r + b.termometro!.d7.respondidas, c: s.c + b.termometro!.d7.calls, f: s.f + b.termometro!.d7.fechadas }), { e: 0, r: 0, c: 0, f: 0 });
+        numeros.push({ rotulo: "da sala em 7 dias (enviadas · respondidas · calls · fechadas)", valor: `${t7.e} · ${t7.r} · ${t7.c} · ${t7.f}` });
+        const melhor = [...comTermometro].sort((a, b) => b.termometro!.reaisNoMes - a.termometro!.reaisNoMes)[0]!;
+        numeros.push(melhor.termometro!.reaisNoMes > 0 ? { rotulo: `mais R$ no mês: ${melhor.nome}`, valor: formatarDinheiro(melhor.termometro!.reaisNoMes) } : { rotulo: "mais R$ no mês: ninguém fechou ainda", valor: "—" });
+        regra.splice(regra.length - 1, 0, "Da sala em 7 dias: soma dos registros dos bonecos desta sala (pela origem). Mais R$ no mês: o boneco com mais valor mensal em “Proposta fechada:” desde o dia 1.");
+      }
     } else if (sala === "Incubadora") {
       const emTeste = deles.filter((b) => b.status === "em_teste").length;
       numeros = [
@@ -410,7 +502,17 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       regra.push("Sala sem placa de números: a cor vem só das bolinhas.");
     }
     regra.push(REGRA_BOLINHAS);
-    const extra = sala === "Retenção" && d.ultimasSaidas?.length ? { linhas: d.ultimasSaidas.map((x) => `${x.quando}: ${x.motivo}`) } : {};
+    const linhas = sala === "Retenção" && d.ultimasSaidas?.length ? { linhas: d.ultimasSaidas.map((x) => `${x.quando}: ${x.motivo}`) } : {};
+    const n = (v: number | null | undefined) => (v === null || v === undefined ? "—" : formatarInteiro(v));
+    const selo: Record<string, string> = {
+      Financeiro: d.mensalidadeAtiva === null ? "—" : dinheiroCurto(d.mensalidadeAtiva),
+      Aquisição: `${n(d.propostasDaSemana)} propostas/semana`,
+      Retenção: `${n(d.saidasNoMes)} ${d.saidasNoMes === 1 ? "saída" : "saídas"} no mês`,
+      Clientes: `${n(d.clientesAtivos)}/${LUGARES_DA_CARTEIRA}`,
+      Incubadora: ((k) => `${k} ${k === 1 ? "frente" : "frentes"}`)(deles.filter((b) => b.status === "em_teste").length),
+      Conteúdo: `${c.registrosDaSemana} posts/semana`,
+    };
+    const extra = { ...linhas, ...(selo[sala] ? { selo: selo[sala] } : {}) };
     // Sala com meta ativa: a cor passa a vir das metas (e dos chats parados há 14 dias ou mais).
     const daSala = metas.filter((m) => m.ativa && m.sala === sala);
     if (daSala.length) {
@@ -657,6 +759,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const contar = (mapa: Map<string, Set<number>>, sala: string, id: number) => mapa.set(sala, (mapa.get(sala) ?? new Set()).add(id));
 
   const semDono: RegistroCurto[] = [];
+  /** O registro mais antigo de cada boneco (os registros vêm do mais novo para o mais velho). */
+  const primeiroDe = new Map<number, number>();
   const inicioDoMesMs = Date.parse(mes.instante);
   const propostas = { enviadas: 0, respondidas: 0, fechadas: 0 };
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
@@ -667,6 +771,19 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       const origemTexto = typeof origem === "string" ? origem.trim() : "";
       const curto: RegistroCurto = { id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) };
       const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []) : [];
+      // termômetro: os bonecos da Aquisição contam os próprios registros (pela origem)
+      for (const b of pelaOrigem) {
+        if (b.sala !== "Aquisição") continue;
+        const t = (b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 });
+        primeiroDe.set(b.id, quando.getTime());
+        const ms = quando.getTime();
+        if (ms >= agora.getTime() - 30 * DIA) somarProposta(t.d30, texto);
+        if (ms >= semanaAtras) somarProposta(t.d7, texto);
+        if (ms >= inicioDoMesMs) {
+          const mes_ = contagemVazia();
+          if (somarProposta(mes_, texto)) t.reaisNoMes += mes_.reais;
+        }
+      }
       // propostas: contam pelo começo do texto, venham de qualquer chat, e aparecem também no boneco das propostas
       const proposta = typeof bloco === "string" && bloco.trim() === "Evoluze" ? tipoDeProposta(texto) : null;
       if (proposta === "enviada" && quando.getTime() >= semanaAtras) propostas.enviadas++;
@@ -708,6 +825,11 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     }
 
   for (const b of bonecos) {
+    if (b.sala === "Aquisição") {
+      b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 };
+      const primeiro = primeiroDe.get(b.id);
+      b.termometro.estado = estadoDoTermometro(b.termometro.d30, primeiro === undefined ? null : Math.floor((agora.getTime() - primeiro) / DIA));
+    }
     const desde = ultimoDe.get(b.id);
     b.diasParado = desde === undefined ? null : Math.max(0, Math.floor((agora.getTime() - desde) / DIA));
     b.sinal = sinalDosDias(b.diasParado);

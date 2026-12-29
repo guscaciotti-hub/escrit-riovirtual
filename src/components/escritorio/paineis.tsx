@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type Termometro, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -261,6 +261,46 @@ function LinkDoChat({ id }: { id: number }) {
   );
 }
 
+const taxa = (c: ContagemDePropostas) => (c.enviadas ? `${Math.round((c.respondidas / c.enviadas) * 100)}%` : "—");
+const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** O termômetro de performance de um boneco da Aquisição: 7 e 30 dias, e a frase pela cor. */
+function TabelaDoTermometro({ t }: { t: Termometro }) {
+  const linhas: [string, (c: ContagemDePropostas) => string][] = [
+    ["Enviadas", (c) => String(c.enviadas)],
+    ["Respondidas", (c) => String(c.respondidas)],
+    ["Calls", (c) => String(c.calls)],
+    ["Fechadas", (c) => String(c.fechadas)],
+    ["R$ fechado por mês", (c) => reais(c.reais)],
+    ["Taxa de resposta", taxa],
+  ];
+  return (
+    <section className="pb-termometro" data-termometro-painel={t.estado}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" aria-label="Indicador" />
+            <th scope="col">7 dias</th>
+            <th scope="col">30 dias</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(([nome, f]) => (
+            <tr key={nome}>
+              <th scope="row">{nome}</th>
+              <td>{f(t.d7)}</td>
+              <td>{f(t.d30)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="pb-termometro-frase" data-frase={t.estado}>
+        <i className="termometro" data-termometro={t.estado} aria-hidden="true" /> {FRASE_DO_TERMOMETRO[t.estado]}
+      </p>
+    </section>
+  );
+}
+
 const haDias = (d: number | null) => (d === null ? "" : d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${d} dias`);
 
 /** O painel do boneco: só leitura. Etapa e desempenho vêm do James; aqui só se cola o link do chat. */
@@ -291,6 +331,8 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
           ← {voltarPara}
         </button>
       )}
+
+      {boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}

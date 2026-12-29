@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
-import { IconArrowsMinimize, IconInfoCircle, IconMinus, IconPlus } from "@tabler/icons-react";
-import type { Boneco, ClienteNaSala, LigacaoEntreSalas, PlacaDaSala } from "@/lib/escritorio";
-import { FOLHAS, montarPlanta, T, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
+import { NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
+import { FILEIRAS, FOLHAS, montarPlanta, T, type Andar, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
 
 /** Folha com um boneco por linha (você na primeira): parado olhando para baixo e para cima. */
 const BONECOS = "Bonecos_32x32.png";
@@ -113,9 +112,10 @@ function BonecoNoMapa({ s, linhas, aoTocar, escolhido, largura, altura }: { s: S
         e.stopPropagation();
         aoTocar(boneco);
       }}
-      aria-label={eu && !s.convidado ? `${boneco.nome}, minha mesa: abrir o painel geral` : s.convidado ? `${boneco.nome}, convidado na sala ${lugar.sala} (sala principal: ${boneco.sala})` : `${boneco.nome}, ${boneco.sala}${boneco.mesa ? `, mesa ${boneco.mesa}` : ""}: ${textoDoSinal(boneco)}`}
+      aria-label={eu && !s.convidado ? `${boneco.nome}, minha mesa: abrir o painel geral` : s.convidado ? `${boneco.nome}, convidado na sala ${lugar.sala} (sala principal: ${boneco.sala})` : `${boneco.nome}, ${boneco.sala}${boneco.mesa ? `, mesa ${boneco.mesa}` : ""}: ${textoDoSinal(boneco)}${boneco.termometro ? `, termômetro ${NOME_DO_TERMOMETRO[boneco.termometro.estado]}` : ""}`}
     >
       <span className="boneco-corpo" aria-hidden="true" />
+      {boneco.termometro && !s.convidado && <i className="termometro termometro-cabeca" data-termometro={boneco.termometro.estado} aria-hidden="true" />}
       {(boneco.sinal === "atencao" || boneco.sinal === "parado") && (
         <span className="zzz" data-sinal={boneco.sinal} aria-hidden="true">
           z<span>z</span>
@@ -212,7 +212,10 @@ function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: 
   });
 }
 
-/** O nome sempre à mostra em cima do boneco, com a bolinha da cor dele. */
+/** Até 12 letras: o resto vira "…" (o nome inteiro fica no painel e no aviso do mouse). */
+export const nomeCurto = (nome: string) => (nome.length > 12 ? `${nome.slice(0, 11).trimEnd()}…` : nome);
+
+/** Em cima do boneco, só o nome curto e a bolinha da cor dele. */
 function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const { boneco, lugar } = s;
   return (
@@ -222,86 +225,47 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
       data-rotulo-convidado={s.convidado ? boneco.id : undefined}
       data-convidado={s.convidado || undefined}
       data-saude={boneco.saude}
-      data-com-selo={(!s.convidado && boneco.etapa) || undefined}
       title={s.convidado ? `${boneco.nome} (convidado)` : boneco.etapa ? `${boneco.nome} · ${ETAPA_CURTA[boneco.etapa]}` : boneco.nome}
       style={{ left: pct(lugar.x + T / 2, largura), top: pct(lugar.y, altura) }}
     >
       <i aria-hidden="true" />
-      {boneco.nome}
-      {s.convidado && <em className="rotulo-convidado">convidado</em>}
-      {!s.convidado && boneco.etapa && (
-        <em className="rotulo-etapa" data-etapa={boneco.etapa}>
-          {ETAPA_CURTA[boneco.etapa]}
-        </em>
-      )}
+      {nomeCurto(boneco.nome)}
     </span>
   );
 }
 
 const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
-/** O nome da sala, com o "i" que explica a cor, e a placa de números na porta. */
+/** O nome da sala (tocar abre o detalhe) e, no canto de baixo à direita, o selo com o número principal na cor da meta. */
 function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void }) {
-  const [aberta, setAberta] = useState(false);
+  const abrir = aoGerenciar && sala.sala !== "Reunião" ? () => aoGerenciar(sala.sala) : undefined;
   return (
     <>
       <span className="sala-luz" data-sala-luz={sala.sala} data-saude={placa?.saude} aria-hidden="true" style={{ left: pct(sala.x, largura), top: pct(sala.y, altura), width: pct(sala.largura, largura), height: pct(sala.altura, altura) }} />
-      <span className="placa" data-sala={sala.sala} data-saude={placa?.saude} style={{ left: pct(sala.x + T * 0.6, largura), top: pct(sala.y + T * 0.15, altura) }}>
+      <span className="placa" data-sala={sala.sala} data-saude={placa?.saude} style={{ left: pct(sala.x + T * 0.4, largura), top: pct(sala.y + T * 0.15, altura) }}>
         <i className="placa-luz" aria-hidden="true" />
-        {aoGerenciar && sala.sala !== "Reunião" && sala.sala !== "Clientes" ? (
-          <button type="button" className="placa-nome" data-gerenciar={sala.sala} title={`Gerenciar a sala ${sala.sala}`} onClick={(e) => (e.stopPropagation(), aoGerenciar(sala.sala))}>
+        {abrir ? (
+          <button type="button" className="placa-nome" data-gerenciar={sala.sala} title={`Sala ${sala.sala}: detalhe e quem senta nela`} onClick={(e) => (e.stopPropagation(), abrir())}>
             {sala.sala}
           </button>
         ) : (
           sala.sala
         )}
-        {sobra ? <small> +{sobra} sem mesa</small> : null}
-        {placa && (
-          <button type="button" className="placa-info" aria-expanded={aberta} aria-label={`Por que a sala ${sala.sala} está ${NOME_DA_SAUDE[placa.saude]}`} onClick={(e) => (e.stopPropagation(), setAberta(!aberta))}>
-            <IconInfoCircle size={13} aria-hidden="true" />
-          </button>
-        )}
-        {placa && aberta && (
-          <span className="placa-regra" role="note" onClick={(e) => e.stopPropagation()}>
-            <strong>Sala {NOME_DA_SAUDE[placa.saude]}</strong>
-            {placa.motivos.length > 0 && (
-              <span className="placa-motivos">
-                {placa.motivos.map((m) => (
-                  <span key={m}>{m}</span>
-                ))}
-              </span>
-            )}
-            {placa.regra.map((r) => (
-              <span key={r}>{r}</span>
-            ))}
-          </span>
-        )}
+        {sobra ? <small> +{sobra}</small> : null}
       </span>
-      {placa?.linhas && placa.linhas.length > 0 && (
-        // dentro da sala, no canto direito: na porta não cabe
-        <span className="placa-linhas" data-placa-linhas={sala.sala} style={{ left: pct(sala.x + sala.largura - 8.4 * T, largura), top: pct(sala.y + 2.3 * T, altura), width: pct(7.6 * T, largura) }}>
-          <em>Últimas saídas</em>
-          {placa.linhas.map((l, k) => (
-            <span key={k} title={l}>
-              {l}
-            </span>
-          ))}
-        </span>
-      )}
-      {placa && placa.numeros.length > 0 && (
-        <span className="placa-porta" data-placa-porta={sala.sala} data-saude={placa.saude} style={{ left: pct(sala.portaX, largura), top: pct(sala.portaY, altura) }}>
-          {placa.numeros.map((n) => (
-            <span key={n.rotulo} data-numero={n.rotulo} data-dentro={n.dentro === undefined ? undefined : String(n.dentro)}>
-              <b>{n.valor}</b>
-              {n.meta && <span className="placa-meta"> / {n.meta}</span>} {n.rotulo}
-              {n.dentro !== undefined && (
-                <i className="placa-sinal" aria-label={n.dentro ? "dentro da meta" : "fora da meta"}>
-                  {n.dentro ? "✓" : "✗"}
-                </i>
-              )}
-            </span>
-          ))}
-        </span>
+      {placa?.selo && (
+        <button
+          type="button"
+          className="selo-sala"
+          data-selo={sala.sala}
+          data-saude={placa.saude}
+          aria-label={`Sala ${sala.sala}: ${placa.selo}, ${NOME_DA_SAUDE[placa.saude]}. Abrir o detalhe`}
+          onClick={(e) => (e.stopPropagation(), abrir?.())}
+          // canto de baixo, na parede: nas salas estreitas o canto de cima é do nome
+          style={{ right: pct(largura - (sala.x + sala.largura) + T * 0.4, largura), top: pct(sala.y + sala.altura - T * 0.95, altura) }}
+        >
+          {placa.selo}
+        </button>
       )}
     </>
   );
@@ -327,7 +291,10 @@ export function Mapa({
   clienteEscolhido = null,
   aoTocarCliente,
   aoMoverCliente,
+  andar = "negocio",
 }: {
+  /** O andar à mostra: só as salas dele são desenhadas. */
+  andar?: Andar;
   /** Os clientes ativos da sala Clientes, cada um na posição dele. */
   clientes?: ClienteNaSala[];
   lugaresDeClientes?: number;
@@ -351,9 +318,21 @@ export function Mapa({
   const [estado, setEstado] = useState<"lendo" | "pronto" | "sem-arte" | "sem-bonecos">("lendo");
   const [imagens, setImagens] = useState<HTMLImageElement[] | null>(null);
   const [linhasDaFolha, setLinhasDaFolha] = useState(1);
-  const [zoom, setZoom] = useState<number | null>(null);
+  // o tamanho da caixa: escolhe as fileiras (tela deitada ou em pé) e a escala para o andar caber inteiro
+  const [caixa, setCaixa] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = rolagem.current;
+    if (!el) return;
+    const medir = () => setCaixa({ w: el.clientWidth, h: el.clientHeight });
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const emPe = caixa ? caixa.w < caixa.h * 1.1 : false;
+  const fileiras = FILEIRAS[andar][emPe ? "emPe" : "deitada"];
   const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes });
-  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>), [contagem]);
+  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, fileiras), [contagem, fileiras]);
   const LARGURA = planta.colunas * T;
   const ALTURA = planta.linhas * T;
   const chaveDaReuniao = naReuniao.join(",");
@@ -363,9 +342,17 @@ export function Mapa({
     const ids = chaveDaReuniao ? chaveDaReuniao.split(",").map(Number) : [];
     const sentados = r.sentados.map((s) => {
       const k = s.convidado ? -1 : ids.indexOf(s.boneco.id);
-      const lugar = k >= 0 ? planta.reuniao.lugares[k] : undefined;
+      const lugar = k >= 0 ? planta.reuniao?.lugares[k] : undefined;
       return lugar ? { ...s, lugar, olhaParaCima: lugar.olhaParaCima } : s;
     });
+    // quem foi convocado e mora no outro andar também senta na mesa grande
+    if (planta.reuniao)
+      ids.forEach((id, k) => {
+        const lugar = planta.reuniao!.lugares[k];
+        const boneco = bonecos.find((b) => b.id === id);
+        if (!lugar || !boneco || sentados.some((s) => !s.convidado && s.boneco.id === id)) return;
+        sentados.push({ boneco, lugar, olhaParaCima: lugar.olhaParaCima, linha: boneco.sala === "CEO" || linhasDaFolha < 2 ? 0 : 1 + (id % (linhasDaFolha - 1)) });
+      });
     return { sentados, semMesa: r.semMesa };
   }, [bonecos, linhasDaFolha, planta, chaveDaReuniao]);
 
@@ -390,83 +377,15 @@ export function Mapa({
     if (imagens) desenhar(telas.current, planta, imagens);
   }, [imagens, planta]);
 
-  // zoom inicial: o mapa inteiro na largura da tela, sem ficar pequeno demais no celular
-  const ajustar = () => {
-    const w = rolagem.current?.clientWidth ?? LARGURA;
-    setZoom(Math.min(2, Math.max(0.5, w / LARGURA)));
-  };
-  useLayoutEffect(() => {
-    if (zoom === null) ajustar();
-  });
-
-  // quando uma reunião começa, o mapa rola até a mesa grande para ver quem está sentado
-  useEffect(() => {
-    const el = rolagem.current;
-    if (!chaveDaReuniao || !el) return;
-    const t = setTimeout(() => {
-      const zz = zoom ?? 1;
-      const m = planta.reuniao.mesa;
-      el.scrollTo({ left: Math.max(0, (m.x + m.largura / 2) * zz - el.clientWidth / 2), top: Math.max(0, (m.y + m.altura / 2) * zz - el.clientHeight / 2), behavior: "smooth" });
-    }, 350);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveDaReuniao]);
-
-  // arrastar para mover (mouse ou dedo); toque sem arraste continua sendo clique
-  const arraste = useRef<{ x: number; y: number; esq: number; topo: number; moveu: boolean } | null>(null);
-  const aoApertar = (e: EventoPonteiro<HTMLDivElement>) => {
-    const el = rolagem.current;
-    if (!el || e.button !== 0) return;
-    arraste.current = { x: e.clientX, y: e.clientY, esq: el.scrollLeft, topo: el.scrollTop, moveu: false };
-  };
-  const aoMover = (e: EventoPonteiro<HTMLDivElement>) => {
-    const a = arraste.current;
-    const el = rolagem.current;
-    if (!a || !el) return;
-    const dx = e.clientX - a.x;
-    const dy = e.clientY - a.y;
-    if (!a.moveu && Math.hypot(dx, dy) < 6) return;
-    if (!a.moveu) el.setPointerCapture(e.pointerId);
-    a.moveu = true;
-    el.scrollLeft = a.esq - dx;
-    el.scrollTop = a.topo - dy;
-  };
-  const aoSoltar = (e: EventoPonteiro<HTMLDivElement>) => {
-    const a = arraste.current;
-    arraste.current = null;
-    if (a?.moveu) {
-      e.preventDefault();
-      // o clique que vem depois de arrastar não abre nada
-      const cancelar = (c: MouseEvent) => {
-        c.stopPropagation();
-        c.preventDefault();
-      };
-      window.addEventListener("click", cancelar, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", cancelar, { capture: true }), 50);
-    }
-  };
-  const mudarZoom = (fator: number) => {
-    const el = rolagem.current;
-    const atual = zoom ?? 1;
-    const novo = Math.min(3, Math.max(0.3, atual * fator));
-    if (el) {
-      // mantém o centro da vista no lugar
-      const cx = (el.scrollLeft + el.clientWidth / 2) / atual;
-      const cy = (el.scrollTop + el.clientHeight / 2) / atual;
-      requestAnimationFrame(() => {
-        el.scrollLeft = cx * novo - el.clientWidth / 2;
-        el.scrollTop = cy * novo - el.clientHeight / 2;
-      });
-    }
-    setZoom(novo);
-  };
+  // a escala: o andar inteiro na caixa, sem rolar e sem zoom manual
+  const z = caixa && caixa.w > 0 && caixa.h > 0 ? Math.min(caixa.w / LARGURA, caixa.h / ALTURA) : 1;
 
   const centroDaSala = (nome: string) => {
     const s = planta.salas.find((o) => o.sala === nome);
     return s ? { x: s.x + s.largura / 2, y: s.y + s.altura / 2 } : null;
   };
   const desenhado = estado === "pronto" || estado === "sem-bonecos";
-  const z = zoom ?? 1;
+  const salasDoAndar = new Set(planta.salas.map((x) => x.sala));
 
   // ---- sala Clientes: arrastar um cliente para outra cadeira (os dois trocam se a cadeira tem alguém)
   const caixaDoMapa = useRef<HTMLDivElement>(null);
@@ -535,19 +454,7 @@ export function Mapa({
 
   return (
     <div className="mapa-caixa">
-      <div className="mapa-zoom" role="group" aria-label="Zoom do mapa">
-        <button type="button" onClick={() => mudarZoom(1 / 1.25)} aria-label="Afastar">
-          <IconMinus size={16} aria-hidden="true" />
-        </button>
-        <span aria-live="polite">{Math.round(z * 100)}%</span>
-        <button type="button" onClick={() => mudarZoom(1.25)} aria-label="Aproximar">
-          <IconPlus size={16} aria-hidden="true" />
-        </button>
-        <button type="button" onClick={ajustar} aria-label="Ver o escritório inteiro">
-          <IconArrowsMinimize size={16} aria-hidden="true" />
-        </button>
-      </div>
-      <div className="mapa-rolagem" ref={rolagem} onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={() => (arraste.current = null)}>
+      <div className="mapa-rolagem" ref={rolagem} data-andar={andar} data-em-pe={emPe || undefined}>
         <div className="mapa" ref={caixaDoMapa} data-mapa={estado} style={{ width: LARGURA * z, height: ALTURA * z }}>
           {GRUPOS_DE_CAMADAS.map((grupo, g) => (
             <canvas
@@ -598,8 +505,8 @@ export function Mapa({
                   const c = ocupadas.get(k + 1);
                   if (!c || arrastado?.id === c.id) return null;
                   return (
-                    <span key={c.id} className="boneco-rotulo rotulo-cliente" data-rotulo-cliente={c.id} title={c.nome} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA), maxWidth: pct(T * 2.9, LARGURA) }}>
-                      {c.nome}
+                    <span key={c.id} className="boneco-rotulo rotulo-cliente" data-rotulo-cliente={c.id} title={c.nome} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA) }}>
+                      {nomeCurto(c.nome)}
                     </span>
                   );
                 })}
@@ -609,14 +516,14 @@ export function Mapa({
           {desenhado && (
             <>
               <svg className="mapa-ligacoes" viewBox={`0 0 ${LARGURA} ${ALTURA}`} aria-hidden="true">
-                {ligacoes.map((l) => {
+                {ligacoes.filter((l) => salasDoAndar.has(l.de) && salasDoAndar.has(l.para)).map((l) => {
                   const a = centroDaSala(l.de);
                   const b = centroDaSala(l.para);
                   if (!a || !b) return null;
                   return <line key={`${l.de}-${l.para}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} data-ligacao={`${l.de}→${l.para}`} />;
                 })}
               </svg>
-              {aoTocarMesa && (
+              {aoTocarMesa && planta.reuniao && (
                 <button
                   type="button"
                   className="mesa-reuniao"

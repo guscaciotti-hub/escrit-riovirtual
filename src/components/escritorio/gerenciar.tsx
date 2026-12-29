@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { IconX } from "@tabler/icons-react";
-import { SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco } from "@/lib/escritorio";
+import { SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type PlacaDaSala } from "@/lib/escritorio";
 import { normalizarOrigem } from "@/lib/origem";
 import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
@@ -155,7 +155,61 @@ function AdicionarChat({ sala, todos, blocos, rodar, gravando }: { sala: string;
  * quem senta como convidado, adicionar chat, convidar, mover, arquivar e os
  * arquivados para restaurar.
  */
-export function PainelDaSala({ sala, bonecos, arquivados, blocos, aoFechar, aoAbrir }: { sala: string; bonecos: Boneco[]; arquivados: Boneco[]; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
+const NOME_DA_COR = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
+
+/** O detalhe da sala que antes ficava na placa da porta: números, metas, por que a cor e (Retenção) as últimas saídas. */
+function DetalheDaSala({ placa }: { placa: PlacaDaSala }) {
+  return (
+    <section className="pb-secao detalhe-sala" data-detalhe-sala={placa.sala} data-saude={placa.saude} aria-label="Números da sala">
+      <h3>
+        <span className="bolinha" data-saude={placa.saude} aria-hidden="true" /> Sala {NOME_DA_COR[placa.saude]}
+      </h3>
+      {placa.numeros.length > 0 && (
+        <dl className="ds-numeros">
+          {placa.numeros.map((n) => (
+            <div key={n.rotulo} data-numero={n.rotulo} data-dentro={n.dentro === undefined ? undefined : String(n.dentro)}>
+              <dt>{n.rotulo}</dt>
+              <dd>
+                <b>{n.valor}</b>
+                {n.meta && <span className="placa-meta"> / {n.meta}</span>}
+                {n.dentro !== undefined && (
+                  <i className="placa-sinal" aria-label={n.dentro ? "dentro da meta" : "fora da meta"}>
+                    {n.dentro ? " ✓" : " ✗"}
+                  </i>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {placa.linhas && placa.linhas.length > 0 && (
+        <div className="ds-linhas" data-placa-linhas={placa.sala}>
+          <h4>Últimas saídas</h4>
+          <ul>
+            {placa.linhas.map((l, k) => (
+              <li key={k}>{l}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {placa.motivos.length > 0 && (
+        <ul className="ds-motivos">
+          {placa.motivos.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      )}
+      <details className="ds-regra">
+        <summary>Como a cor é decidida</summary>
+        {placa.regra.map((r) => (
+          <p key={r}>{r}</p>
+        ))}
+      </details>
+    </section>
+  );
+}
+
+export function PainelDaSala({ sala, placa, bonecos, arquivados, blocos, aoFechar, aoAbrir }: { sala: string; placa?: PlacaDaSala; bonecos: Boneco[]; arquivados: Boneco[]; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoAbrir: (b: Boneco) => void }) {
   const { aviso, gravando, rodar } = useAcao();
   const [convidar, setConvidar] = useState("");
   const principais = bonecos.filter((b) => b.sala === sala);
@@ -177,6 +231,11 @@ export function PainelDaSala({ sala, bonecos, arquivados, blocos, aoFechar, aoAb
         </button>
       </div>
       <AvisoDaAcao aviso={aviso} />
+      {placa && <DetalheDaSala placa={placa} />}
+      {sala === "Clientes" ? (
+        <p className="pb-vazio">Nesta sala cada boneco é um cliente ativo: toque nele para ver, arraste para trocar de cadeira.</p>
+      ) : (
+      <>
       <section className="pb-secao" aria-label="Chats desta sala">
         <h3>Chats desta sala</h3>
         {principais.length ? (
@@ -258,6 +317,8 @@ export function PainelDaSala({ sala, bonecos, arquivados, blocos, aoFechar, aoAb
           <p className="pb-vazio">Nenhum chat arquivado desta sala.</p>
         )}
       </section>
+      </>
+      )}
     </div>
   );
 }

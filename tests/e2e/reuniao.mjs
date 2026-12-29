@@ -59,8 +59,10 @@ export const reuniao = async ({ navegador, placar, porta }) => {
       await entrar(pagina, BASE);
       await pagina.goto(`${BASE}/escritorio`);
       await pagina.locator('[data-mapa="pronto"]').waitFor();
-      confere("a sala Reunião tem placa no mapa", (await pagina.locator('.placa[data-sala="Reunião"]').count()) === 1);
-      confere("ninguém sentado na sala de Reunião antes de convocar", (await pagina.locator(".boneco:not(.boneco-cliente)").count()) === 6);
+      await pagina.locator('[data-andar-botao="projetos"]').click();
+      await pagina.locator('.placa[data-sala="Reunião"]').waitFor();
+      confere("a sala Reunião tem placa no mapa (andar Projetos)", (await pagina.locator('.placa[data-sala="Reunião"]').count()) === 1);
+      confere("ninguém sentado na sala de Reunião antes de convocar", (await pagina.locator(".boneco:not(.boneco-cliente)").count()) === 3);
       await pagina.locator("[data-mesa-reuniao]").click();
       const painel = pagina.locator("[data-painel-reuniao]");
       await painel.getByText("Convocar reunião").waitFor();
@@ -95,9 +97,9 @@ export const reuniao = async ({ navegador, placar, porta }) => {
       confere("nada avança sozinho na pausa", claude.pedidos.length === 2);
       confere("na pausa depois da rodada 1 só há Seguir", (await painel.locator(".rn-botoes button").allInnerTexts()).join("|") === "Seguir");
       await tirar(pagina, "rn-2-rodada1-pausa");
-      // arrasta o mapa até a sala de Reunião para ver a mesa ocupada
-      await pagina.waitForTimeout(900);
-      confere("o mapa rola até a mesa de Reunião", await pagina.locator(".mapa-rolagem").evaluate((el) => el.scrollLeft > 0));
+      // o andar Projetos abre sozinho e a mesa ocupada está na tela, sem rolar
+      const mesaNaTela = await pagina.locator("[data-mesa-reuniao]").boundingBox();
+      confere("a reunião abre o andar Projetos e a mesa fica na tela", (await pagina.locator('[data-andar-botao="projetos"]').getAttribute("aria-pressed")) === "true" && mesaNaTela && mesaNaTela.y + mesaNaTela.height <= 900);
       await tirar(pagina, "rn-2b-mesa-ocupada");
 
       await painel.getByLabel("Suas considerações").fill("Exemplo ilustrativo: quero o número de propostas.");
@@ -150,6 +152,7 @@ export const reuniao = async ({ navegador, placar, porta }) => {
       await entrar(pagina, BASE);
       await pagina.goto(`${BASE}/escritorio`);
       await pagina.locator('[data-mapa="pronto"]').waitFor();
+      await pagina.locator('[data-andar-botao="projetos"]').click();
       await pagina.locator("[data-mesa-reuniao]").click();
       await pagina.locator("[data-sem-chave]").waitFor();
       confere("sem chave: aviso na sala e o botão não deixa começar", await pagina.getByRole("button", { name: "Ver custo estimado" }).isDisabled());

@@ -2387,3 +2387,264 @@ button.gs-nome {
   color: var(--color-tinta-suave);
   font-size: 0.85em;
 }
+
+/* Termômetro de performance (bonecos da Aquisição): um tubo com bulbo, cheio até a cor do estado. */
+.termometro {
+  --cor-t: #8a93a3;
+  --cheio: 35%;
+  position: relative;
+  display: inline-block;
+  width: 0.45em;
+  height: 1.1em;
+  border-radius: 999px;
+  background: linear-gradient(to top, var(--cor-t) var(--cheio), rgb(244 246 250 / 85%) var(--cheio));
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 80%);
+  vertical-align: -0.15em;
+}
+.termometro::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.25em;
+  width: 0.7em;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: var(--cor-t);
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 80%);
+}
+.termometro[data-termometro="verde"] {
+  --cor-t: #3ecf8e;
+  --cheio: 85%;
+}
+.termometro[data-termometro="amarelo"] {
+  --cor-t: #f2c14e;
+  --cheio: 60%;
+}
+.termometro[data-termometro="vermelho"] {
+  --cor-t: #e5484d;
+  --cheio: 25%;
+}
+/* Em cima da cabeça, do lado direito, para não brigar com o nome. */
+.termometro-cabeca {
+  position: absolute;
+  right: -4%;
+  top: 4%;
+  width: 18%;
+  height: 26%;
+  pointer-events: none;
+}
+.termometro-cabeca::after {
+  width: 160%;
+  bottom: -20%;
+}
+.pb-termometro table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.pb-termometro th,
+.pb-termometro td {
+  padding: 0.25rem 0.4rem;
+  border-bottom: 1px solid var(--color-linha);
+  text-align: right;
+}
+.pb-termometro tbody th {
+  color: var(--color-tinta-suave);
+  font-weight: 400;
+  text-align: left;
+}
+.pb-termometro thead th {
+  color: var(--color-tinta-suave);
+  font-size: 0.8em;
+}
+.pb-termometro-frase {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0.6rem 0 0.2rem;
+  font-weight: 600;
+}
+
+/* ---- Escritório em dois andares: a página ocupa a janela e o mapa se ajusta a ela, sem rolar. */
+.ev-cheia .escritorio {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 16px 6px;
+  overflow: hidden;
+}
+.ev-cheia .escritorio .mapa-caixa {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+}
+.ev-cheia .escritorio .mapa-rolagem {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  cursor: default;
+  touch-action: manipulation;
+}
+.escritorio-barra {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.andares {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--color-linha);
+  border-radius: 999px;
+  background: var(--color-fundo-suave);
+}
+.andares button {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-tinta-suave);
+  font: 600 14px / 1 var(--fonte-texto);
+  cursor: pointer;
+}
+.andares button[aria-pressed="true"] {
+  background: var(--color-petroleo, #2a5bff);
+  color: #fff;
+}
+.ajuda-botao {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-linha);
+  border-radius: 50%;
+  background: var(--color-fundo-suave);
+  color: var(--color-tinta-suave);
+  cursor: pointer;
+}
+.ajuda-botao[aria-expanded="true"] {
+  color: var(--color-tinta);
+}
+.escritorio-ajuda {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(620px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--color-linha);
+  border-radius: 10px;
+  background: var(--color-superficie-escura);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+.escritorio-ajuda .mapa-dica,
+.escritorio-ajuda .escritorio-legenda {
+  max-width: none;
+  margin: 0 0 8px;
+}
+.escritorio-ajuda .escritorio-legenda:last-child {
+  margin-bottom: 0;
+}
+.ev-cheia .escritorio > .escritorio-credito {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  z-index: 8;
+  margin: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(10 11 15 / 70%);
+  font-size: 10px;
+}
+/* O selo: o número principal da sala, no canto direito, com a cor da meta. */
+.selo-sala {
+  position: absolute;
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.15em 0.6em;
+  border: 1px solid var(--saude);
+  border-radius: 999px;
+  background: rgb(10 11 15 / 85%);
+  color: #f4f6fa;
+  font: 700 clamp(9px, 0.8cqw, 16px) / 1.3 var(--fonte-texto);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.selo-sala::before {
+  content: "";
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--saude);
+  box-shadow: 0 0 4px var(--saude);
+}
+.placa {
+  pointer-events: auto;
+}
+/* Detalhe da sala no painel (o que era a placa da porta). */
+.detalhe-sala h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.ds-numeros {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.ds-numeros > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-linha);
+}
+.ds-numeros dt {
+  color: var(--color-tinta-suave);
+}
+.ds-numeros dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ds-numeros [data-dentro="false"] .placa-sinal {
+  color: #ff6b5f;
+}
+.ds-numeros [data-dentro="true"] .placa-sinal {
+  color: #43c88a;
+}
+.ds-linhas h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.ds-linhas ul,
+.ds-motivos {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--color-tinta-suave);
+  font-size: 13px;
+}
+.ds-motivos {
+  margin-top: 10px;
+}
+.ds-regra {
+  margin-top: 10px;
+  color: var(--color-tinta-suave);
+  font-size: 12px;
+}
+.ds-regra summary {
+  cursor: pointer;
+}
+/* Nome curto (até 12 letras) já vem cortado: não corta de novo. */
+.boneco-rotulo {
+  max-width: none;
+}

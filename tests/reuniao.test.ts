@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarPlanta } from "../src/lib/planta";
+import { FILEIRAS, montarPlanta } from "../src/lib/planta";
 import {
   custoDoUso,
   custoEstimadoDaReuniao,
@@ -79,9 +79,10 @@ describe("reunião: textos e leitura", () => {
     expect(textoDaDecisao(r, "Seguir.")).toContain("Participantes: Direção, Radar, Instagram Reel.");
   });
   it("a planta tem a sala de Reunião com a mesa e 10 lugares fora da lista normal", () => {
-    const p = montarPlanta({ CEO: 1, Direção: 1 });
+    const p = montarPlanta({ CEO: 1, Direção: 1 }, FILEIRAS.projetos.deitada);
     expect(p.salas.some((s) => s.sala === "Reunião")).toBe(true);
-    expect(p.reuniao.lugares).toHaveLength(10);
+    expect(p.reuniao!.lugares).toHaveLength(10);
+    expect(montarPlanta({ CEO: 1 }, FILEIRAS.negocio.deitada).reuniao).toBeNull();
     expect(p.lugares.some((l) => l.sala === "Reunião")).toBe(false);
   });
 });

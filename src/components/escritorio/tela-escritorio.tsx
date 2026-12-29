@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { IconHelp } from "@tabler/icons-react";
+import { ANDARES, type Andar } from "@/lib/planta";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
 import { useLeitura } from "@/components/comum/use-leitura";
 import { EsperaDaLeitura } from "@/components/moldura/espera-da-leitura";
@@ -21,6 +23,19 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
   const [aberto, setAberto] = useState<Aberto>(null);
   const [naReuniao, setNaReuniao] = useState<number[]>([]);
   const [avisoDaCadeira, setAvisoDaCadeira] = useState<string | null>(null);
+  const [ajuda, setAjuda] = useState(false);
+  // o último andar aberto fica guardado neste aparelho
+  const [andar, setAndarJa] = useState<Andar>("negocio");
+  useEffect(() => {
+    const guardado = localStorage.getItem("escritorio-andar");
+    // só no navegador, depois de montar: no servidor não há localStorage e a primeira tela tem de bater
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (guardado === "projetos" || guardado === "negocio") setAndarJa(guardado);
+  }, []);
+  const setAndar = (a: Andar) => {
+    setAndarJa(a);
+    localStorage.setItem("escritorio-andar", a);
+  };
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => e.key === "Escape" && setAberto(null);
     window.addEventListener("keydown", aoTeclar);
@@ -39,22 +54,41 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
   };
 
   return (
-    <Moldura secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
+    <Moldura cheia secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className={aberto?.tipo === "reuniao" ? "escritorio com-reuniao" : "escritorio"}>
-        <p className="mapa-dica">Arraste para andar pelo escritório. Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral; no nome de uma sala, gerencia quem senta nela; na sala Clientes, cada boneco é um cliente ativo (toque para ver, arraste para trocar de cadeira); na mesa da sala de Reunião, convoca uma reunião. O “i” ao lado do nome da sala explica a cor dela.</p>
-        <Mapa clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <div className="escritorio-barra">
+          <div className="andares" role="group" aria-label="Andar">
+            {ANDARES.map((a) => (
+              <button key={a.id} type="button" data-andar-botao={a.id} aria-pressed={andar === a.id} onClick={() => setAndar(a.id)}>
+                {a.nome}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="ajuda-botao" aria-expanded={ajuda} aria-controls="escritorio-ajuda" aria-label="Como usar o escritório" onClick={() => setAjuda(!ajuda)}>
+            <IconHelp size={18} aria-hidden="true" />
+          </button>
+          {ajuda && (
+            <div className="escritorio-ajuda" id="escritorio-ajuda" role="note">
+              <p className="mapa-dica">Toque num boneco para abrir o painel dele; na sua mesa (CEO) abre o painel geral; no nome de uma sala ou no selo do canto, vê os números e gerencia quem senta nela; na sala Clientes, cada boneco é um cliente ativo (toque para ver, arraste para trocar de cadeira); na mesa da sala de Reunião (andar Projetos), convoca uma reunião.</p>
+              <p className="escritorio-legenda">
+                <span className="bolinha" data-saude="verde" /> registro nos últimos 7 dias
+                <span className="bolinha" data-saude="amarelo" /> 7 a 13 dias parado
+                <span className="bolinha" data-saude="vermelho" /> 14 dias ou mais, ou nunca gravou
+                <span className="zzz-amostra" data-sinal="parado">zzz</span> dormindo
+                <span className="ligacao-amostra" aria-hidden="true" /> salas que se citam
+              </p>
+              <p className="escritorio-legenda">
+                <i className="termometro" data-termometro="verde" aria-hidden="true" /> termômetro da Aquisição (verde: fechou; amarelo: teve resposta ou call; vermelho: só envios; cinza: aprendendo)
+              </p>
+            </div>
+          )}
+        </div>
+        <Mapa andar={andar} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         {avisoDaCadeira && (
           <p className="mapa-aviso-cadeira" role="alert">
             Não deu para trocar o cliente de cadeira: {avisoDaCadeira}
           </p>
         )}
-        <p className="escritorio-legenda">
-          <span className="bolinha" data-saude="verde" /> registro nos últimos 7 dias
-          <span className="bolinha" data-saude="amarelo" /> 7 a 13 dias parado
-          <span className="bolinha" data-saude="vermelho" /> 14 dias ou mais, ou nunca gravou
-          <span className="zzz-amostra" data-sinal="parado">zzz</span> dormindo
-          <span className="ligacao-amostra" aria-hidden="true" /> salas que se citam
-        </p>
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
@@ -66,6 +100,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             <PainelDaSala
               key={aberto.sala}
               sala={aberto.sala}
+              placa={leitura.placas.find((p) => p.sala === aberto.sala)}
               bonecos={leitura.bonecos}
               arquivados={leitura.arquivados}
               blocos={leitura.blocos}
@@ -74,7 +109,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             />
           )}
           {cliente && <PainelDoCliente key={cliente.id} cliente={cliente} aoFechar={() => setAberto(null)} />}
-          {aberto?.tipo === "reuniao" && <PainelDaReuniao bonecos={leitura.bonecos} aoFechar={() => setAberto(null)} aoSentar={setNaReuniao} />}
+          {aberto?.tipo === "reuniao" && <PainelDaReuniao bonecos={leitura.bonecos} aoFechar={() => setAberto(null)} aoSentar={(ids) => (setNaReuniao(ids), ids.length > 0 && setAndar("projetos"))} />}
           {boneco && aberto?.tipo === "boneco" && (
             <PainelDoBoneco key={boneco.id} boneco={boneco} blocos={leitura.blocos} aoFechar={() => setAberto(null)} aoVoltar={aberto.daSala ? () => setAberto({ tipo: "sala", sala: aberto.daSala! }) : aberto.doGeral ? () => setAberto({ tipo: "geral" }) : undefined}
               voltarPara={aberto.daSala ? `Sala ${aberto.daSala}` : undefined}
