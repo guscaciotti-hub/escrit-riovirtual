@@ -1,12 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { IconExternalLink, IconX } from "@tabler/icons-react";
-import { DESEMPENHOS, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
+import { ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
-import { ETAPAS } from "@/lib/salas";
 import type { Etapa } from "@/lib/tipos";
-import { criarBoneco, darDono, salvarBoneco, salvarCadastro, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
+import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
 import { normalizarOrigem } from "@/lib/origem";
 import type { MetaMedida } from "@/lib/metas";
 import { AbaDeMetas, TabelaDeChats } from "./gerenciar";
@@ -211,27 +210,62 @@ function Cadastro({ boneco, blocos, aoTerminar }: { boneco?: Boneco; blocos: Blo
 }
 
 /** Painel lateral de um boneco: o que ele é, o que registrou e o que dá para mudar nele. */
-export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara = "Painel geral" }: { boneco: Boneco; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoVoltar?: () => void; voltarPara?: string }) {
-  const [etapa, setEtapa] = useState(boneco.etapa ?? "");
-  const [status, setStatus] = useState<Etapa>(boneco.status ?? "ideia");
-  const [desempenho, setDesempenho] = useState<Desempenho | null>(boneco.desempenho);
-  const [motivo, setMotivo] = useState(boneco.motivo ?? "");
-  const [link, setLink] = useState(boneco.link ?? "");
+/** Sem link do chat: um ícone que abre um campo só; colar o endereço já guarda. */
+function LinkDoChat({ id }: { id: number }) {
+  const [aberto, setAberto] = useState(false);
+  const [valor, setValor] = useState("");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [gravando, iniciar] = useTransition();
-  const mudou =
-    etapa.trim() !== (boneco.etapa ?? "") ||
-    status !== (boneco.status ?? "ideia") ||
-    desempenho !== boneco.desempenho ||
-    motivo.trim() !== (boneco.motivo ?? "") ||
-    link.trim() !== (boneco.link ?? "");
-
-  const salvar = () =>
+  const guardar = (endereco: string) => {
+    const t = endereco.trim();
+    if (!/^https?:\/\/\S+$/i.test(t)) return setAviso(t ? { ok: false, texto: "Cole um endereço que comece com https://" } : null);
     iniciar(async () => {
-      const r = await salvarBoneco(boneco.id, { etapa, status, desempenho, motivo, link });
-      setAviso(r.ok ? { ok: true, texto: "Salvo." } : { ok: false, texto: r.erro });
+      const r = await salvarLinkDoChat(id, t);
+      setAviso(r.ok ? { ok: true, texto: "Link guardado." } : { ok: false, texto: r.erro });
     });
+  };
+  if (!aberto)
+    return (
+      <button type="button" className="pb-link-icone" onClick={() => setAberto(true)} aria-label="Colar o link do chat" title="Colar o link do chat">
+        <IconLink size={16} aria-hidden="true" />
+      </button>
+    );
+  return (
+    <div className="pb-link-campo">
+      <input
+        type="url"
+        inputMode="url"
+        autoFocus
+        aria-label="Link do chat"
+        placeholder="Cole o endereço do chat"
+        value={valor}
+        disabled={gravando}
+        onChange={(e) => setValor(e.target.value)}
+        onPaste={(e) => {
+          const colado = e.clipboardData.getData("text");
+          if (colado) {
+            e.preventDefault();
+            setValor(colado.trim());
+            guardar(colado);
+          }
+        }}
+        onBlur={() => valor.trim() && guardar(valor)}
+        onKeyDown={(e) => e.key === "Enter" && guardar(valor)}
+      />
+      {aviso && (
+        <span role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
+          {aviso.texto}
+        </span>
+      )}
+    </div>
+  );
+}
 
+const haDias = (d: number | null) => (d === null ? "" : d === 0 ? "hoje" : d === 1 ? "há 1 dia" : `há ${d} dias`);
+
+/** O painel do boneco: só leitura. Etapa e desempenho vêm do James; aqui só se cola o link do chat. */
+export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara = "Painel geral" }: { boneco: Boneco; blocos: BlocoDoEscritorio[]; aoFechar: () => void; aoVoltar?: () => void; voltarPara?: string }) {
+  const agora = boneco.ultimos[0];
   return (
     <div className="painel-boneco" data-painel-boneco={boneco.id}>
       <div className="pb-topo">
@@ -241,10 +275,11 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
             {boneco.mesa ? ` · mesa ${boneco.mesa}` : ""}
             {boneco.bloco && boneco.bloco !== boneco.sala ? ` · ${boneco.bloco}` : ""}
           </p>
-          <h2>{boneco.nome}</h2>
+          <h2>
+            <span className="luz" data-sinal={boneco.sinal ?? undefined} aria-hidden="true" /> {boneco.nome}
+          </h2>
           <p className="pb-sinal" data-sinal={boneco.sinal ?? undefined}>
-            <span className="luz" data-sinal={boneco.sinal ?? undefined} aria-hidden="true" /> {textoDoSinal(boneco)} · {boneco.totalRegistros}{" "}
-            {boneco.totalRegistros === 1 ? "registro" : "registros"} · {boneco.totalPendencias} {boneco.totalPendencias === 1 ? "pendência" : "pendências"}
+            {textoDoSinal(boneco)}
           </p>
         </div>
         <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
@@ -257,68 +292,45 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
+      <p className="pb-agora" data-fazendo-agora>
+        <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}
+        {agora && <small> {haDias(boneco.diasParado)}</small>}
+      </p>
+
+      <div className="pb-selos" data-selos>
+        {boneco.etapa ? (
+          <span className="pb-selo" data-etapa={boneco.etapa}>
+            {NOME_STATUS[boneco.etapa]}
+          </span>
+        ) : (
+          <span className="pb-selo pb-aguardando" data-selo-etapa-vazio>
+            etapa: aguardando o James
+          </span>
+        )}
+        {boneco.desempenho ? (
+          <span className="pb-selo" data-desempenho={boneco.desempenho} title={boneco.motivo ?? undefined}>
+            {NOME_DESEMPENHO[boneco.desempenho]}
+          </span>
+        ) : (
+          <span className="pb-selo pb-aguardando" data-selo-desempenho-vazio>
+            desempenho: aguardando o James
+          </span>
+        )}
+      </div>
+      {boneco.desempenho && boneco.motivo && <p className="pb-motivo">{boneco.motivo}</p>}
+
+      <Registros titulo="Pendências abertas" lista={boneco.pendencias} vazio="Nenhuma pendência." />
+      <Registros titulo="Últimos registros" lista={boneco.ultimos.slice(0, 5)} vazio="Nenhum registro ainda." />
+
       {boneco.link ? (
         <a className="pb-abrir" href={boneco.link} target="_blank" rel="noopener noreferrer">
           Abrir chat <IconExternalLink size={16} aria-hidden="true" />
         </a>
       ) : (
-        <p className="pb-vazio">Sem link do chat ainda: cole abaixo.</p>
+        <LinkDoChat id={boneco.id} />
       )}
 
-      <form
-        className="pb-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (mudou && !gravando) salvar();
-        }}
-      >
-        <label>
-          Etapa
-          <input value={etapa} onChange={(e) => setEtapa(e.target.value)} maxLength={200} placeholder="Em que ponto está (ex.: página no ar)" />
-        </label>
-        <fieldset>
-          <legend>Status</legend>
-          <div className="pb-opcoes" role="group" aria-label="Status">
-            {ETAPAS.map((s) => (
-              <button key={s} type="button" aria-pressed={status === s} data-etapa={s} onClick={() => setStatus(s)}>
-                {NOME_STATUS[s]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Desempenho</legend>
-          <div className="pb-opcoes" role="group" aria-label="Desempenho">
-            {DESEMPENHOS.map((d) => (
-              <button key={d} type="button" aria-pressed={desempenho === d} data-desempenho={d} onClick={() => setDesempenho(desempenho === d ? null : d)}>
-                {NOME_DESEMPENHO[d]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <label>
-          Por quê
-          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="O motivo do desempenho" />
-        </label>
-        <label>
-          Link do chat
-          <input type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Cole aqui o link do chat (https://…)" />
-        </label>
-        <div className="pb-salvar">
-          <button type="submit" disabled={!mudou || gravando}>
-            {gravando ? "Salvando…" : "Salvar"}
-          </button>
-          {aviso && (
-            <span role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
-              {aviso.texto}
-            </span>
-          )}
-        </div>
-      </form>
-
       {boneco.quadro && <QuadroDoBoneco quadro={boneco.quadro} />}
-      <Registros titulo="Pendências" lista={boneco.pendencias} vazio="Nenhuma pendência." />
-      <Registros titulo="Últimos registros" lista={boneco.ultimos} vazio="Nenhum registro ainda." />
       <p className="pb-origens">
         Recebe os registros com origem: <strong>{boneco.origens.length ? boneco.origens.join(", ") : "nenhuma ainda"}</strong>
       </p>

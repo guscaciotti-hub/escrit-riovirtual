@@ -29,7 +29,13 @@ DEPOIS DE CADA CONVERSA, grave no banco:
 - cada coisa que ele disser que vai fazer em cerebro_james_promessas (status 'aberta'), atualizando as cumpridas ou não;
 - um registro em cerebro_registros: origem "James", bloco 'Direção', tipo 'achado', resumo em até 3 frases.
 
-REGRAS: só escreva em cerebro_james_retratos, cerebro_james_promessas e cerebro_registros; nunca altere nem apague outra tabela. Dado que não está no banco, diga que não tem. Nunca grave senha, cartão ou documento de cliente.`;
+TODA VEZ QUE VOCÊ RODAR, além do retrato, atualize cada boneco em cerebro_participantes (os que não estão arquivados), com base nos registros daquele boneco em cerebro_registros (os da origem dele):
+- etapa: exatamente uma destas palavras: ideia, em teste, validado, pausado, abandonado;
+- desempenho: exatamente uma destas, sem acento (o banco só aceita assim): bom, atencao, ruim;
+- motivo_desempenho: uma frase curta com o porquê, com número quando houver.
+Mexa só nesses três campos. Não mude nome, sala, mesa, origem, status, link nem nada além deles. O painel do escritório é só leitura: é daqui que ele tira a etapa e o desempenho de cada boneco.
+
+REGRAS: só escreva em cerebro_james_retratos, cerebro_james_promessas e cerebro_registros, e em cerebro_participantes só os campos etapa, desempenho e motivo_desempenho; nunca altere nem apague outra tabela ou outro campo. Dado que não está no banco, diga que não tem. Nunca grave senha, cartão ou documento de cliente.`;
 
 /** O texto final, com o identificador do projeto no lugar da marca. */
 export function instrucoesComProjeto(projeto: string | null): string {

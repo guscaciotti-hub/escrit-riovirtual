@@ -201,7 +201,7 @@ export const escritorio = ({ navegador, placar, porta }) =>
         confere("o crédito da arte aparece", (await pagina.getByRole("link", { name: /LimeZu/ }).count()) === 1);
         // Parte 1: nome fixo com bolinha, placas com números, cor da sala e o "i"
         const rotulos = await pagina.locator("[data-rotulo]").evaluateAll((els) => els.map((e) => `${e.dataset.rotulo}:${e.dataset.saude}:${e.textContent}`));
-        confere("cada boneco tem o nome à mostra, com a bolinha (verde, amarela, vermelha ou nunca gravou)", rotulos.length === 6 && rotulos.includes("2:verde:Radar") && rotulos.includes("5:amarelo:Painel de Exemplo") && rotulos.includes("3:vermelho:Sequência 2.0"), rotulos.join(" | "));
+        confere("cada boneco tem o nome à mostra, com a bolinha (verde, amarela, vermelha ou nunca gravou)", rotulos.length === 6 && rotulos.includes("2:verde:Radarem teste") && rotulos.includes("5:amarelo:Painel de Exemplo") && rotulos.includes("3:vermelho:Sequência 2.0"), rotulos.join(" | "));
         const portas = await pagina.locator("[data-placa-porta]").evaluateAll((els) => els.map((e) => e.dataset.placaPorta));
         confere("placa de números na porta de Financeiro, Clientes, Aquisição, Incubadora e Conteúdo, e não nas outras", ["Financeiro", "Clientes", "Aquisição", "Incubadora", "Conteúdo"].every((s) => portas.includes(s)) && portas.length === 5, portas.join(","));
         const incubadora = await pagina.locator('[data-placa-porta="Incubadora"]').innerText();
@@ -230,21 +230,29 @@ export const escritorio = ({ navegador, placar, porta }) =>
         await painel.waitFor();
         const texto = await painel.innerText();
         confere("tocar no boneco abre o painel com sala, mesa, registros e pendências", texto.includes("Sequência 2.0") && /mesa Infoprodutos/i.test(texto) && texto.includes("Gravar a aula 2") && /pendências/i.test(texto), texto.slice(0, 400).replace(/\n/g, " | "));
-        confere("sem link, o painel pede o link do chat", texto.includes("Sem link do chat ainda"));
-        await painel.getByLabel("Etapa").fill("Aula 2 gravando");
-        await painel.getByRole("group", { name: "Status" }).getByRole("button", { name: "em teste" }).click();
-        await painel.getByRole("group", { name: "Desempenho" }).getByRole("button", { name: "atenção" }).click();
-        await painel.getByLabel("Link do chat").fill("https://claude.ai/chat/novo");
-        await painel.getByRole("button", { name: "Salvar" }).click();
-        await painel.getByText("Salvo.").waitFor();
+        confere("o painel não tem mais formulário de etapa, status, desempenho nem Salvar", (await painel.getByRole("button", { name: "Salvar" }).count()) === 0 && (await painel.getByRole("group", { name: "Status" }).count()) === 0 && (await painel.getByLabel("Etapa").count()) === 0 && (await painel.getByLabel("Por quê").count()) === 0);
+        const agora = await painel.locator("[data-fazendo-agora]").innerText();
+        confere("Fazendo agora: o texto do último registro, com há quantos dias", /^Fazendo agora:/.test(agora) && /(hoje|há \d+ dias?)/.test(agora), agora);
+        confere("etapa vazia mostra aguardando o James; desempenho vem do banco", (await painel.locator("[data-selo-etapa-vazio]").innerText()).includes("aguardando o James") && (await painel.locator('.pb-selo[data-desempenho="ruim"]').count()) === 1 && texto.includes("sem venda ainda"));
+        confere("últimos registros: no máximo 5", (await painel.locator("section", { hasText: "Últimos registros" }).locator("[data-registro]").count()) <= 5);
+        await painel.getByRole("button", { name: "Colar o link do chat" }).click();
+        const campo = painel.getByLabel("Link do chat");
+        await campo.focus();
+        await pagina.evaluate(() => {
+          const dados = new DataTransfer();
+          dados.setData("text/plain", "https://claude.ai/chat/novo");
+          document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dados, bubbles: true, cancelable: true }));
+        });
+        await painel.locator("a.pb-abrir").waitFor();
         const gravou = banco.escritas().at(-1);
-        confere(
-          "salvar grava só as colunas do participante",
-          gravou?.tabela === "cerebro_participantes" && gravou.corpo?.etapa === "Aula 2 gravando" && gravou.corpo?.status === "em_teste" && gravou.corpo?.desempenho === "atencao" && gravou.corpo?.url_chat === "https://claude.ai/chat/novo" && gravou.corpo?.nome === undefined,
-          JSON.stringify(gravou),
-        );
-        await painel.locator('a.pb-abrir').waitFor();
+        confere("colar o link guarda sozinho, e só o url_chat", gravou?.tabela === "cerebro_participantes" && gravou.corpo?.url_chat === "https://claude.ai/chat/novo" && gravou.corpo?.etapa === undefined && gravou.corpo?.desempenho === undefined && gravou.corpo?.status === undefined, JSON.stringify(gravou));
         confere("com link salvo aparece o botão Abrir chat", (await painel.getByRole("link", { name: /Abrir chat/ }).getAttribute("href")) === "https://claude.ai/chat/novo");
+        await pagina.keyboard.press("Escape");
+        await pagina.locator('[data-boneco="2"]').click();
+        const doRadar = pagina.locator('[data-painel-boneco="2"]');
+        await doRadar.waitFor();
+        confere("etapa e desempenho gravados pelo James viram selos coloridos", (await doRadar.locator('.pb-selo[data-etapa="em_teste"]').innerText()) === "em teste" && (await doRadar.locator('.pb-selo[data-desempenho="bom"]').count()) === 1 && (await doRadar.innerText()).includes("3 ideias novas na semana"));
+        confere("na sala, o boneco mostra o selo curto da etapa", (await pagina.locator('[data-rotulo="2"] .rotulo-etapa').innerText()) === "em teste" && (await pagina.locator('[data-rotulo="3"] .rotulo-etapa').count()) === 0);
         await pagina.screenshot({ path: captura("e3-painel-boneco") });
         await pagina.keyboard.press("Escape");
         // minha mesa: painel geral e Sem dono

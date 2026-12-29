@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { DESEMPENHOS, SALAS_DO_ESCRITORIO, type Desempenho } from "@/lib/escritorio";
+import { SALAS_DO_ESCRITORIO } from "@/lib/escritorio";
 import { acrescentarOrigem, origensEscritas } from "@/lib/origem";
 import { lerLinhas, type AcessoBanco } from "@/lib/postgrest";
 import { alterar, apagar, inserir } from "@/lib/postgrest-escrita";
@@ -18,14 +18,6 @@ import { exigirSessao } from "./sessao";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
 
-export interface MudancaDoBoneco {
-  etapa: string;
-  status: Etapa;
-  desempenho: Desempenho | null;
-  motivo: string;
-  link: string;
-}
-
 async function acesso(): Promise<AcessoBanco | string> {
   await exigirSessao();
   const amb = lerAmbiente();
@@ -36,22 +28,14 @@ async function acesso(): Promise<AcessoBanco | string> {
 const idValido = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 const curto = (v: unknown, limite: number) => (typeof v === "string" ? v.trim().slice(0, limite) : "");
 
-export async function salvarBoneco(id: number, mudanca: MudancaDoBoneco): Promise<Resultado> {
+/** Guarda só o link do chat de um boneco (o painel é só leitura; etapa e desempenho quem grava é o James). */
+export async function salvarLinkDoChat(id: number, endereco: string): Promise<Resultado> {
   const banco = await acesso();
   if (typeof banco === "string") return { ok: false, erro: banco };
-  if (!idValido(id) || typeof mudanca !== "object" || mudanca === null) return { ok: false, erro: "Boneco inválido." };
-  if (!(ETAPAS as readonly unknown[]).includes(mudanca.status)) return { ok: false, erro: "Escolha o status." };
-  if (mudanca.desempenho !== null && !(DESEMPENHOS as readonly unknown[]).includes(mudanca.desempenho)) return { ok: false, erro: "Desempenho inválido." };
-  const link = curto(mudanca.link, 2000);
-  if (link && !/^https?:\/\/[^\s]+$/i.test(link)) return { ok: false, erro: "O link do chat precisa começar com https://" };
-  const escrita = await alterar(banco, "cerebro_participantes", id, {
-    etapa: curto(mudanca.etapa, 200) || null,
-    status: mudanca.status,
-    desempenho: mudanca.desempenho,
-    motivo_desempenho: curto(mudanca.motivo, 500) || null,
-    url_chat: link || null,
-    atualizado_em: new Date().toISOString(),
-  });
+  if (!idValido(id)) return { ok: false, erro: "Boneco inválido." };
+  const link = curto(endereco, 2000);
+  if (!/^https?:\/\/[^\s]+$/i.test(link)) return { ok: false, erro: "O link do chat precisa começar com https://" };
+  const escrita = await alterar(banco, "cerebro_participantes", id, { url_chat: link, atualizado_em: new Date().toISOString() });
   if (!escrita.ok) return { ok: false, erro: escrita.mensagem };
   refresh();
   return { ok: true };

@@ -87,7 +87,8 @@ export interface Boneco {
   /** Os nomes pelos quais o participante responde (coluna origem), como estão escritos. */
   origens: string[];
   /** Texto livre: em que ponto o trabalho está. */
-  etapa: string | null;
+  /** Etapa que o James grava (ideia, em teste, validado, pausado, abandonado); null enquanto ele não gravou. */
+  etapa: Etapa | null;
   status: Etapa | null;
   desempenho: Desempenho | null;
   motivo: string | null;
@@ -141,6 +142,28 @@ export type LeituraEscritorio =
 
 const DIA = 24 * 60 * 60 * 1000;
 const NO_PAINEL = 5;
+
+const semAcento = (v: unknown) =>
+  typeof v === "string"
+    ? v
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, "_")
+    : "";
+
+/** A etapa escrita pelo James ("em teste", "em_teste", "Em Teste"…); outro texto conta como vazio. */
+export function etapaDoJames(v: unknown): Etapa | null {
+  const t = semAcento(v);
+  return (ETAPAS as readonly string[]).includes(t) ? (t as Etapa) : null;
+}
+
+/** O desempenho escrito pelo James ("bom", "atenção" ou "atencao", "ruim"). */
+export function desempenhoDoJames(v: unknown): Desempenho | null {
+  const t = semAcento(v);
+  return (DESEMPENHOS as readonly string[]).includes(t) ? (t as Desempenho) : null;
+}
 
 export function sinalDosDias(dias: number | null): Sinal | null {
   if (dias === null) return null;
@@ -395,9 +418,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       blocoId: typeof p.bloco_id === "number" ? p.bloco_id : null,
       bloco: typeof p.bloco_id === "number" ? (nomeDoBloco.get(p.bloco_id) ?? null) : null,
       origens: origensEscritas(p.origem),
-      etapa: typeof p.etapa === "string" && p.etapa.trim() ? p.etapa.trim() : null,
+      etapa: etapaDoJames(p.etapa),
       status: (ETAPAS as readonly unknown[]).includes(p.status) ? (p.status as Etapa) : null,
-      desempenho: (DESEMPENHOS as readonly unknown[]).includes(p.desempenho) ? (p.desempenho as Desempenho) : null,
+      desempenho: desempenhoDoJames(p.desempenho),
       motivo: typeof p.motivo_desempenho === "string" && p.motivo_desempenho.trim() ? p.motivo_desempenho.trim() : null,
       link: linkSeguro(p.url_chat),
       diasParado: null,

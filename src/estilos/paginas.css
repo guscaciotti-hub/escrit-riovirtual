@@ -2183,3 +2183,102 @@ button.gs-nome {
 .gs-lista li:not([data-ativa]):has(.gs-meta) {
   opacity: 0.6;
 }
+/* selo da etapa no nome do boneco, na sala (só leitura, gravado pelo James) */
+.boneco-rotulo[data-com-selo] {
+  max-width: 9cqw;
+}
+.rotulo-etapa {
+  flex: none;
+  margin-left: 0.2em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 0.85em;
+  background: rgb(169 199 255 / 18%);
+  color: #cfe0ff;
+}
+.rotulo-etapa[data-etapa="em_teste"] { background: rgb(42 91 255 / 35%); color: #e3ebff; }
+.rotulo-etapa[data-etapa="validado"] { background: rgb(67 200 138 / 30%); color: #c9f5df; }
+.rotulo-etapa[data-etapa="pausado"] { background: rgb(240 180 60 / 28%); color: #ffe7b3; }
+.rotulo-etapa[data-etapa="abandonado"] { background: rgb(255 138 128 / 25%); color: #ffd3cf; }
+
+/* painel do boneco só leitura */
+.painel-boneco h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.painel-boneco h2 .luz {
+  width: 12px;
+  height: 12px;
+}
+.pb-agora {
+  margin: 4px 0 0;
+  font: 600 19px/1.4 var(--fonte-titulo, var(--fonte-texto));
+  color: var(--color-tinta);
+}
+.pb-agora span {
+  color: #a9c7ff;
+}
+.pb-agora small {
+  font: 500 13px var(--fonte-texto);
+  color: var(--color-tinta-suave);
+  white-space: nowrap;
+}
+.pb-selos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pb-selo {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: 600 13px var(--fonte-texto);
+  background: rgb(169 199 255 / 16%);
+  color: #cfe0ff;
+}
+.pb-selo[data-etapa="em_teste"] { background: rgb(42 91 255 / 35%); color: #e3ebff; }
+.pb-selo[data-etapa="validado"],
+.pb-selo[data-desempenho="bom"] { background: rgb(67 200 138 / 25%); color: #c9f5df; }
+.pb-selo[data-etapa="pausado"],
+.pb-selo[data-desempenho="atencao"] { background: rgb(240 180 60 / 25%); color: #ffe7b3; }
+.pb-selo[data-etapa="abandonado"],
+.pb-selo[data-desempenho="ruim"] { background: rgb(255 138 128 / 22%); color: #ffd3cf; }
+.pb-selo.pb-aguardando {
+  background: rgb(255 255 255 / 6%);
+  color: #8a93a3;
+  font-weight: 500;
+}
+.pb-motivo {
+  margin: -4px 0 0;
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+}
+.pb-link-icone {
+  align-self: flex-start;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-tinta-suave);
+  cursor: pointer;
+}
+.pb-link-icone:hover {
+  color: var(--color-tinta);
+}
+.pb-link-campo {
+  display: grid;
+  gap: 6px;
+}
+.pb-link-campo input {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+  background: var(--color-superficie-escura);
+  color: var(--color-tinta);
+  font: 400 14px var(--fonte-texto);
+}

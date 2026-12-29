@@ -116,7 +116,7 @@ function tabelasDeExemplo(atrasoDataMs) {
     linhas: 6,
     registros: [
       { id: 1, nome: "Direção", sala: "Direção", mesa: null, bloco_id: 6, origem: "Direção", status: "validado", ordem: 1 },
-      { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1, etapa: "Achando ideias", desempenho: "bom" },
+      { id: 2, nome: "Radar", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Radar", status: "em_teste", ordem: 1, etapa: "em teste", desempenho: "bom", motivo_desempenho: "3 ideias novas na semana" },
       { id: 3, nome: "Sequência 2.0", sala: "Incubadora", mesa: "Infoprodutos", bloco_id: 2, origem: "Sequência 2.0", status: "ideia", ordem: 2, desempenho: "ruim", motivo_desempenho: "sem venda ainda" },
       { id: 4, nome: "Instagram Reel", sala: "Conteúdo", mesa: null, bloco_id: 3, origem: "Instagram Reel", status: "validado", ordem: 1, url_chat: "https://claude.ai/chat/exemplo" },
       { id: 5, nome: "Painel de Exemplo", sala: "Financeiro", mesa: null, bloco_id: 1, origem: "Painel de Exemplo", status: "em_teste", ordem: 1 },

@@ -22,6 +22,9 @@ function carregar(nome: string): Promise<HTMLImageElement> {
   });
 }
 
+/** O selo curto da etapa (gravada pelo James) que o boneco mostra na sala. */
+const ETAPA_CURTA = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" } as const;
+
 export function textoDoSinal(b: Boneco): string {
   if (b.diasParado === null) return "sem registro ainda";
   if (b.diasParado === 0) return "registro hoje";
@@ -154,12 +157,18 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
       data-rotulo-convidado={s.convidado ? boneco.id : undefined}
       data-convidado={s.convidado || undefined}
       data-saude={boneco.saude}
-      title={s.convidado ? `${boneco.nome} (convidado)` : boneco.nome}
+      data-com-selo={(!s.convidado && boneco.etapa) || undefined}
+      title={s.convidado ? `${boneco.nome} (convidado)` : boneco.etapa ? `${boneco.nome} · ${ETAPA_CURTA[boneco.etapa]}` : boneco.nome}
       style={{ left: pct(lugar.x + T / 2, largura), top: pct(lugar.y, altura) }}
     >
       <i aria-hidden="true" />
       {boneco.nome}
       {s.convidado && <em className="rotulo-convidado">convidado</em>}
+      {!s.convidado && boneco.etapa && (
+        <em className="rotulo-etapa" data-etapa={boneco.etapa}>
+          {ETAPA_CURTA[boneco.etapa]}
+        </em>
+      )}
     </span>
   );
 }
