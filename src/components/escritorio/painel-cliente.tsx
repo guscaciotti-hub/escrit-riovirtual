@@ -105,6 +105,13 @@ export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala;
           <dd data-mensalidade>{cliente.mensalidade === null ? "—" : formatarDinheiro(cliente.mensalidade)}</dd>
         </div>
         <div>
+          <dt>Faixa</dt>
+          <dd data-faixa-cliente={cliente.faixa}>
+            {cliente.faixa}
+            {cliente.prePago && <small className="pc-pre-pago"> · pré-pago</small>}
+          </dd>
+        </div>
+        <div>
           <dt>Cliente</dt>
           <dd data-tempo>{cliente.tempo ? `${cliente.tempo} (desde ${cliente.desde})` : "sem data de entrada"}</dd>
         </div>

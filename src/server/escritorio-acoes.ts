@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { eUuid, logoSeguro, SALAS_DO_ESCRITORIO, sentarClientes } from "@/lib/escritorio";
+import { eUuid, faixaDoValor, logoSeguro, posicaoNaSala, SALAS_DO_ESCRITORIO, sentarPorFaixa, type Faixa } from "@/lib/escritorio";
 import { acrescentarOrigem, origensEscritas } from "@/lib/origem";
 import { lerLinhas, type AcessoBanco } from "@/lib/postgrest";
 import { alterar, apagar, apagarPorCliente, gravarPorCliente, inserir } from "@/lib/postgrest-escrita";
@@ -46,20 +46,26 @@ export async function salvarLinkDoChat(id: number, endereco: string): Promise<Re
 /** Os clientes ativos (só o id) e as cadeiras salvas, para mexer nas posições. */
 async function lerCadeiras(banco: AcessoBanco) {
   const [ativos, salvas] = await Promise.all([
-    lerLinhas(banco, "clientes", { select: "id", filtros: { status: "eq.ativo" }, order: "created_at.asc,id.asc", limit: 2000 }),
+    lerLinhas(banco, "clientes", { select: "id,valor_mensal", filtros: { status: "eq.ativo" }, order: "created_at.asc,id.asc", limit: 2000 }),
     lerLinhas(banco, "cerebro_cadeiras_clientes", { select: "cliente_id,posicao", order: "posicao.asc", limit: 500 }),
   ]);
   if (!ativos.ok || !salvas.ok) return null;
-  const ids = ativos.valor.map((c) => c.id).filter(eUuid);
+  const clientes = ativos.valor
+    .filter((c) => eUuid(c.id))
+    .map((c) => {
+      const v = c.valor_mensal === null || c.valor_mensal === undefined ? null : Number(c.valor_mensal);
+      return { id: c.id as string, faixa: faixaDoValor(v === null || Number.isFinite(v) ? v : 0).faixa };
+    });
   const mapa = new Map<string, number>();
   for (const { cliente_id, posicao } of salvas.valor) if (eUuid(cliente_id) && typeof posicao === "number") mapa.set(cliente_id, posicao);
-  return { ids, salvas: mapa };
+  return { clientes, salvas: mapa };
 }
 
 /**
- * Leva um cliente para outra cadeira da sala Clientes. Se a cadeira tem
- * alguém, os dois trocam de lugar. Grava a sala inteira de novo, para
- * ninguém mudar de lugar sem querer.
+ * Leva um cliente para outra cadeira da sala Clientes, dentro da faixa dele
+ * (A, B ou C). Se a cadeira tem alguém, os dois trocam de lugar. Grava o
+ * lugar de cada um dentro da faixa, a sala inteira de novo, para ninguém
+ * mudar de lugar sem querer.
  */
 export async function moverCliente(clienteId: string, posicao: number): Promise<Resultado> {
   const banco = await acesso();
@@ -67,13 +73,17 @@ export async function moverCliente(clienteId: string, posicao: number): Promise<
   if (!eUuid(clienteId) || !Number.isSafeInteger(posicao) || posicao < 1 || posicao > 200) return { ok: false, erro: "Cadeira inválida." };
   const lido = await lerCadeiras(banco);
   if (!lido) return { ok: false, erro: "Não deu para ler a sala Clientes agora." };
-  if (!lido.ids.includes(clienteId)) return { ok: false, erro: "Esse cliente não está ativo." };
-  const atual = sentarClientes(lido.ids, lido.salvas);
-  const de = atual.posicao.get(clienteId)!;
+  const eu = lido.clientes.find((c) => c.id === clienteId);
+  if (!eu) return { ok: false, erro: "Esse cliente não está ativo." };
+  const atual = sentarPorFaixa(lido.clientes, lido.salvas);
+  const naSala = (c: { id: string; faixa: Faixa }) => posicaoNaSala(c.faixa, atual.naFaixa.get(c.id)!, atual.lugares);
+  const de = naSala(eu);
   if (de === posicao) return { ok: true };
-  const nova = new Map(atual.posicao);
-  for (const [id, p] of atual.posicao) if (p === posicao) nova.set(id, de);
-  nova.set(clienteId, posicao);
+  const inicio = posicaoNaSala(eu.faixa, 0, atual.lugares);
+  if (posicao <= inicio || posicao > inicio + atual.lugares[eu.faixa]) return { ok: false, erro: `Arraste só dentro da faixa ${eu.faixa}: a faixa muda sozinha pelo valor mensal.` };
+  const nova = new Map(atual.naFaixa);
+  for (const c of lido.clientes) if (c.faixa === eu.faixa && naSala(c) === posicao) nova.set(c.id, de - inicio);
+  nova.set(clienteId, posicao - inicio);
   const agora = new Date().toISOString();
   const antigas = [...lido.salvas.keys()];
   if (antigas.length) {

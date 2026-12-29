@@ -72,7 +72,8 @@ describe("salas: ordem e sala Clientes", () => {
     const leitura = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     if (!leitura.ok) throw new Error("falhou");
     // quem saiu não ocupa cadeira: a posição 2, salva para ele, fica livre e o próximo sem lugar salvo senta nela
-    expect(leitura.clientes.map((c) => [c.nome, c.posicao, c.logo, c.iniciais])).toEqual([["Loja Modelo", 1, "https://exemplo.com/logo.png", "LM"], ["Clínica Exemplo", 2, null, "CE"]]);
+    // curva ABC: a Clínica (R$ 1.500) fica na faixa A, com as vagas da carteira; a Loja (R$ 800) na B, depois delas
+    expect(leitura.clientes.map((c) => [c.nome, c.posicao, c.logo, c.iniciais, c.faixa])).toEqual([["Clínica Exemplo", 1, null, "CE", "A"], ["Loja Modelo", 25, "https://exemplo.com/logo.png", "LM", "B"]]);
     expect(leitura.lugaresDeClientes).toBe(25);
     const clinica = leitura.clientes.find((c) => c.id === A)!;
     expect(clinica).toMatchObject({ mensalidade: 1500, desde: "10/10/2025", tempo: "há 1 ano e 2 meses", origem: "indicação" });

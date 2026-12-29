@@ -36,8 +36,14 @@ export interface ClienteNaSala {
   tempo: string | null;
   origem: string | null;
   logo: string | null;
-  /** O lugar dele na sala, a partir de 1. */
+  /** O lugar dele na sala, a partir de 1 (as cadeiras da faixa A primeiro, depois B e C). */
   posicao: number;
+  /** A faixa da curva ABC, pelo valor mensal. */
+  faixa: Faixa;
+  /** Valor mensal 0 (ou sem valor): fica na faixa B com o selo "pré-pago". */
+  prePago: boolean;
+  /** O lugar dele dentro da faixa, a partir de 1 (é o que fica gravado). */
+  posicaoNaFaixa: number;
   /** Os últimos registros do Cérebro sobre ele, do mais novo para o mais velho. */
   ultimos: RegistroCurto[];
   totalRegistros: number;
@@ -126,6 +132,57 @@ export function sentarClientes(ids: string[], salvas: Map<string, number>): { po
   }
   return { posicao, lugares: Math.max(LUGARES_DA_CARTEIRA, ...ocupadas) };
 }
+
+// ---- curva ABC da sala Clientes
+export type Faixa = "A" | "B" | "C";
+export const FAIXAS: readonly Faixa[] = ["A", "B", "C"];
+export const LIMITE_DA_FAIXA_A = 1400;
+export const LIMITE_DA_FAIXA_B = 500;
+export const LIMITE_DE_CONCENTRACAO = 0.25;
+
+/** A faixa pelo valor mensal: A ≥ R$ 1.400; B de R$ 500 a R$ 1.399; C abaixo de R$ 500. 0 (ou sem valor) é pré-pago, na B. */
+export function faixaDoValor(valor: number | null): { faixa: Faixa; prePago: boolean } {
+  if (valor === null || valor <= 0) return { faixa: "B", prePago: true };
+  return { faixa: valor >= LIMITE_DA_FAIXA_A ? "A" : valor >= LIMITE_DA_FAIXA_B ? "B" : "C", prePago: false };
+}
+
+/** Uma faixa da sala Clientes, com os números da plaquinha. */
+export interface FaixaDaSala {
+  faixa: Faixa;
+  clientes: number;
+  /** Cadeiras da faixa (na A, mais as vagas da meta da carteira). */
+  lugares: number;
+  receita: number;
+  /** Parte da receita dos clientes ativos (0 a 1); 0 sem receita. */
+  parte: number;
+}
+
+/**
+ * Os lugares da sala Clientes por faixa: dentro de cada faixa, quem tem
+ * posição salva fica nela e os outros ocupam os lugares livres. Na B e na C
+ * não sobra cadeira vazia; as vagas da meta da carteira ficam na A.
+ */
+export function sentarPorFaixa(clientes: { id: string; faixa: Faixa }[], salvas: Map<string, number>): { naFaixa: Map<string, number>; lugares: Record<Faixa, number> } {
+  const naFaixa = new Map<string, number>();
+  const lugares = { A: 0, B: 0, C: 0 } as Record<Faixa, number>;
+  for (const f of FAIXAS) {
+    const ids = clientes.filter((c) => c.faixa === f).map((c) => c.id);
+    const { posicao } = sentarClientes(ids, salvas);
+    let maior = 0;
+    if (f === "A") {
+      for (const [id, p] of posicao) (naFaixa.set(id, p), (maior = Math.max(maior, p)));
+      lugares.A = Math.max(maior, ids.length + Math.max(0, LUGARES_DA_CARTEIRA - clientes.length));
+    } else {
+      // sem buracos: a ordem salva vale, as posições viram 1, 2, 3...
+      [...posicao].sort((a, b) => a[1] - b[1]).forEach(([id], i) => naFaixa.set(id, i + 1));
+      lugares[f] = ids.length;
+    }
+  }
+  return { naFaixa, lugares };
+}
+
+/** O lugar na sala inteira (índice da cadeira, a partir de 1) a partir da faixa e do lugar dentro dela. */
+export const posicaoNaSala = (faixa: Faixa, naFaixa: number, lugares: Record<Faixa, number>) => (faixa === "A" ? 0 : faixa === "B" ? lugares.A : lugares.A + lugares.B) + naFaixa;
 
 export interface RegistroCurto {
   id: number;
@@ -459,6 +516,8 @@ export type LeituraEscritorio =
       clientes: ClienteNaSala[];
       /** Quantos lugares a sala Clientes tem (no mínimo LUGARES_DA_CARTEIRA). */
       lugaresDeClientes: number;
+      /** As faixas A, B e C da sala Clientes, nessa ordem. */
+      faixasDeClientes: FaixaDaSala[];
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -516,6 +575,10 @@ export interface DadosDasPlacas {
   recebidoNoMes: number | null;
   mensalidadeAtiva: number | null;
   clientesAtivos: number | null;
+  /** As faixas A, B e C da sala Clientes. */
+  faixasDeClientes?: FaixaDaSala[];
+  /** O cliente com a maior parte da receita. */
+  concentracao?: { nome: string; parte: number } | null;
   faturasEmAberto: number | null;
   /** Dias de atraso da fatura em aberto mais atrasada (0: nenhuma vencida). */
   maiorAtraso: number | null;
@@ -554,6 +617,7 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
     if (vermelhos) motivos.push(`${vermelhos} ${vermelhos === 1 ? "boneco com bolinha vermelha" : "bonecos com bolinha vermelha"}.`);
     else if (amarelos) motivos.push(`${amarelos} ${amarelos === 1 ? "boneco com bolinha amarela" : "bonecos com bolinha amarela"}.`);
     let saude = piorSaude(...deles.map((b) => b.saude));
+    const concentrado = sala === "Clientes" && (d.concentracao?.parte ?? 0) > LIMITE_DE_CONCENTRACAO;
     const regra: string[] = [];
     let numeros: NumeroDaPlaca[] = [];
     const se = (cond: boolean, cor: Saude, motivo: string) => {
@@ -585,7 +649,15 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
         { rotulo: "clientes ativos", valor: valor(ativos), meta: formatarInteiro(LUGARES_DA_CARTEIRA) },
         { rotulo: "lugares vazios", valor: ativos === null ? "—" : formatarInteiro(Math.max(0, LUGARES_DA_CARTEIRA - ativos)) },
       ];
-      regra.push(`Uma cadeira por cliente ativo; as tracejadas completam os ${LUGARES_DA_CARTEIRA} lugares da meta de carteira.`, "As metas de perda e de clientes ativos ficam na sala Retenção.");
+      for (const f of d.faixasDeClientes ?? []) numeros.push({ rotulo: `faixa ${f.faixa}`, valor: `${formatarInteiro(f.clientes)} ${f.clientes === 1 ? "cliente" : "clientes"} · ${pctInteiro(f.parte)} da receita` });
+      if (d.concentracao) numeros.push({ rotulo: `maior cliente: ${d.concentracao.nome}`, valor: `${pctInteiro(d.concentracao.parte)} da receita` });
+      regra.push(
+        `Uma cadeira por cliente ativo; as tracejadas, na faixa A, completam os ${LUGARES_DA_CARTEIRA} lugares da meta de carteira.`,
+        "Curva ABC pelo valor mensal: A a partir de R$ 1.400; B de R$ 500 a R$ 1.399; C abaixo de R$ 500. Valor 0 é pré-pago e fica na B. O cliente muda de faixa sozinho quando o valor muda.",
+        "Amarela: um cliente sozinho tem mais de 25% da receita (concentração).",
+        "As metas de perda e de clientes ativos ficam na sala Retenção.",
+      );
+      se(concentrado, "amarelo", `Concentração: ${d.concentracao?.nome} tem ${pctInteiro(d.concentracao?.parte ?? 0)} da receita.`);
     } else if (sala === "Aquisição") {
       numeros = [
         { rotulo: "propostas na semana", valor: valor(d.propostasDaSemana ?? null) },
@@ -647,7 +719,7 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       Financeiro: d.mensalidadeAtiva === null ? "—" : dinheiroCurto(d.mensalidadeAtiva),
       Aquisição: `${n(d.propostasDaSemana)} propostas/semana`,
       Retenção: `${n(d.saidasNoMes)} ${d.saidasNoMes === 1 ? "saída" : "saídas"} no mês`,
-      Clientes: `${n(d.clientesAtivos)}/${LUGARES_DA_CARTEIRA}`,
+      Clientes: `${n(d.clientesAtivos)} ativos${(d.faixasDeClientes ?? []).map((f) => ` · ${f.faixa} ${pctInteiro(f.parte)}`).join("")}${concentrado ? " · concentração" : ""}`,
       Incubadora: ((k) => `${k} ${k === 1 ? "frente" : "frentes"}`)(deles.filter((b) => b.status === "em_teste").length),
       Conteúdo: `${c.registrosDaSemana} posts/semana`,
     };
@@ -677,6 +749,10 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
         saude = "vermelho";
         porMeta.push(`${vermelhos} ${vermelhos === 1 ? "chat parado" : "chats parados"} há 14 dias ou mais (ou que nunca gravou).`);
       }
+      if (concentrado) {
+        saude = piorSaude(saude, "amarelo");
+        porMeta.push(`Concentração: ${d.concentracao?.nome} tem ${pctInteiro(d.concentracao?.parte ?? 0)} da receita.`);
+      }
       numeros = [
         ...numeros.map((n) => {
           const m = medidas.find((x) => x.nome === n.rotulo);
@@ -697,6 +773,8 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
     return { sala, numeros, saude, regra, motivos: saude === "verde" ? [] : motivos, ...extra };
   });
 }
+
+const pctInteiro = (parte: number) => `${Math.round(parte * 100)}%`;
 
 function numero(valor: unknown): number {
   const n = typeof valor === "number" ? valor : typeof valor === "string" ? Number(valor) : NaN;
@@ -879,13 +957,26 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         origem: typeof c.origem === "string" && c.origem.trim() ? c.origem.trim() : null,
         logo: logoDe.get(c.id) ?? null,
         posicao: 0,
+        ...faixaDoValor(c.valor_mensal === null || c.valor_mensal === undefined ? null : numero(c.valor_mensal)),
+        posicaoNaFaixa: 0,
         ultimos: [],
         totalRegistros: 0,
       });
     }
-  const sentados = sentarClientes(clientes.map((c) => c.id), salvas);
-  for (const c of clientes) c.posicao = sentados.posicao.get(c.id) ?? 0;
+  const sentados = sentarPorFaixa(clientes, salvas);
+  for (const c of clientes) {
+    c.posicaoNaFaixa = sentados.naFaixa.get(c.id) ?? 1;
+    c.posicao = posicaoNaSala(c.faixa, c.posicaoNaFaixa, sentados.lugares);
+  }
   clientes.sort((a, b) => a.posicao - b.posicao);
+  const receitaTotal = clientes.reduce((s, c) => s + (c.mensalidade ?? 0), 0);
+  const faixasDeClientes: FaixaDaSala[] = FAIXAS.map((faixa) => {
+    const deles = clientes.filter((c) => c.faixa === faixa);
+    const receita = deles.reduce((s, c) => s + (c.mensalidade ?? 0), 0);
+    return { faixa, clientes: deles.length, lugares: sentados.lugares[faixa], receita, parte: receitaTotal > 0 ? receita / receitaTotal : 0 };
+  });
+  const maiorCliente = [...clientes].sort((a, b) => (b.mensalidade ?? 0) - (a.mensalidade ?? 0))[0];
+  const concentracao = maiorCliente && receitaTotal > 0 ? { nome: maiorCliente.nome, parte: (maiorCliente.mensalidade ?? 0) / receitaTotal } : null;
   /** Boneco antigo da sala Clientes → o cliente dele (ou null: os registros vão para Sem dono). */
   const virouCliente = new Map<Boneco, ClienteNaSala | null>();
   for (const b of bonecos) if (b.sala === "Clientes") virouCliente.set(b, clienteDoBoneco([b.nome, ...b.origens], clientes));
@@ -1058,6 +1149,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
     clientesAtivos: ativos.ok ? ativos.valor.length : null,
+    faixasDeClientes,
+    concentracao,
     faturasEmAberto: abertas.ok ? abertas.valor.length : null,
     maiorAtraso: abertas.ok
       ? abertas.valor.reduce((maior, f) => {
@@ -1105,5 +1198,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
   };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: sentados.lugares, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, lidoEmHora: formatarHora(agora) };
 }

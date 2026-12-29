@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
-import { NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
+import { NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { FILEIRAS, FOLHAS, montarPlanta, T, type Andar, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
 
 /** Folha com um boneco por linha (você na primeira): parado olhando para baixo e para cima. */
@@ -180,7 +180,8 @@ function ClienteNoMapa({
         e.stopPropagation();
         aoTocar();
       }}
-      aria-label={`${c.nome}, cliente na cadeira ${c.posicao}: abrir o painel do cliente (arraste para outra cadeira)`}
+      data-faixa={c.faixa}
+      aria-label={`${c.nome}, cliente da faixa ${c.faixa}${c.prePago ? " (pré-pago)" : ""} na cadeira ${c.posicao}: abrir o painel do cliente (arraste para outra cadeira da mesma faixa)`}
     >
       <span className="boneco-corpo" aria-hidden="true" />
       <span className="logo-cliente" data-logo={c.logo ? "imagem" : "iniciais"} aria-hidden="true">
@@ -262,7 +263,8 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar }: { sa
           aria-label={`Sala ${sala.sala}: ${placa.selo}, ${NOME_DA_SAUDE[placa.saude]}. Abrir o detalhe`}
           onClick={(e) => (e.stopPropagation(), abrir?.())}
           // canto de baixo, na parede: nas salas estreitas o canto de cima é do nome
-          style={{ right: pct(largura - (sala.x + sala.largura) + T * 0.4, largura), top: pct(sala.y + sala.altura - T * 0.95, altura) }}
+          // a Clientes é larga e a placa dela é comprida: vai no canto de cima, longe do crédito da arte
+          style={{ right: pct(largura - (sala.x + sala.largura) + T * 0.4, largura), top: pct(sala.sala === "Clientes" ? sala.y + T * 0.15 : sala.y + sala.altura - T * 0.95, altura) }}
         >
           {placa.selo}
         </button>
@@ -288,6 +290,7 @@ export function Mapa({
   aoGerenciar,
   clientes = [],
   lugaresDeClientes = 0,
+  faixasDeClientes = [],
   clienteEscolhido = null,
   aoTocarCliente,
   aoMoverCliente,
@@ -298,6 +301,8 @@ export function Mapa({
   /** Os clientes ativos da sala Clientes, cada um na posição dele. */
   clientes?: ClienteNaSala[];
   lugaresDeClientes?: number;
+  /** As faixas A, B e C da sala Clientes (curva ABC). */
+  faixasDeClientes?: FaixaDaSala[];
   clienteEscolhido?: string | null;
   aoTocarCliente?: (c: ClienteNaSala) => void;
   /** Leva o cliente para outra cadeira; false: não gravou (volta para onde estava). */
@@ -331,7 +336,7 @@ export function Mapa({
   }, []);
   const emPe = caixa ? caixa.w < caixa.h * 1.1 : false;
   const fileiras = FILEIRAS[andar][emPe ? "emPe" : "deitada"];
-  const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes });
+  const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes, ...Object.fromEntries(faixasDeClientes.map((f) => [`Clientes:${f.faixa}`, f.lugares])) });
   // o andar Negócio toma a forma da área (de ponta a ponta, sem faixas vazias); o Projetos segue como era
   const aspecto = andar === "negocio" && caixa && caixa.h > 0 ? Math.round((caixa.w / caixa.h) * 50) / 50 : 0;
   const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, fileiras, aspecto ? { aspecto } : undefined), [contagem, fileiras, aspecto]);
@@ -441,7 +446,7 @@ export function Mapa({
     cancelarProximoClique();
     const para = cadeiraNoPonto(e.clientX, e.clientY);
     const de = posDe(c);
-    if (para === null || para === de) return;
+    if (para === null || para === de || (faixasDeClientes.length > 0 && faixaDaCadeira(para) !== c.faixa)) return;
     const antes = mudancas.base === chaveDosClientes ? mudancas.pos : {};
     const pos = { ...antes, [c.id]: para };
     const outro = clientes.find((o) => o.id !== c.id && posDe(o) === para);
@@ -450,6 +455,15 @@ export function Mapa({
     void aoMoverCliente(c.id, para).then((ok) => {
       if (!ok) setMudancas({ base: chaveDosClientes, pos: antes });
     });
+  };
+  /** A faixa (A, B ou C) da cadeira na posição p da sala. */
+  const faixaDaCadeira = (p: number) => {
+    let ate = 0;
+    for (const f of faixasDeClientes) {
+      ate += f.lugares;
+      if (p <= ate) return f.faixa;
+    }
+    return null;
   };
   const ocupadas = new Map<number, ClienteNaSala>();
   for (const c of clientes) ocupadas.set(posDe(c), c);
@@ -499,10 +513,34 @@ export function Mapa({
               <div className="mapa-bonecos mapa-bonecos-cima">
                 {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
               </div>
+              {planta.faixas.length > 0 && (
+                <div className="mapa-faixas">
+                  {planta.faixas.map((f, i) => {
+                    const dados = faixasDeClientes.find((x) => x.faixa === f.faixa);
+                    return (
+                      <div key={f.faixa} className="faixa-abc" data-faixa-abc={f.faixa} style={{ left: pct(f.x, LARGURA), top: pct(f.y, ALTURA), width: pct(f.largura, LARGURA), height: pct(f.altura, ALTURA) }}>
+                        {i > 0 && <span className="faixa-divisoria" aria-hidden="true" />}
+                        <span className="faixa-placa" data-placa-faixa={f.faixa}>
+                          <span>{f.faixa}</span> <span>· {dados?.clientes ?? 0} {dados?.clientes === 1 ? "cliente" : "clientes"}</span> <span>· {Math.round((dados?.parte ?? 0) * 100)}% da receita</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="mapa-rotulos" aria-hidden="true">
                 {sentados.map((s) => (
                   <NomeDoBoneco key={chaveDe(s)} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
+                {planta.cadeiras.map((lugar, k) => {
+                  const c = ocupadas.get(k + 1);
+                  if (!c?.prePago || arrastado?.id === c.id) return null;
+                  return (
+                    <span key={`pp-${c.id}`} className="selo-pre-pago" data-pre-pago={c.id} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y + 2 * T, ALTURA) }}>
+                      pré-pago
+                    </span>
+                  );
+                })}
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);
                   if (!c || arrastado?.id === c.id) return null;
