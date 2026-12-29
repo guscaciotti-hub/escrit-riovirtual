@@ -30,3 +30,36 @@ describe("dois andares", () => {
     expect([dinheiroCurto(18700), dinheiroCurto(3700), dinheiroCurto(900)]).toEqual(["R$ 18,7 mil", "R$ 3,7 mil", "R$ 900"]);
   });
 });
+
+describe("encaixe do andar Negócio", () => {
+  const quantos = { CEO: 1, Direção: 1, Financeiro: 1, Aquisição: 4, Retenção: 2, Clientes: 15 };
+  const p = montarPlanta(quantos, FILEIRAS.negocio.deitada, { aspecto: 1888 / 955 });
+  const sala = (n: string) => p.salas.find((s) => s.sala === n)!;
+
+  it("vai de ponta a ponta, na forma da área", () => {
+    const cima = FILEIRAS.negocio.deitada[0]!.map(sala);
+    expect(cima[0]!.x).toBe(0);
+    expect(cima.at(-1)!.x + cima.at(-1)!.largura).toBe(p.colunas * 32);
+    expect(sala("Clientes").largura).toBe(p.colunas * 32);
+    expect(Math.abs(p.colunas / p.linhas - 1888 / 955)).toBeLessThan(0.15);
+  });
+
+  it("fileira de cima com a mesma altura e larguras pelos bonecos", () => {
+    const alturas = new Set(FILEIRAS.negocio.deitada[0]!.map((n) => sala(n).altura));
+    expect(alturas.size).toBe(1);
+    expect(sala("Aquisição").largura).toBeGreaterThan(sala("Financeiro").largura);
+    expect(sala("Financeiro").largura).toBeGreaterThan(sala("CEO").largura);
+  });
+
+  it("corredor de 1 peça e Clientes com mais colunas que linhas", () => {
+    expect(sala("Clientes").y - (sala("CEO").y + sala("CEO").altura)).toBe(32);
+    const linhas = new Set(p.cadeiras.map((c) => c.y)).size;
+    const colunas = new Set(p.cadeiras.map((c) => c.x)).size;
+    expect(colunas).toBeGreaterThan(linhas);
+  });
+
+  it("todo boneco tem lugar", () => {
+    expect(p.lugares.length).toBe(1 + 1 + 1 + 4 + 2);
+    expect(p.cadeiras.length).toBe(15);
+  });
+});

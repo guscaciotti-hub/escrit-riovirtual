@@ -332,7 +332,9 @@ export function Mapa({
   const emPe = caixa ? caixa.w < caixa.h * 1.1 : false;
   const fileiras = FILEIRAS[andar][emPe ? "emPe" : "deitada"];
   const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes });
-  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, fileiras), [contagem, fileiras]);
+  // o andar Negócio toma a forma da área (de ponta a ponta, sem faixas vazias); o Projetos segue como era
+  const aspecto = andar === "negocio" && caixa && caixa.h > 0 ? Math.round((caixa.w / caixa.h) * 50) / 50 : 0;
+  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, fileiras, aspecto ? { aspecto } : undefined), [contagem, fileiras, aspecto]);
   const LARGURA = planta.colunas * T;
   const ALTURA = planta.linhas * T;
   const chaveDaReuniao = naReuniao.join(",");

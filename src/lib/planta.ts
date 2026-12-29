@@ -68,7 +68,7 @@ export const ANDARES: readonly { id: Andar; nome: string; salas: readonly string
 /** As fileiras de cada andar, com a tela deitada (larga) e em pé (celular). */
 export const FILEIRAS: Record<Andar, { deitada: string[][]; emPe: string[][] }> = {
   negocio: {
-    deitada: [["CEO", "Direção", "Financeiro", "Aquisição"], ["Retenção", "Clientes"]],
+    deitada: [["CEO", "Direção", "Financeiro", "Aquisição", "Retenção"], ["Clientes"]],
     emPe: [["CEO", "Direção"], ["Financeiro", "Aquisição"], ["Retenção"], ["Clientes"]],
   },
   projetos: {
@@ -124,20 +124,121 @@ export const LARGURA_DA_DIRECAO = 7;
 export function larguraDaRetencao(n: number): number {
   return Math.max(8, 3 * Math.max(1, n) + 2);
 }
-/** Lugares da Direção em volta da mesa (x dentro da sala), na ordem em que os bonecos sentam: em cima, depois embaixo. */
-const DIRECAO_X = [2, 4];
+
+/** Encaixe sob medida (andar Negócio): a planta toma a forma da área da tela. */
+export interface Encaixe {
+  /** Largura ÷ altura da área onde o mapa aparece. */
+  aspecto: number;
+}
+
+interface FileiraMontada {
+  y0: number;
+  h: number;
+  salas: { sala: string; x0: number; w: number }[];
+}
+
+/** Quantas fileiras de mesas uma sala comum usa (1 ou 2). */
+const fileirasDeMesas = (n: number) => (n > 1 ? 2 : 1);
+
+/**
+ * Encaixe do andar Negócio: cada fileira vai de ponta a ponta (larguras
+ * esticadas pelo número de bonecos), a altura de cada fileira é a da sala mais
+ * cheia (mesas + 1 peça de folga), corredor de 1 peça, e a sala Clientes
+ * escolhe quantas fileiras de cadeiras deixam o mapa maior na tela.
+ */
+function encaixar(fileiras: string[][], n: (s: string) => number, aspecto: number): { W: number; LINHAS: number; linhas: FileiraMontada[]; fileirasDeClientes: number } {
+  const minimo = (sala: string, fc: number) =>
+    sala === "CEO" ? LARGURA_DO_CEO : sala === "Direção" ? LARGURA_DA_DIRECAO : sala === "Retenção" ? larguraDaRetencao(n(sala)) : sala === "Clientes" ? Math.max(10, 3 * Math.max(1, Math.ceil(n(sala) / fc)) + 3) : sala === "Reunião" ? LARGURA_DA_REUNIAO : larguraDaSala(n(sala));
+  const altura = (sala: string, fc: number) =>
+    sala === "Clientes" ? 3 * fc + 3 : sala === "Direção" ? (Math.min(n(sala), 4) > 2 ? 10 : 8) : sala === "CEO" || sala === "Retenção" ? 8 : sala === "Reunião" ? ALTURA_SALA : 4 * fileirasDeMesas(n(sala)) + 4;
+  const peso = (sala: string) => Math.max(1, n(sala));
+  const medir = (fc: number) => {
+    const alturas = fileiras.map((f) => Math.max(...f.map((sala) => altura(sala, fc))));
+    const H = alturas.reduce((a, b) => a + b, 0) + Math.max(0, fileiras.length - 1);
+    const Wmin = Math.max(10, ...fileiras.map((f) => f.reduce((a, sala) => a + minimo(sala, fc), 0)));
+    return { alturas, H, Wmin, escala: Math.min(aspecto / Wmin, 1 / H) };
+  };
+  // Clientes: a quantidade de fileiras de cadeiras que deixa o mapa maior na tela
+  let fc = 1;
+  if (fileiras.some((f) => f.includes("Clientes"))) {
+    let melhor = medir(1).escala;
+    for (let k = 2; k <= 12; k++) {
+      const e = medir(k).escala;
+      if (e > melhor * 1.0001) {
+        melhor = e;
+        fc = k;
+      }
+    }
+  }
+  const { alturas, H, Wmin } = medir(fc);
+  // a largura acompanha a da tela; nunca menor que o mínimo
+  const W = Math.max(Wmin, Math.floor(H * aspecto));
+  let y = 0;
+  const linhas = fileiras.map((f, i) => {
+    const mins = f.map((sala) => minimo(sala, fc));
+    const sobra = W - mins.reduce((a, b) => a + b, 0);
+    const pesos = f.map(peso);
+    const total = pesos.reduce((a, b) => a + b, 0);
+    const ws = mins.map((mn, k) => mn + Math.floor((sobra * pesos[k]!) / total));
+    // o que sobrou do arredondamento vai para a sala com mais bonecos
+    const maior = pesos.indexOf(Math.max(...pesos));
+    ws[maior]! += W - ws.reduce((a, b) => a + b, 0);
+    let x = 0;
+    const salas = f.map((sala, k) => {
+      const r = { sala, x0: x, w: ws[k]! };
+      x += ws[k]!;
+      return r;
+    });
+    const linha = { y0: y, h: alturas[i]!, salas };
+    y += alturas[i]! + 1;
+    return linha;
+  });
+  return { W, LINHAS: H, linhas, fileirasDeClientes: fc };
+}
+
+/** Posições espalhadas: `quantas` colunas de `largura` peças dentro de [x0+1, x0+w-1). */
+const espalhar = (x0: number, w: number, quantas: number, largura: number) =>
+  Array.from({ length: quantas }, (_, k) => {
+    const passo = (w - 2) / quantas;
+    return x0 + 1 + Math.min(Math.floor(k * passo + (passo - largura) / 2 + 0.5), w - 2 - largura);
+  }).map((x) => Math.max(x0 + 1, x));
 
 /**
  * Monta um andar: as salas de cada fileira, lado a lado, na ordem dada.
  * Sem fileiras, monta os dois andares deitados, um embaixo do outro.
  */
-export function montarPlanta(quantos: Record<string, number>, fileiras: string[][] = [...FILEIRAS.negocio.deitada, ...FILEIRAS.projetos.deitada]): Planta {
+export function montarPlanta(quantos: Record<string, number>, fileiras: string[][] = [...FILEIRAS.negocio.deitada, ...FILEIRAS.projetos.deitada], encaixe?: Encaixe): Planta {
   const n = (sala: string) => Math.max(0, Math.floor(quantos[sala] ?? 0));
   const larguraDe = (sala: string) =>
     sala === "CEO" ? LARGURA_DO_CEO : sala === "Direção" ? LARGURA_DA_DIRECAO : sala === "Reunião" ? LARGURA_DA_REUNIAO : sala === "Retenção" ? larguraDaRetencao(n(sala)) : sala === "Clientes" ? larguraDaSalaDeClientes(n(sala)) : larguraDaSala(n(sala));
-  const larguras = fileiras.map((f) => f.reduce((s, sala) => s + larguraDe(sala), 0));
-  const W = Math.max(10, ...larguras);
-  const LINHAS = fileiras.length * ALTURA_SALA + Math.max(0, fileiras.length - 1) * CORREDOR;
+  const compacta = !!encaixe && encaixe.aspecto > 0;
+  let W: number;
+  let LINHAS: number;
+  let montadas: FileiraMontada[];
+  let fileirasDeClientes = FILEIRAS_DE_CLIENTES;
+  if (compacta) {
+    const e = encaixar(fileiras, n, encaixe!.aspecto);
+    ({ W, LINHAS } = e);
+    montadas = e.linhas;
+    fileirasDeClientes = e.fileirasDeClientes;
+  } else {
+    const larguras = fileiras.map((f) => f.reduce((s, sala) => s + larguraDe(sala), 0));
+    W = Math.max(10, ...larguras);
+    LINHAS = fileiras.length * ALTURA_SALA + Math.max(0, fileiras.length - 1) * CORREDOR;
+    montadas = fileiras.map((f, i) => {
+      // fileira mais curta fica no meio
+      let x = Math.floor((W - larguras[i]!) / 2);
+      return {
+        y0: i * (ALTURA_SALA + CORREDOR),
+        h: ALTURA_SALA,
+        salas: f.map((sala) => {
+          const r = { sala, x0: x, w: larguraDe(sala) };
+          x += r.w;
+          return r;
+        }),
+      };
+    });
+  }
   const camadas = Object.fromEntries(NOMES_DAS_CAMADAS.map((k) => [k, new Array<number>(W * LINHAS).fill(0)])) as Record<NomeDaCamada, number[]>;
   const lugares: Lugar[] = [];
   const cadeiras: Lugar[] = [];
@@ -151,8 +252,7 @@ export function montarPlanta(quantos: Record<string, number>, fileiras: string[]
     for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) por(camada, x + dx, y + dy, fonte(col + dx, lin + dy));
   };
   /** Caixa de paredes: (x0,y0) é o canto de fora; w e h contam as paredes. */
-  const caixa = (nome: string, x0: number, y0: number, w: number, parede: [number, number], piso: [number, number]) => {
-    const h = ALTURA_SALA;
+  const caixa = (nome: string, x0: number, y0: number, w: number, parede: [number, number], piso: [number, number], h = ALTURA_SALA) => {
     for (let y = y0 + 2; y < y0 + h - 1; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) por("chao", x, y, c(piso[0] + ((x - x0 - 1) % 3), piso[1] + ((y - y0) % 2)));
     por("paredes", x0, y0, c(7, 1));
     por("paredes", x0 + w - 1, y0, c(9, 1));
@@ -179,62 +279,68 @@ export function montarPlanta(quantos: Record<string, number>, fileiras: string[]
     salas.push({ sala: nome, x: x0 * T, y: y0 * T, largura: w * T, altura: h * T, portaX: (porta + 1) * T, portaY: (y0 + h) * T });
   };
 
-  const construir = (sala: string, x0: number, y0: number) => {
-    const w = larguraDe(sala);
+  const construir = (sala: string, x0: number, y0: number, w: number, h: number) => {
+    // na planta compacta tudo sobe uma peça e as mesas se espalham pela largura
+    const d = compacta ? 1 : 0;
     if (sala === "CEO") {
       // só a sua mesa, a estante e uma planta
-      caixa("CEO", x0, y0, LARGURA_DO_CEO, [0, 9], [13, 11]);
+      caixa("CEO", x0, y0, w, [0, 9], [13, 11], h);
+      const cx = x0 + Math.max(1, Math.floor((w - 3) / 2));
       bloco("sobre", x0 + 1, y0, 7, 12, 2, 2);
-      bloco("moveis", x0 + 4, y0 + 2, 6, 12, 1, 2);
-      bloco("moveis", x0 + 1, y0 + 5, 1, 5, 3, 2);
-      bloco("sobre", x0 + 2, y0 + 5, 10, 7, 1, 1);
+      bloco("moveis", x0 + w - 2, y0 + 2, 6, 12, 1, 2);
+      bloco("moveis", cx, y0 + 5 - d, 1, 5, 3, 2);
+      bloco("sobre", cx + 1, y0 + 5 - d, 10, 7, 1, 1);
       if (n("CEO") > 0) {
-        bloco("moveis", x0 + 2, y0 + 3, 2, 10, 1, 2);
-        lugares.push({ sala: "CEO", x: (x0 + 2) * T, y: (y0 + 3) * T + 2, olhaParaCima: false });
+        bloco("moveis", cx + 1, y0 + 3 - d, 2, 10, 1, 2);
+        lugares.push({ sala: "CEO", x: (cx + 1) * T, y: (y0 + 3 - d) * T + 2, olhaParaCima: false });
       }
     } else if (sala === "Direção") {
       // uma mesa de reunião pequena; só há cadeira para quem senta
-      caixa("Direção", x0, y0, LARGURA_DA_DIRECAO, [0, 5], [13, 5]);
+      caixa("Direção", x0, y0, w, [0, 5], [13, 5], h);
+      const mx = x0 + Math.max(1, Math.floor((w - 3) / 2));
       bloco("sobre", x0 + 2, y0, 9, 10, 2, 2);
-      bloco("moveis", x0 + 5, y0 + 2, 6, 10, 1, 2);
-      bloco("sobre", x0 + 2, y0 + 5, 10, 28, 3, 2);
+      bloco("moveis", x0 + w - 2, y0 + 2, 6, 10, 1, 2);
+      bloco("sobre", mx, y0 + 5 - d, 10, 28, 3, 2);
       const naDirecao = Math.min(n("Direção"), 4);
       for (let k = 0; k < naDirecao; k++) {
         // um só senta no meio; mais de um, dois em cima e dois embaixo
-        const x = x0 + (naDirecao === 1 ? 3 : DIRECAO_X[k % 2]!);
+        const x = naDirecao === 1 ? mx + 1 : mx + (k % 2) * 2;
         if (k < 2) {
-          bloco("moveis", x, y0 + 4, 2, 8, 1, 2);
-          lugares.push({ sala: "Direção", x: x * T, y: (y0 + 3) * T + 10, olhaParaCima: false });
+          bloco("moveis", x, y0 + 4 - d, 2, 8, 1, 2);
+          lugares.push({ sala: "Direção", x: x * T, y: (y0 + 3 - d) * T + 10, olhaParaCima: false });
         } else {
-          bloco("frente", x, y0 + 7, 3, 8, 1, 2);
-          lugares.push({ sala: "Direção", x: x * T, y: (y0 + 7) * T - 34, olhaParaCima: true });
+          bloco("frente", x, y0 + 7 - d, 3, 8, 1, 2);
+          lugares.push({ sala: "Direção", x: x * T, y: (y0 + 7 - d) * T - 34, olhaParaCima: true });
         }
       }
     } else if (sala === "Retenção") {
       // uma fileira de mesas, lado a lado
       const r = COMUNS.Retenção!;
       const quantas = n(sala);
-      caixa(sala, x0, y0, w, r.parede, r.piso);
+      caixa(sala, x0, y0, w, r.parede, r.piso, h);
       const [col, lin, bw, bh] = ENFEITES[r.enfeite];
       bloco("sobre", x0 + 1, y0, col, lin, bw, bh);
-      bloco("moveis", x0 + w - 2, y0 + 7, 6, 12, 1, 2);
+      bloco("moveis", x0 + w - 2, y0 + h - 3, 6, 12, 1, 2);
+      const xs = compacta ? espalhar(x0, w, Math.max(1, quantas), 2) : Array.from({ length: quantas }, (_, k) => x0 + 2 + 3 * k);
       for (let k = 0; k < quantas; k++) {
-        const x = x0 + 2 + 3 * k;
-        bloco("moveis", x, y0 + 3, 0, 8, 1, 2);
-        bloco("moveis", x, y0 + 5, 6, 18, 2, 2);
-        bloco("sobre", x, y0 + 5, 10, 7, 1, 1);
-        lugares.push({ sala, x: x * T, y: (y0 + 3) * T + 2, olhaParaCima: false });
+        const x = xs[k]!;
+        bloco("moveis", x, y0 + 3 - d, 0, 8, 1, 2);
+        bloco("moveis", x, y0 + 5 - d, 6, 18, 2, 2);
+        bloco("sobre", x, y0 + 5 - d, 10, 7, 1, 1);
+        lugares.push({ sala, x: x * T, y: (y0 + 3 - d) * T + 2, olhaParaCima: false });
       }
     } else if (sala === "Clientes") {
-      // uma cadeira por lugar, em três fileiras; quem senta é cada cliente ativo
+      // uma cadeira por lugar; quem senta é cada cliente ativo
       const quantas = n("Clientes");
-      caixa("Clientes", x0, y0, w, [0, 5], [13, 9]);
+      caixa("Clientes", x0, y0, w, [0, 5], [13, 9], h);
       bloco("sobre", x0 + 2, y0, 9, 10, 2, 2);
       bloco("sobre", x0 + w - 4, y0, 15, 2, 1, 2);
-      bloco("moveis", x0 + w - 2, y0 + 7, 6, 12, 1, 2);
-      const cols = Math.max(1, Math.ceil(quantas / FILEIRAS_DE_CLIENTES));
+      bloco("moveis", x0 + w - 2, y0 + h - 3, 6, 12, 1, 2);
+      const cols = Math.max(1, Math.ceil(quantas / fileirasDeClientes));
+      // na compacta, as cadeiras se espalham por toda a largura (deixando o canto da planta)
+      const xs = compacta ? espalhar(x0, w - 1, cols, 1) : Array.from({ length: cols }, (_, k) => x0 + 2 + 3 * k);
       for (let k = 0; k < quantas; k++) {
-        const cx = x0 + 2 + 3 * (k % cols);
+        const cx = xs[k % cols]!;
         const cy = y0 + 2 + 3 * Math.floor(k / cols);
         bloco("moveis", cx, cy, 0, 8, 1, 2); // cadeira
         cadeiras.push({ sala: "Clientes", x: cx * T, y: cy * T + 2, olhaParaCima: false });
@@ -258,15 +364,17 @@ export function montarPlanta(quantos: Record<string, number>, fileiras: string[]
       // sala comum: mesas em duas fileiras, uma por boneco
       const r = COMUNS[sala] ?? COMUNS.Tecnologia!;
       const quantas = n(sala);
-      caixa(sala, x0, y0, w, r.parede, r.piso);
+      caixa(sala, x0, y0, w, r.parede, r.piso, h);
       const [col, lin, bw, bh] = ENFEITES[r.enfeite];
       bloco("sobre", x0 + 2, y0, col, lin, bw, bh);
       bloco("sobre", x0 + w - 4, y0, 15, 2, 1, 2);
-      bloco("moveis", x0 + 1, y0 + 2, 6, 8, 1, 2);
-      bloco("moveis", x0 + w - 2, y0 + 7, 6, 12, 1, 2);
+      if (!compacta) bloco("moveis", x0 + 1, y0 + 2, 6, 8, 1, 2);
+      bloco("moveis", x0 + w - 2, y0 + h - 4, 6, 12, 1, 2);
       const cols = colunasDeMesas(quantas);
+      // na compacta, as colunas de mesas se espalham pela largura (a planta fica no canto direito)
+      const xs = compacta ? espalhar(x0, w - 1, cols, 2) : Array.from({ length: cols }, (_, k) => x0 + 2 + 3 * k);
       for (let k = 0; k < quantas; k++) {
-        const x = x0 + 2 + 3 * (k % cols);
+        const x = xs[k % cols]!;
         const y = y0 + 2 + 4 * Math.floor(k / cols);
         bloco("moveis", x, y, 0, 8, 1, 2); // cadeira
         bloco("moveis", x, y + 2, 6, 18, 2, 2); // mesa
@@ -274,16 +382,13 @@ export function montarPlanta(quantos: Record<string, number>, fileiras: string[]
         lugares.push({ sala, x: x * T, y: y * T + 2, olhaParaCima: false });
       }
     }
-    return w;
   };
 
-  fileiras.forEach((fileira, f) => {
-    const y0 = f * (ALTURA_SALA + CORREDOR);
-    // fileira mais curta fica no meio
-    let x = Math.floor((W - larguras[f]!) / 2);
-    for (const sala of fileira) x += construir(sala, x, y0);
+  montadas.forEach((fileira, f) => {
+    for (const r of fileira.salas) construir(r.sala, r.x0, fileira.y0, r.w, fileira.h);
     // corredor embaixo, menos na última fileira
-    if (f < fileiras.length - 1) for (const y of [y0 + ALTURA_SALA, y0 + ALTURA_SALA + 1]) for (let cx = 0; cx < W; cx++) por("chao", cx, y, c(10 + (cx % 3), 7 + (y % 2)));
+    const corredor = compacta ? 1 : CORREDOR;
+    if (f < montadas.length - 1) for (let y = fileira.y0 + fileira.h; y < fileira.y0 + fileira.h + corredor; y++) for (let cx = 0; cx < W; cx++) por("chao", cx, y, c(10 + (cx % 3), 7 + (y % 2)));
   });
 
   return { colunas: W, linhas: LINHAS, camadas, lugares, salas, cadeiras, reuniao };
