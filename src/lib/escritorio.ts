@@ -281,6 +281,16 @@ export const META_DE_VOLUME = 5;
 export const MINIMO_PARA_TAXA = 20;
 export const HORA_DA_RODADA = 10;
 
+/** As origens de um participante, mais os pedaços vizinhos juntos de novo (para títulos de chat com vírgula). */
+export function origensComVirgula(origem: unknown): string[] {
+  const unicas = new Set(separarOrigens(origem));
+  if (typeof origem === "string") {
+    const pedacos = origem.split(",").map((x) => x.trim()).filter(Boolean);
+    for (let i = 0; i < pedacos.length; i++) for (let j = i + 2; j <= pedacos.length; j++) unicas.add(normalizarOrigem(pedacos.slice(i, j).join(", ")));
+  }
+  return [...unicas];
+}
+
 /** Boneco de proposta: na Aquisição, com Workana, 99 Freela ou Upwork no nome ou na origem. */
 export function ehBonecoDePropostas(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
   return b.sala === "Aquisição" && /workana|99 ?freela|up ?work/.test(normalizarOrigem([b.nome, ...b.origens].join(" ")));
@@ -778,9 +788,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       pendencias: [],
     };
     bonecos.push(boneco);
-    // a origem inteira também vale: o título de um chat pode ter vírgula ("99 freela, up work propostas")
-    const inteira = typeof p.origem === "string" && p.origem.includes(",") ? [normalizarOrigem(p.origem)] : [];
-    for (const o of new Set([...separarOrigens(p.origem), ...inteira])) donos.set(o, [...(donos.get(o) ?? []), boneco]);
+    // o título de um chat pode ter vírgula ("99 freela, up work propostas"): pedaços vizinhos juntos também valem
+    for (const o of origensComVirgula(p.origem)) donos.set(o, [...(donos.get(o) ?? []), boneco]);
   }
 
   // Quadro 2027: cada sala antiga vai para o boneco de mesmo nome

@@ -89,3 +89,11 @@ describe("painel de desempenho dos bonecos de proposta", () => {
     expect(placa["fechado no mês (R$ por mês)"]).toBe("R$ 1.200,00");
   });
 });
+
+describe("origens com vírgula", () => {
+  it("o título antigo com vírgula continua valendo ao lado da origem nova", async () => {
+    const { origensComVirgula } = await import("@/lib/escritorio");
+    const o = origensComVirgula("99 freela, up work propostas, Agente 99 Freela");
+    expect(o).toEqual(expect.arrayContaining(["99 freela, up work propostas", "agente 99 freela"]));
+  });
+});
