@@ -2552,10 +2552,10 @@ button.gs-nome {
 .escritorio-ajuda .escritorio-legenda:last-child {
   margin-bottom: 0;
 }
-.ev-cheia .escritorio > .escritorio-credito {
+.ev-cheia .escritorio-topo > .escritorio-credito {
   position: absolute;
-  right: 22px;
-  bottom: 10px;
+  right: 6px;
+  bottom: 4px;
   z-index: 8;
   margin: 0;
   padding: 1px 6px;
@@ -3417,4 +3417,31 @@ button.gs-nome {
   margin: 0;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.pb-em-espera {
+  background: rgb(138 147 163 / 22%);
+  color: #b4bcc8;
+}
+
+/* Visão do prédio: o Negócio ocupa a tela como antes; o andar compacto do Projetos fica embaixo e a página rola. */
+.ev-cheia .escritorio {
+  overflow-y: auto;
+}
+.escritorio-topo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 100%;
+  min-height: 0;
+}
+.andar-compacto {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  height: clamp(120px, 26dvh, 240px);
+  margin-top: 10px;
+}
+.ev-cheia .escritorio .andar-compacto .mapa-caixa {
+  flex: 1;
 }

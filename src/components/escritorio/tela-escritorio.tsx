@@ -18,6 +18,9 @@ import { PainelDaAquisicao } from "./painel-aquisicao";
 
 type Aberto = { tipo: "cliente"; id: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "aquisicao" } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string; doPainelDaSala?: boolean } | null;
 
+/** O andar compacto embaixo da Clientes: as salas de trabalho do Projetos (a Reunião fica só na aba Projetos). */
+const ANDAR_COMPACTO = [["Conteúdo", "Incubadora", "Tecnologia"]];
+
 /** Página Escritório: o mapa com um boneco por chat; tocar num boneco abre o painel dele, e a minha mesa abre o painel geral. */
 export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio> }) {
   const { leitura, atualizando, atualizar } = useLeitura(enviada);
@@ -68,6 +71,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
   return (
     <Moldura cheia secao="escritorio" leitura={{ hora: leitura.lidoEmHora, esperando: atualizando, aoAtualizar: atualizar }}>
       <main className={aberto?.tipo === "reuniao" ? "escritorio com-reuniao" : "escritorio"}>
+        <div className="escritorio-topo">
         <div className="escritorio-barra">
           <div className="andares" role="group" aria-label="Andar">
             {ANDARES.map((a) => (
@@ -104,6 +108,12 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         <p className="escritorio-credito">
           Arte: <a href="https://limezu.itch.io">LimeZu (limezu.itch.io)</a>
         </p>
+        </div>
+        {andar === "negocio" && (
+          <section className="andar-compacto" aria-label="Andar Projetos, compacto" data-andar-compacto>
+            <Mapa compacto andar="projetos" fileirasFixas={ANDAR_COMPACTO} bonecos={leitura.bonecos} ligacoes={[]} placas={leitura.placas} aoTocar={tocar} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : null} />
+          </section>
+        )}
         <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || aberto?.tipo === "aquisicao" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
             <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} metas={leitura.metas} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />

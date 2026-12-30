@@ -288,6 +288,8 @@ export interface Boneco {
   termometro?: Termometro | null;
   /** Só na Aquisição: hora (HH:MM) da linha "Rodada automática:" mais nova de hoje (São Paulo); null: "Aguardando roda". */
   rodadaDeHoje?: string | null;
+  /** Projeto parado de propósito: status fixo "em espera", sem meta e sem alerta; o painel mostra só a última ideia. */
+  emEspera?: boolean;
   /** Só no Vigia de Gasto (Retenção): o gasto por conta Meta, ou o erro de leitura. */
   vigia?: VigiaDeGasto | { erro: string };
   /** Só nos agentes com meta do dia ativa (Workana, 99 Freela, LinkedIn Parceiros, Muse Instagram). */
@@ -1169,6 +1171,10 @@ const semAcento = (v: unknown) =>
     : "";
 
 /** A etapa escrita pelo James ("em teste", "em_teste", "Em Teste"…); outro texto conta como vazio. */
+/** Bonecos com status fixo "em espera" (pelo nome, na Incubadora). */
+export const BONECOS_EM_ESPERA = ["Negócio Físico 2027"];
+export const ehBonecoEmEspera = (b: { sala: string; nome: string }) => b.sala === "Incubadora" && BONECOS_EM_ESPERA.some((n) => semAcento(n) === semAcento(b.nome));
+
 export function etapaDoJames(v: unknown): Etapa | null {
   const t = semAcento(v);
   return (ETAPAS as readonly string[]).includes(t) ? (t as Etapa) : null;
@@ -1926,6 +1932,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     b.diasParado = desde === undefined ? null : Math.max(0, Math.floor((agora.getTime() - desde) / DIA));
     b.sinal = sinalDosDias(b.diasParado);
     b.saude = saudeDoSinal(b.sinal);
+    // em espera: sem alerta de dias parado e sem pesar na cor da sala
+    if (ehBonecoEmEspera(b)) {
+      b.emEspera = true;
+      b.sinal = null;
+      b.saude = "verde";
+    }
   }
 
   const contagens = new Map<string, ContagemDaSala>(SALAS_DO_ESCRITORIO.map((s) => [s, { registrosDaSemana: daSemana.get(s)?.size ?? 0, pendencias: pendenciasDaSala.get(s)?.size ?? 0 }]));

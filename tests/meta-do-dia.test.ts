@@ -132,4 +132,15 @@ describe("meta do dia dos agentes da Aquisição", () => {
     expect(g.termometro!.google!.ultimaLeitura!.texto).toMatch(/^Pendência/);
     expect(l.metasDoDia).toEqual({ batidas: 0, total: 1 });
   });
+
+  it("Incubadora: 'Negócio Físico 2027' fica em espera, sem alerta, mesmo parado há semanas", async () => {
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, {
+      cerebro_participantes: { linhas: 1, registros: [{ id: 40, nome: "Negócio Físico 2027", sala: "Incubadora", mesa: null, bloco_id: null, origem: "Negócio Físico 2027", etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: 1, arquivado: false }] },
+      cerebro_registros: { linhas: 1, registros: [{ id: 1, sala_id: null, origem: "Negócio Físico 2027", bloco: "Incubadora", tipo: "achado", texto: "Ideia de exemplo", created_at: h(24 * 30).toISOString() }] },
+    });
+    const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
+    if (!l.ok) throw new Error("leitura falhou");
+    const b = l.bonecos.find((x) => x.id === 40)!;
+    expect([b.emEspera, b.sinal, b.ultimos[0]!.texto]).toEqual([true, null, "Ideia de exemplo"]);
+  });
 });

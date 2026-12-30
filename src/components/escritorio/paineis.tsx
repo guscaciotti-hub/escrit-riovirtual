@@ -853,6 +853,20 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
       {boneco.vigia && <PainelDoVigia v={boneco.vigia} />}
       {boneco.termometro?.google ? <PainelDoGoogle d={boneco.termometro.google} /> : boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
+      {boneco.emEspera ? (
+        <>
+          <div className="pb-selos" data-selos>
+            <span className="pb-selo pb-em-espera" data-em-espera>
+              em espera
+            </span>
+          </div>
+          <p className="pb-agora" data-ultima-ideia>
+            <span>Última ideia:</span> {agora ? agora.texto : "nenhuma ideia registrada ainda."}
+            {agora && <small> {agora.quando}</small>}
+          </p>
+        </>
+      ) : (
+        <>
       <p className="pb-agora" data-fazendo-agora>
         <span>Fazendo agora:</span> {agora ? agora.texto : "nenhum registro ainda."}
         {agora && <small> {haDias(boneco.diasParado)}</small>}
@@ -882,6 +896,9 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
 
       <Registros titulo="Pendências abertas" lista={boneco.pendencias} vazio="Nenhuma pendência." />
       <Registros titulo="Últimos registros" lista={boneco.ultimos.slice(0, 5)} vazio="Nenhum registro ainda." />
+
+        </>
+      )}
 
       {boneco.link ? (
         <div className="pb-abrir-linha">

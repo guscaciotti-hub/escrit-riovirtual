@@ -25,6 +25,7 @@ function carregar(nome: string): Promise<HTMLImageElement> {
 const ETAPA_CURTA = { ideia: "ideia", em_teste: "em teste", validado: "validado", pausado: "pausado", abandonado: "abandonado" } as const;
 
 export function textoDoSinal(b: Boneco): string {
+  if (b.emEspera) return "em espera";
   if (b.diasParado === null) return "sem registro ainda";
   if (b.diasParado === 0) return "registro hoje";
   return b.diasParado === 1 ? "1 dia sem registro" : `${b.diasParado} dias sem registro`;
@@ -365,9 +366,15 @@ export function Mapa({
   aoTocarCliente,
   aoMoverCliente,
   andar = "negocio",
+  fileirasFixas,
+  compacto = false,
 }: {
   /** O andar à mostra: só as salas dele são desenhadas. */
   andar?: Andar;
+  /** Fileiras de salas no lugar das do andar (o andar compacto embaixo da Clientes). */
+  fileirasFixas?: string[][];
+  /** Andar compacto: as salas do Projetos numa linha só, em escala menor, embaixo do Negócio. */
+  compacto?: boolean;
   /** Os clientes ativos da sala Clientes, cada um na posição dele. */
   clientes?: ClienteNaSala[];
   lugaresDeClientes?: number;
@@ -407,11 +414,12 @@ export function Mapa({
     return () => obs.disconnect();
   }, []);
   const emPe = caixa ? caixa.w < caixa.h * 1.1 : false;
-  const fileiras = FILEIRAS[andar][emPe ? "emPe" : "deitada"];
+  const fileiras = fileirasFixas ?? FILEIRAS[andar][emPe ? "emPe" : "deitada"];
   const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes, ...Object.fromEntries(faixasDeClientes.map((f) => [`Clientes:${f.faixa}`, f.lugares])) });
   // o andar Negócio toma a forma da área (de ponta a ponta, sem faixas vazias); o Projetos segue como era
   const aspecto = andar === "negocio" && caixa && caixa.h > 0 ? Math.round((caixa.w / caixa.h) * 50) / 50 : 0;
-  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, fileiras, aspecto ? { aspecto } : undefined), [contagem, fileiras, aspecto]);
+  const chaveDasFileiras = JSON.stringify(fileiras);
+  const planta = useMemo(() => montarPlanta(JSON.parse(contagem) as Record<string, number>, JSON.parse(chaveDasFileiras) as string[][], aspecto ? { aspecto } : undefined), [contagem, chaveDasFileiras, aspecto]);
   const LARGURA = planta.colunas * T;
   const ALTURA = planta.linhas * T;
   const chaveDaReuniao = naReuniao.join(",");
@@ -543,9 +551,9 @@ export function Mapa({
   for (const c of clientes) ocupadas.set(posDe(c), c);
 
   return (
-    <div className="mapa-caixa">
-      <div className="mapa-rolagem" ref={rolagem} data-andar={andar} data-em-pe={emPe || undefined}>
-        <div className="mapa" ref={caixaDoMapa} data-mapa={estado} style={{ width: LARGURA * z, height: ALTURA * z }}>
+    <div className={compacto ? "mapa-caixa mapa-compacta" : "mapa-caixa"}>
+      <div className="mapa-rolagem" ref={rolagem} data-andar={compacto ? "compacto" : andar} data-em-pe={emPe || undefined}>
+        <div className="mapa" ref={caixaDoMapa} {...(compacto ? { "data-mapa-compacto": estado } : { "data-mapa": estado })} style={{ width: LARGURA * z, height: ALTURA * z }}>
           {GRUPOS_DE_CAMADAS.map((grupo, g) => (
             <canvas
               key={grupo.join("-")}
