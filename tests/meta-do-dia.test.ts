@@ -74,4 +74,12 @@ describe("meta do dia dos agentes da Aquisição", () => {
     // as metas do dia não mudam a cor da sala
     expect(l.placas.find((x) => x.sala === "Aquisição")!.saude).not.toBeUndefined();
   });
+
+  it("'só X projetos que encaixam' na rodada: amarelo com esse motivo, nunca vermelho", () => {
+    const r = (texto: string, horas: number) => ({ texto, quando: h(horas) });
+    const m = montarMetaDoDia("99freela", 8, [r("Rodada automática: 99Freelas — 2 enviadas; só 2 projetos que encaixam hoje. Observação: resto fora do perfil", 1), r("Proposta enviada: 99Freelas — A", 2), r("Proposta enviada: 99Freelas — B", 2)], AGORA);
+    expect([m.estado, m.motivo]).toEqual(["parcial", "só 2 projetos que encaixam hoje"]);
+    const cheio = montarMetaDoDia("99freela", 2, [r("Rodada automática: 99Freelas — só 2 projetos que encaixam", 1), r("Proposta enviada: 99Freelas — A", 2), r("Proposta enviada: 99Freelas — B", 2)], AGORA);
+    expect(cheio.estado).toBe("batida");
+  });
 });

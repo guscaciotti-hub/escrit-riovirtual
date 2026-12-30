@@ -480,6 +480,11 @@ export function respostasSemRetorno(deHoje: readonly string[]): string[] {
   });
   return faltam;
 }
+/** "só 3 projetos que encaixam" na rodada: faltou oferta, não esforço (o trecho, ou null). */
+export function faltaDeProjetos(rodada: string | null): string | null {
+  const m = rodada ? /\bs[oó]\s+\d+\s+projetos?\s+que\s+encaix\w*[^.;|\n]*/i.exec(rodada) : null;
+  return m ? curtoDe(m[0].trim()) : null;
+}
 /** A meta do dia de um boneco, pelos registros dele dos últimos 7 dias (em qualquer ordem). */
 export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: readonly { texto: string; quando: Date }[], agora: Date): MetaDoDia {
   const { acao, unidade } = METAS_DO_DIA[agente];
@@ -493,7 +498,11 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     const lista = porDia.get(iso) ?? [];
     const rodadas = lista.filter((r) => ehRodadaAutomatica(r.texto));
     const feito = lista.filter((r) => acao.test(normalizarOrigem(r.texto.slice(0, 30)))).length;
-    return { lista, ultimaRodada: rodadas.at(-1) ?? null, feito, estado: estadoDaMetaDoDia(feito, meta, rodadas.length > 0) };
+    const ultimaRodada = rodadas.at(-1) ?? null;
+    const poucos = faltaDeProjetos(ultimaRodada?.texto ?? null);
+    const estado = estadoDaMetaDoDia(feito, meta, rodadas.length > 0);
+    // a rodada diz "só X projetos que encaixam": amarelo com esse motivo, nunca vermelho
+    return { lista, ultimaRodada, feito, poucos, estado: estado === "nao" && poucos ? ("parcial" as const) : estado };
   };
   const hoje = doDia(dataIsoEmSaoPaulo(agora));
   const textos = hoje.lista.map((r) => r.texto);
@@ -504,7 +513,7 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     feito: hoje.feito,
     estado: hoje.estado,
     rodada: hoje.ultimaRodada ? formatarHora(hoje.ultimaRodada.quando) : null,
-    motivo: hoje.estado === "batida" ? null : motivoDoDia(hoje.ultimaRodada?.texto ?? null, textos),
+    motivo: hoje.estado === "batida" ? null : (hoje.poucos ?? motivoDoDia(hoje.ultimaRodada?.texto ?? null, textos)),
     respostasSemRetorno: respostasSemRetorno(textos),
     acoes: hoje.lista.map((r) => ({ hora: formatarHora(r.quando), texto: r.texto })),
     semana: Array.from({ length: 7 }, (_, i) => {
