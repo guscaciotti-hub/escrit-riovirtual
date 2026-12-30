@@ -4,7 +4,8 @@ import { useState, useTransition, type ClipboardEvent } from "react";
 import { IconX } from "@tabler/icons-react";
 import type { ClienteNaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
-import { salvarLogoDoCliente } from "@/server/escritorio-acoes";
+import type { CorDaSaude, SaudeDoCliente } from "@/lib/saude-clientes";
+import { marcarSaudeDoCliente, salvarLogoDoCliente } from "@/server/escritorio-acoes";
 import { Registros } from "./paineis";
 
 /** Lado maior do logo guardado: a cabeça do boneco mostra 16 px, 64 dá folga para telas densas. */
@@ -80,13 +81,95 @@ function CampoDoLogo({ id }: { id: string }) {
   );
 }
 
+const CORES: CorDaSaude[] = ["verde", "amarelo", "vermelho"];
+
+/** O semáforo de saúde do cliente (sala Retenção): todos os sinais e a marcação manual, que vale acima do automático até ser tirada. */
+function SaudeDoClienteNoPainel({ id, saude }: { id: string; saude: SaudeDoCliente }) {
+  const [cor, setCor] = useState<CorDaSaude>(saude.marcacao?.cor ?? "vermelho");
+  const [motivo, setMotivo] = useState(saude.marcacao?.motivo ?? "");
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [gravando, iniciar] = useTransition();
+  const gravar = (c: CorDaSaude | null) =>
+    iniciar(async () => {
+      const r = await marcarSaudeDoCliente(id, c, c ? motivo : "");
+      setAviso(r.ok ? { ok: true, texto: c ? "Marcação guardada." : "Marcação tirada: vale o automático." } : { ok: false, texto: r.erro });
+    });
+  return (
+    <section className="pc-saude" data-saude-cliente={id} data-cor={saude.cor}>
+      <h3>Saúde</h3>
+      <p className="pc-saude-cor">
+        <span className="saude-boneco" data-cor={saude.cor} data-manual={saude.marcacao ? true : undefined}>
+          {saude.cor}
+        </span>{" "}
+        <span data-saude-motivo>{saude.motivo}</span>
+        {saude.marcacao && saude.automatica !== saude.cor && <small> · automático: {saude.automatica}</small>}
+      </p>
+      <h4>Sinais automáticos</h4>
+      {saude.sinais.length ? (
+        <ul className="pc-sinais" data-sinais>
+          {saude.sinais.map((x, i) => (
+            <li key={i} data-cor={x.cor}>
+              {x.texto}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pc-sem-sinais">Nenhum sinal: verde.</p>
+      )}
+      {saude.avisos.length > 0 && (
+        <ul className="pc-avisos" data-avisos-saude>
+          {saude.avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      )}
+      <h4>Marcação manual</h4>
+      {saude.marcacao ? (
+        <p data-marcacao>
+          {saude.marcacao.cor}
+          {saude.marcacao.motivo ? ` · ${saude.marcacao.motivo}` : ""}
+          {saude.marcacao.quando ? ` (desde ${saude.marcacao.quando})` : ""}: vale acima do automático até você tirar.
+        </p>
+      ) : (
+        <p className="pc-sem-sinais">Sem marcação: vale o automático.</p>
+      )}
+      <div className="pc-marcar" role="group" aria-label="Cor da marcação manual">
+        {CORES.map((c) => (
+          <button key={c} type="button" data-marcar={c} data-cor={c} aria-pressed={cor === c} disabled={gravando} onClick={() => setCor(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <label className="pb-link-campo">
+        <span>Motivo</span>
+        <input type="text" maxLength={200} placeholder="ex.: insatisfeito" value={motivo} disabled={gravando} onChange={(e) => setMotivo(e.target.value)} />
+      </label>
+      <div className="pc-marcar-acoes">
+        <button type="button" className="botao-principal" data-salvar-marcacao disabled={gravando} onClick={() => gravar(cor)}>
+          Guardar marcação
+        </button>
+        {saude.marcacao && (
+          <button type="button" className="botao" data-tirar-marcacao disabled={gravando} onClick={() => gravar(null)}>
+            Tirar marcação
+          </button>
+        )}
+      </div>
+      {aviso && (
+        <span role="status" className={aviso.ok ? "pb-ok" : "pb-erro"}>
+          {aviso.texto}
+        </span>
+      )}
+    </section>
+  );
+}
+
 /** O painel de um cliente da sala Clientes: dados da tabela clientes (só leitura) e o que o Cérebro registrou sobre ele. */
-export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala; aoFechar: () => void }) {
+export function PainelDoCliente({ cliente, aoFechar, daRetencao = false }: { cliente: ClienteNaSala; aoFechar: () => void; daRetencao?: boolean }) {
   return (
     <div className="painel-boneco painel-cliente" data-painel-cliente={cliente.id}>
       <div className="pb-topo">
         <div>
-          <p className="pb-rotulo">Clientes · cadeira {cliente.posicao}</p>
+          <p className="pb-rotulo">{daRetencao ? "Retenção · saúde do cliente" : `Clientes · cadeira ${cliente.posicao}`}</p>
           <h2>
             <span className="logo-cliente pc-logo" data-logo={cliente.logo ? "imagem" : "iniciais"} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -120,6 +203,7 @@ export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala;
           <dd data-origem>{cliente.origem ?? "—"}</dd>
         </div>
       </dl>
+      {cliente.saude && <SaudeDoClienteNoPainel key={`${cliente.saude.marcacao?.cor ?? ""}|${cliente.saude.marcacao?.motivo ?? ""}`} id={cliente.id} saude={cliente.saude} />}
       <Registros titulo="Últimos registros do Cérebro" lista={cliente.ultimos} vazio="Nenhum registro sobre este cliente ainda." />
       <CampoDoLogo key={cliente.id} id={cliente.id} />
     </div>

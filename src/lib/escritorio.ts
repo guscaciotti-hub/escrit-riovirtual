@@ -4,6 +4,7 @@
  * sinal de dias parado, as ligações entre salas e a bandeja "Sem dono".
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
+import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, PREFIXO_TETO, type VigiaDeGasto } from "./vigia-gasto.ts";
 import { medirMeta, lerMeta, textoDaMeta, type Meta, type MetaMedida, type ValoresDasMetas } from "./metas.ts";
 import { dataIsoEmSaoPaulo, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, horaEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
@@ -48,6 +49,8 @@ export interface ClienteNaSala {
   /** Os últimos registros do Cérebro sobre ele, do mais novo para o mais velho. */
   ultimos: RegistroCurto[];
   totalRegistros: number;
+  /** O semáforo de saúde (sala Retenção). */
+  saude?: SaudeDoCliente;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1147,6 +1150,8 @@ export type LeituraEscritorio =
       clientes: ClienteNaSala[];
       /** Quantos lugares a sala Clientes tem (no mínimo LUGARES_DA_CARTEIRA). */
       lugaresDeClientes: number;
+      /** Topo da sala Retenção: verdes, amarelos, vermelhos e MRR em risco. */
+      saudeDosClientes?: ResumoDaSaude | null;
       /** As faixas A, B e C da sala Clientes, nessa ordem. */
       faixasDeClientes: FaixaDaSala[];
       /** O painel da sala Aquisição (null: os registros não puderam ser lidos). */
@@ -1479,8 +1484,11 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
   const semanaPassada = new Date(agora.getTime() - 7 * DIA);
   const desdeLeads = Math.min(Date.parse(mes.instante), semanaPassada.getTime());
-  const desdeGastos = desdeQuandoLerGastos(dataIsoEmSaoPaulo(agora));
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes] = await Promise.all([
+  const desdeVigia = desdeQuandoLerGastos(dataIsoEmSaoPaulo(agora));
+  // o semáforo da Retenção compara os 14 últimos dias com os 14 anteriores
+  const desde28 = new Date(agora.getTime() - 29 * DIA);
+  const desdeGastos = [desdeVigia, dataIsoEmSaoPaulo(desde28)].sort()[0]!;
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -1493,7 +1501,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "clientes", { select: "id,nome,valor_mensal,data_entrada,origem", filtros: { status: "eq.ativo" }, order: "created_at.asc,id.asc", limit: 2000 }),
     lerLinhas(acesso, "clientes", { select: "churn_data,valor_mensal", filtros: { status: STATUS_DE_SAIDA, churn_data: `gte.${mes.dia}` }, order: "churn_data.asc", limit: 2000 }),
     lerLinhas(acesso, "faturas", { select: "valor", filtros: { status: "eq.recebido", recebido_em: `gte.${mes.dia}` }, order: "recebido_em.asc", limit: 5000 }),
-    lerLinhas(acesso, "faturas", { select: "vencimento", filtros: { status: "eq.pendente" }, order: "vencimento.asc", limit: 5000 }),
+    lerLinhas(acesso, "faturas", { select: "cliente_id,vencimento", filtros: { status: "eq.pendente" }, order: "vencimento.asc", limit: 5000 }),
     lerLinhas(acesso, "leads", { select: "status,proposta_valor,created_at", filtros: { created_at: `gte.${new Date(desdeLeads).toISOString()}` }, order: "created_at.asc", limit: 10000 }),
     lerLinhas(acesso, "cerebro_salas", { select: "id,nome", filtros: { arquivada: "is.false" }, order: "id.asc", limit: 200 }),
     lerLinhas(acesso, "cerebro_itens", { select: "sala_id,tipo,texto,resolvido", order: "ordem.asc,id.asc", limit: 5000 }),
@@ -1505,8 +1513,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_logos_clientes", { select: "cliente_id,logo_url", order: "cliente_id.asc", limit: 500 }),
     // Vigia de Gasto: contas Meta ativas, gasto diário e a última sincronização do painel de tráfego
     lerLinhas(acesso, "accounts", { select: "id,meta_account_id,nome,cliente_id,card_label,last_sync", filtros: { ativo: "is.true", arquivado: "not.is.true" }, order: "nome.asc", limit: 500 }),
-    lerLinhas(acesso, "metrics_daily", { select: "account_id,date,spend", filtros: { date: `gte.${desdeGastos}` }, order: "date.asc", limit: 1000 }),
+    lerLinhas(acesso, "metrics_daily", { select: "account_id,date,spend,results,conversas", filtros: { date: `gte.${desdeGastos}` }, order: "date.asc", limit: 3000 }),
     lerLinhas(acesso, "sync_runs", { select: "finished_at", filtros: { finished_at: "not.is.null" }, order: "finished_at.desc", limit: 1 }),
+    // semáforo da Retenção: só a conta e a data de cada relatório (nunca o html)
+    lerLinhas(acesso, "reports", { select: "account_id,created_at", order: "created_at.desc", limit: 1000 }),
+    // marcação manual de saúde por cliente (sem a tabela, o semáforo fica só no automático)
+    lerLinhas(acesso, "cerebro_marcacoes_clientes", { select: "cliente_id,cor,motivo,atualizado_em", order: "cliente_id.asc", limit: 500 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -2019,7 +2031,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   // Vigia de Gasto (sala Retenção): por conta Meta, com o teto vindo das metas "teto_gasto:<conta>"
   const vigiaBoneco = ativos_.find(ehVigiaDeGasto);
   let vigia: VigiaDeGasto | null = null;
-  if (vigiaBoneco && contasMeta.ok && gastosMeta.ok) {
+  if (contasMeta.ok && gastosMeta.ok) {
     const tetos = new Map<string, number>();
     for (const m of metas) if (m.ativa && m.indicador.startsWith(PREFIXO_TETO)) tetos.set(m.indicador.slice(PREFIXO_TETO.length).trim(), m.valorMeta);
     const nomesDeClientes = new Map<string, string>();
@@ -2027,11 +2039,25 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     vigia = montarVigia({ contas: contasMeta.valor, gastos: gastosMeta.valor, sincronizadoEm: sincronizacoes.ok ? sincronizacoes.valor[0]?.finished_at : null, nomesDeClientes, tetos, hojeIso: dataIsoEmSaoPaulo(agora), agora, formatarDataHora });
     for (const c of vigia.contas) valores[`${PREFIXO_TETO}${c.conta}`] = Math.round(c.projecao * 100) / 100;
   }
+  // semáforo de saúde de cada cliente ativo (sala Retenção)
+  const saude = montarSaude({
+    clientes: clientes.map((c) => ({ id: c.id, mensalidade: c.mensalidade })),
+    contas: contasMeta.ok ? contasMeta.valor : null,
+    metricas: gastosMeta.ok ? gastosMeta.valor : null,
+    faturas: abertas.ok ? abertas.valor : null,
+    relatorios: relatorios.ok ? relatorios.valor : null,
+    vigia,
+    marcacoes: marcacoesLidas.ok ? marcacoesLidas.valor : null,
+    hojeIso: dataIsoEmSaoPaulo(agora),
+    agora,
+    dataIso: dataIsoEmSaoPaulo,
+  });
+  for (const c of clientes) c.saude = saude.porCliente.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual)).map((m) => {
     if (!m.meta.indicador.startsWith(PREFIXO_TETO)) return m;
     const conta = vigia?.contas.find((c) => `${PREFIXO_TETO}${c.conta}` === m.meta.indicador);
     return { ...m, nome: `teto de gasto no mês (projeção) · ${conta?.nome ?? m.meta.indicador.slice(PREFIXO_TETO.length)}` };
   });
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? saude.resumo : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
 }

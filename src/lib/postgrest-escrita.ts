@@ -33,6 +33,7 @@ const PERMISSOES = {
 const POR_CLIENTE = {
   cerebro_cadeiras_clientes: ["cliente_id", "posicao", "atualizado_em"],
   cerebro_logos_clientes: ["cliente_id", "logo_url", "atualizado_em"],
+  cerebro_marcacoes_clientes: ["cliente_id", "cor", "motivo", "atualizado_em"],
 } as const;
 export type TabelaPorCliente = keyof typeof POR_CLIENTE;
 

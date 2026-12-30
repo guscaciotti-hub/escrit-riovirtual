@@ -28,6 +28,8 @@ export const NOME_DA_COR_DO_VIGIA: Record<CorDoVigia, string> = { vermelho: "Est
 export interface ContaNoVigia {
   /** id da conta Meta (o mesmo do indicador do teto). */
   conta: string;
+  /** id da conta no painel de tráfego (accounts.id). */
+  contaId: string;
   nome: string;
   cor: CorDoVigia;
   /** Por que está na cor (vazio no verde). */
@@ -162,7 +164,7 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
       motivos.push("sem teto definido");
       if (cor === "verde") cor = "cinza";
     }
-    contas.push({ conta, nome, cor, motivos, gastoMes, projecao, teto, ontem, mediaAnterior, ritmo7, saldo, diasDeSaldo });
+    contas.push({ conta, contaId: c.id, nome, cor, motivos, gastoMes, projecao, teto, ontem, mediaAnterior, ritmo7, saldo, diasDeSaldo });
   }
   const ordem: CorDoVigia[] = ["vermelho", "amarelo", "cinza", "verde"];
   contas.sort((a, b) => ordem.indexOf(a.cor) - ordem.indexOf(b.cor) || b.projecao - a.projecao);

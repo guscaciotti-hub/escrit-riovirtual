@@ -13,7 +13,8 @@ import { exigirSessao } from "./sessao";
 /**
  * O que o escritório grava: cerebro_participantes (a lista de bonecos,
  * tabela do próprio escritório), e, da sala Clientes, a cadeira e o logo de
- * cada cliente (cerebro_cadeiras_clientes e cerebro_logos_clientes). A tabela
+ * cada cliente (cerebro_cadeiras_clientes e cerebro_logos_clientes) e, da
+ * Retenção, a marcação manual de saúde (cerebro_marcacoes_clientes). A tabela
  * clientes é só lida. Toda ação confere a sessão e cada valor
  * recebido; alterar e apagar são sempre de um participante pelo id.
  */
@@ -111,6 +112,27 @@ export async function salvarLogoDoCliente(clienteId: string, logo: string): Prom
   if (!seguro) return { ok: false, erro: "Cole um link que comece com https:// ou uma imagem (PNG, JPG ou WebP)." };
   const gravou = await gravarPorCliente(banco, "cerebro_logos_clientes", [{ cliente_id: clienteId, logo_url: seguro, atualizado_em: new Date().toISOString() }]);
   if (!gravou.ok) return { ok: false, erro: gravou.mensagem };
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * Marca à mão a saúde de um cliente (sala Retenção): verde, amarelo ou
+ * vermelho, com motivo. Vale acima do automático até ser tirada (cor null).
+ */
+export async function marcarSaudeDoCliente(clienteId: string, cor: string | null, motivo: string): Promise<Resultado> {
+  const banco = await acesso();
+  if (typeof banco === "string") return { ok: false, erro: banco };
+  if (!eUuid(clienteId)) return { ok: false, erro: "Cliente inválido." };
+  if (cor === null) {
+    const apagou = await apagarPorCliente(banco, "cerebro_marcacoes_clientes", [clienteId]);
+    if (!apagou.ok) return { ok: false, erro: apagou.mensagem };
+    refresh();
+    return { ok: true };
+  }
+  if (cor !== "verde" && cor !== "amarelo" && cor !== "vermelho") return { ok: false, erro: "Escolha verde, amarelo ou vermelho." };
+  const gravou = await gravarPorCliente(banco, "cerebro_marcacoes_clientes", [{ cliente_id: clienteId, cor, motivo: curto(motivo, 200), atualizado_em: new Date().toISOString() }]);
+  if (!gravou.ok) return { ok: false, erro: gravou.mensagem.includes("cerebro_marcacoes_clientes") || /relation|schema cache/i.test(gravou.mensagem) ? "A tabela de marcações ainda não existe no banco (falta rodar o SQL)." : gravou.mensagem };
   refresh();
   return { ok: true };
 }

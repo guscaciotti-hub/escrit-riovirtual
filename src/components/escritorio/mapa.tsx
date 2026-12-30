@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
 import { NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
+import { formatarDinheiro } from "@/lib/formato";
+import type { ResumoDaSaude } from "@/lib/saude-clientes";
 import { FILEIRAS, FOLHAS, montarPlanta, T, type Andar, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
 
 /** Folha com um boneco por linha (você na primeira): parado olhando para baixo e para cima. */
@@ -194,6 +196,44 @@ function ClienteNoMapa({
   );
 }
 
+const NOME_DA_COR = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho" } as const;
+
+/** Um cliente ativo em pé na sala Retenção, com o logo (ou as iniciais) na cabeça; a cor e o motivo ficam no selo ao lado. */
+function ClienteNaRetencao({ c, lugar, linha, linhas, escolhido, largura, altura, aoTocar }: { c: ClienteNaSala; lugar: Lugar; linha: number; linhas: number; escolhido: boolean; largura: number; altura: number; aoTocar: () => void }) {
+  const estilo = {
+    left: pct(lugar.x, largura),
+    top: pct(lugar.y, altura),
+    width: pct(T, largura),
+    height: pct(2 * T, altura),
+    "--linha": linha,
+    "--linhas": Math.max(linhas, 1),
+    "--coluna": 0,
+    "--atraso": `${-((c.posicao * 0.61) % 3).toFixed(2)}s`,
+  } as CSSProperties;
+  const saude = c.saude!;
+  return (
+    <button
+      type="button"
+      className="boneco boneco-cliente boneco-retencao"
+      data-cliente-retencao={c.id}
+      data-cor={saude.cor}
+      data-escolhido={escolhido || undefined}
+      style={estilo}
+      onClick={(e) => {
+        e.stopPropagation();
+        aoTocar();
+      }}
+      aria-label={`${c.nome}: saúde ${NOME_DA_COR[saude.cor]}, ${saude.motivo}${saude.marcacao ? " (marcação manual)" : ""}. Abrir a ficha do cliente`}
+    >
+      <span className="boneco-corpo" aria-hidden="true" />
+      <span className="logo-cliente" data-logo={c.logo ? "imagem" : "iniciais"} aria-hidden="true">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {c.logo ? <img src={c.logo} alt="" referrerPolicy="no-referrer" draggable={false} /> : c.iniciais}
+      </span>
+    </button>
+  );
+}
+
 /** Desenha as camadas da planta nos três canvas, a partir das folhas já carregadas. */
 function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: HTMLImageElement[]) {
   const conjuntos = FOLHAS.map((f, k) => ({ ...f, imagem: imagens[k] })).sort((a, b) => b.firstgid - a.firstgid);
@@ -283,7 +323,7 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
 const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
 /** O nome da sala (tocar abre o detalhe) e, no canto de baixo à direita, o selo com o número principal na cor da meta. */
-function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbrirPainel, metasDoDia }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void; aoAbrirPainel?: (sala: string) => void; metasDoDia?: { batidas: number; total: number } | null }) {
+function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbrirPainel, metasDoDia, saudeDosClientes }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void; aoAbrirPainel?: (sala: string) => void; metasDoDia?: { batidas: number; total: number } | null; saudeDosClientes?: ResumoDaSaude | null }) {
   const gerenciar = aoGerenciar && sala.sala !== "Reunião" ? () => aoGerenciar(sala.sala) : undefined;
   // na Aquisição, o selo e o quadro da parede abrem o painel da sala (performance); o nome continua gerenciando
   const painel = aoAbrirPainel && sala.sala === "Aquisição" ? () => aoAbrirPainel(sala.sala) : undefined;
@@ -310,6 +350,11 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbri
           style={{ left: pct(sala.x + T * 0.4, largura), top: pct(sala.y + T * 0.85, altura) }}
         >
           Hoje: {metasDoDia.batidas} de {metasDoDia.total} agentes bateram a meta
+        </span>
+      )}
+      {saudeDosClientes && (
+        <span className="metas-dia-sala saude-sala" data-saude-sala={sala.sala} style={{ left: pct(sala.x + T * 0.4, largura), top: pct(sala.y + T * 0.85, altura) }}>
+          {saudeDosClientes.verdes} {saudeDosClientes.verdes === 1 ? "verde" : "verdes"}, {saudeDosClientes.amarelos} {saudeDosClientes.amarelos === 1 ? "amarelo" : "amarelos"}, {saudeDosClientes.vermelhos} {saudeDosClientes.vermelhos === 1 ? "vermelho" : "vermelhos"} · MRR em risco {formatarDinheiro(saudeDosClientes.mrrEmRisco)}
         </span>
       )}
       {placa?.selo && (
@@ -368,7 +413,13 @@ export function Mapa({
   andar = "negocio",
   fileirasFixas,
   compacto = false,
+  saudeDosClientes = null,
+  aoTocarClienteDaRetencao,
 }: {
+  /** Topo da sala Retenção: o resumo do semáforo dos clientes. */
+  saudeDosClientes?: ResumoDaSaude | null;
+  /** Tocar num cliente da sala Retenção (o semáforo de saúde) abre a ficha dele. */
+  aoTocarClienteDaRetencao?: (c: ClienteNaSala) => void;
   /** O andar à mostra: só as salas dele são desenhadas. */
   andar?: Andar;
   /** Fileiras de salas no lugar das do andar (o andar compacto embaixo da Clientes). */
@@ -415,7 +466,12 @@ export function Mapa({
   }, []);
   const emPe = caixa ? caixa.w < caixa.h * 1.1 : false;
   const fileiras = fileirasFixas ?? FILEIRAS[andar][emPe ? "emPe" : "deitada"];
-  const contagem = JSON.stringify({ ...contarPorSala(bonecos), Clientes: lugaresDeClientes, ...Object.fromEntries(faixasDeClientes.map((f) => [`Clientes:${f.faixa}`, f.lugares])) });
+  // na Retenção, um boneco por cliente ativo com o semáforo de saúde, os vermelhos primeiro
+  const naRetencao = useMemo(() => {
+    const ordem = { vermelho: 0, amarelo: 1, verde: 2 } as const;
+    return clientes.filter((c) => c.saude).sort((a, b) => ordem[a.saude!.cor] - ordem[b.saude!.cor] || (b.mensalidade ?? 0) - (a.mensalidade ?? 0) || a.nome.localeCompare(b.nome));
+  }, [clientes]);
+  const contagem = JSON.stringify({ ...contarPorSala(bonecos), "Retenção:clientes": compacto ? 0 : naRetencao.length, Clientes: lugaresDeClientes, ...Object.fromEntries(faixasDeClientes.map((f) => [`Clientes:${f.faixa}`, f.lugares])) });
   // o andar Negócio toma a forma da área (de ponta a ponta, sem faixas vazias); o Projetos segue como era
   const aspecto = andar === "negocio" && caixa && caixa.h > 0 ? Math.round((caixa.w / caixa.h) * 50) / 50 : 0;
   const chaveDasFileiras = JSON.stringify(fileiras);
@@ -591,6 +647,10 @@ export function Mapa({
                   );
                 })}
                 {sentados.filter((s) => !s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
+                {planta.retencao.map((lugar, k) => {
+                  const c = naRetencao[k];
+                  return c ? <ClienteNaRetencao key={`ret-${c.id}`} c={c} lugar={lugar} linha={linhasDaFolha < 2 ? 0 : 1 + (k % (linhasDaFolha - 1))} linhas={linhasDaFolha} escolhido={c.id === clienteEscolhido} largura={LARGURA} altura={ALTURA} aoTocar={() => aoTocarClienteDaRetencao?.(c)} /> : null;
+                })}
               </div>
               <div className="mapa-bonecos mapa-bonecos-cima">
                 {sentados.filter((s) => s.olhaParaCima).map((s) => <BonecoNoMapa key={chaveDe(s)} s={s} linhas={linhasDaFolha} aoTocar={aoTocar} escolhido={!s.convidado && s.boneco.id === escolhido} largura={LARGURA} altura={ALTURA} />)}
@@ -623,6 +683,25 @@ export function Mapa({
                 {sentados.map((s) => (
                   <CampanhaNoMapa key={`campanha-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
+                {planta.retencao.map((lugar, k) => {
+                  const c = naRetencao[k];
+                  if (!c?.saude) return null;
+                  return (
+                    <span key={`ret-rot-${c.id}`} className="boneco-rotulo rotulo-cliente" data-rotulo-retencao={c.id} data-saude={c.saude.cor} title={c.nome} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA) }}>
+                      <i aria-hidden="true" />
+                      {nomeCurto(c.nome)}
+                    </span>
+                  );
+                })}
+                {planta.retencao.map((lugar, k) => {
+                  const c = naRetencao[k];
+                  if (!c?.saude) return null;
+                  return (
+                    <span key={`ret-selo-${c.id}`} className="saude-boneco" data-saude-boneco={c.id} data-cor={c.saude.cor} data-manual={c.saude.marcacao ? true : undefined} title={c.saude.motivo} style={{ left: pct(lugar.x + T * 1.02, LARGURA), top: pct(lugar.y + T * 1.1, ALTURA), maxWidth: pct(T * 1.9, LARGURA) }}>
+                      {c.saude.motivo}
+                    </span>
+                  );
+                })}
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);
                   if (!c?.prePago || arrastado?.id === c.id) return null;
@@ -666,7 +745,7 @@ export function Mapa({
                 />
               )}
               {planta.salas.map((s) => (
-                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} metasDoDia={s.sala === "Aquisição" ? metasDoDiaDaSala : null} />
+                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} metasDoDia={s.sala === "Aquisição" ? metasDoDiaDaSala : null} saudeDosClientes={s.sala === "Retenção" && !compacto ? saudeDosClientes : null} />
               ))}
             </>
           )}

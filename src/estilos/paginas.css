@@ -3445,3 +3445,103 @@ button.gs-nome {
 .ev-cheia .escritorio .andar-compacto .mapa-caixa {
   flex: 1;
 }
+
+/* Retenção: semáforo de saúde por cliente */
+:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao) {
+  --cor-saude: #30a46c;
+}
+:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao)[data-cor="amarelo"] {
+  --cor-saude: #e5b220;
+}
+:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao)[data-cor="vermelho"] {
+  --cor-saude: #e5484d;
+}
+.saude-boneco {
+  position: absolute;
+  translate: 0 -50%;
+  overflow: hidden;
+  padding: 0.05em 0.35em;
+  border-radius: 999px;
+  background: var(--cor-saude);
+  color: #0a0b0f;
+  font: 700 clamp(6px, 0.46cqw, 10px) / 1.3 var(--fonte-texto);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+}
+.saude-boneco[data-manual] {
+  outline: 1px dashed #f4f6fa;
+  outline-offset: 1px;
+}
+.pc-saude-cor .saude-boneco {
+  position: static;
+  translate: none;
+  display: inline-block;
+  font-size: 12px;
+}
+.boneco-retencao .logo-cliente {
+  box-shadow: 0 0 0 2px var(--cor-saude);
+}
+.pc-saude {
+  margin: 0.75rem 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-linha);
+  border-radius: 8px;
+}
+.pc-saude h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+.pc-saude h4 {
+  margin: 0.7rem 0 0.3rem;
+  font-size: 0.85rem;
+}
+.pc-saude-cor {
+  margin: 0;
+}
+.pc-sinais,
+.pc-avisos {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-sinais li {
+  padding-left: 10px;
+  border-left: 3px solid var(--cor-saude);
+}
+.pc-avisos li,
+.pc-sem-sinais {
+  margin: 0;
+  color: var(--color-tinta-suave, #a3abb8);
+  font-size: 0.85rem;
+}
+.pc-avisos {
+  margin-top: 0.4rem;
+}
+.pc-marcar {
+  display: flex;
+  gap: 6px;
+  margin: 0.4rem 0;
+}
+.pc-marcar button {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--cor-saude);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pc-marcar button[aria-pressed="true"] {
+  background: var(--cor-saude);
+  color: #0a0b0f;
+  font-weight: 700;
+}
+.pc-marcar-acoes {
+  display: flex;
+  gap: 8px;
+  margin-top: 0.5rem;
+}
