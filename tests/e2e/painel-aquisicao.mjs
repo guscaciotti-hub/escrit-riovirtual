@@ -1,5 +1,5 @@
 // Painel da sala Aquisição: quadro e selo abrem o painel do núcleo (Exemplo ilustrativo).
-import { captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
+import { confereRodadaDeHoje, captura, comSitePronto, entrar, ouvirErros } from "./apoio.mjs";
 
 const horasAtras = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
 
@@ -10,7 +10,7 @@ export const painelAquisicao = async ({ navegador, placar, porta }) => {
     placar.secao("Painel da sala Aquisição");
     const participantes = tabelas.cerebro_participantes;
     const base = { sala: "Aquisição", mesa: null, bloco_id: null, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, salas_convidado: [], arquivado: false };
-    participantes.registros.push({ ...base, id: 96, nome: "Agente Exemplo A", origem: "Agente Exemplo A", ordem: 96 }, { ...base, id: 97, nome: "Agente Exemplo B", origem: "Agente Exemplo B", ordem: 97 }, { ...base, id: 98, nome: "Agente de Propostas", origem: "Agente de Propostas", ordem: 98 }, { ...base, id: 99, nome: "Agente Google Ads", origem: "Agente Google Ads", ordem: 99 });
+    participantes.registros.push({ ...base, id: 96, nome: "Agente Exemplo A", origem: "Agente Exemplo A", ordem: 96 }, { ...base, id: 97, nome: "Agente Exemplo B", origem: "Agente Exemplo B", ordem: 97 }, { ...base, id: 95, nome: "Workana (chat)", origem: "WORKANA AUTOMAÇÃO, Agente de Propostas", ordem: 95 }, { ...base, id: 98, nome: "Agente 99 Freela", origem: "Agente 99 Freela, Agente de Propostas", ordem: 98 }, { ...base, id: 99, nome: "Agente Google Ads", origem: "Agente Google Ads", ordem: 99 });
     participantes.linhas = participantes.registros.length;
     const r = (id, origem, texto, horas) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: horasAtras(horas) });
     // "hoje" no fuso de São Paulo: o que tem menos horas que a hora de agora em SP é de hoje
@@ -66,11 +66,12 @@ export const painelAquisicao = async ({ navegador, placar, porta }) => {
       confere(`7 dias soma os agentes da sala, com os leads do Google (${largura}px)`, (await cartao("envios")) === "13" && (await cartao("respostas")) === "4" && /1\.500/.test(await cartao("reais")), await cartao("envios"));
       const funil = (await painel.locator(".pa-funil li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
       confere(`funil com a conversão de cada etapa e os qualificados (${largura}px)`, funil.length === 5 && funil[1].endsWith("4 31%") && funil[2].startsWith("Qualificadas") && funil[4].endsWith("1 100%"), funil.join(" | "));
-      const linhaW = painel.locator('tr[data-agente="98:Workana"]');
-      const linhaN = painel.locator('tr[data-agente="98:99Freelas"]');
+      // o histórico antigo do "Agente de Propostas" se divide: Workana no Workana (chat), 99Freelas no Agente 99 Freela
+      const linhaW = painel.locator('tr[data-agente="95"]');
+      const linhaN = painel.locator('tr[data-agente="98"]');
       const textoW = (await linhaW.innerText()).replace(/\s+/g, " ");
       const textoN = (await linhaN.innerText()).replace(/\s+/g, " ");
-      confere(`Agente de Propostas dividido por plataforma, com PDFs e caixa (${largura}px)`, textoW.startsWith("Agente de Propostas · Workana Caixa: ") && !/sem checagem/.test(textoW) && /sem checagem/.test(textoN) && / 1 1 0 /.test(` ${textoN.split("checagem")[1]} `), `${textoW} | ${textoN}`);
+      confere(`Workana (chat) e Agente 99 Freela, cada um com a sua plataforma, PDFs e caixa (${largura}px)`, textoW.startsWith("Workana (chat) Caixa: ") && / 1 0 0 /.test(` ${textoW.split(/\d{2}:\d{2}/)[1]} `) && textoN.startsWith("Agente 99 Freela Caixa: sem checagem") && !/sem checagem/.test(textoW) && /sem checagem/.test(textoN) && / 1 1 0 /.test(` ${textoN.split("checagem")[1]} `), `${textoW} | ${textoN}`);
       confere(`barra da meta de 10% (${largura}px)`, (await painel.locator('[data-meta-resposta="batida"]').count()) === 1);
       const linhaA = painel.locator('tr[data-agente="96"]');
       confere(`tabela por agente, com status de hoje (${largura}px)`, (await linhaA.locator('.pa-status[data-status="hoje"]').count()) === 1 && (await painel.locator('tr[data-agente="97"] .pa-status[data-status="sem"]').count()) === 1);
@@ -82,6 +83,7 @@ export const painelAquisicao = async ({ navegador, placar, porta }) => {
       const individual = pagina.locator('[data-painel-boneco="96"]');
       await individual.waitFor();
       confere(`a linha abre o painel do agente (${largura}px)`, true);
+      await confereRodadaDeHoje(confere, individual, `rodada de hoje no topo do agente (${largura}px)`, hoje);
       await individual.locator(".pb-voltar").first().click();
       await painel.waitFor();
       confere(`voltar leva ao painel da sala (${largura}px)`, true);
@@ -103,12 +105,18 @@ export const painelAquisicao = async ({ navegador, placar, porta }) => {
         const gu = (await g.locator('[data-site="Gustavo"]').innerText()).replace(/\s+/g, " ");
         confere("placar do A/B: Evoluze x Gustavo, leads e qualificados", ev === "Evoluze 1 1 1 1" && gu === "Gustavo 1 0 1 0", `${ev} | ${gu}`);
         confere("placar diz quem está na frente", /Evoluze na frente em qualificados/.test(await g.locator("[data-placar-resumo]").innerText()));
-        await pagina.locator('[data-painel-boneco="98"]').count();
+        await pagina.keyboard.press("Escape");
+        await pagina.locator('.boneco[data-boneco="95"]').click();
+        const caixa = pagina.locator('[data-painel-boneco="95"] [data-caixa-de="Workana"]');
+        await caixa.waitFor();
+        const colunasW = await pagina.locator('[data-painel-boneco="95"] [data-desempenho] thead th').allInnerTexts();
+        confere("Workana (chat): painel só da Workana, com a última checagem de caixa", /1 mensagem nova/.test(await caixa.innerText()) && colunasW.join("|").trim() === "|Workana" && (await pagina.locator('[data-painel-boneco="95"] [data-caixa-de="99Freelas"]').count()) === 0, colunasW.join("|"));
+        confere("Workana (chat): o link do chat pode ser colado/trocado", (await pagina.locator('[data-painel-boneco="95"] [data-editar-link]').count()) === 1);
         await pagina.keyboard.press("Escape");
         await pagina.locator('.boneco[data-boneco="98"]').click();
-        const caixa = pagina.locator('[data-painel-boneco="98"] [data-caixa-de="Workana"]');
-        await caixa.waitFor();
-        confere("Agente de Propostas: última checagem de caixa por plataforma", /1 mensagem nova/.test(await caixa.innerText()) && /nenhuma/.test(await pagina.locator('[data-painel-boneco="98"] [data-caixa-de="99Freelas"]').innerText()));
+        const linhasN = pagina.locator('[data-painel-boneco="98"] [data-desempenho]');
+        await linhasN.waitFor();
+        confere("Agente 99 Freela: painel só da 99Freelas, com a proposta antiga e o PDF", (await linhasN.locator('[data-linha="enviadas-7"] td').allInnerTexts()).join("|") === "1" && (await linhasN.locator('[data-caixa-de="99Freelas"]').count()) === 1);
         await pagina.screenshot({ path: captura("e3-painel-google") });
       }
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));

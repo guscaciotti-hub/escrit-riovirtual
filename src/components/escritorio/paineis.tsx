@@ -211,9 +211,9 @@ function Cadastro({ boneco, blocos, aoTerminar }: { boneco?: Boneco; blocos: Blo
 
 /** Painel lateral de um boneco: o que ele é, o que registrou e o que dá para mudar nele. */
 /** Sem link do chat: um ícone que abre um campo só; colar o endereço já guarda. */
-function LinkDoChat({ id }: { id: number }) {
+function LinkDoChat({ id, atual = null }: { id: number; atual?: string | null }) {
   const [aberto, setAberto] = useState(false);
-  const [valor, setValor] = useState("");
+  const [valor, setValor] = useState(atual ?? "");
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [gravando, iniciar] = useTransition();
   const guardar = (endereco: string) => {
@@ -226,7 +226,7 @@ function LinkDoChat({ id }: { id: number }) {
   };
   if (!aberto)
     return (
-      <button type="button" className="pb-link-icone" onClick={() => setAberto(true)} aria-label="Colar o link do chat" title="Colar o link do chat">
+      <button type="button" className="pb-link-icone" onClick={() => setAberto(true)} aria-label={atual ? "Trocar o link do chat" : "Colar o link do chat"} title={atual ? "Trocar o link do chat" : "Colar o link do chat"} data-editar-link>
         <IconLink size={16} aria-hidden="true" />
       </button>
     );
@@ -351,7 +351,6 @@ function PainelDeDesempenho({ d }: { d: DesempenhoDePropostas }) {
             ) : (
               <p>Nenhuma “Rodada automática:” ainda.</p>
             )}
-            <EstadoDeHoje ultimoHoje={r.ultimoHoje} naoRodouHoje={r.naoRodouHoje} />
             <p className="pd-caixa" data-caixa-de={r.plataforma}>
               <span>Última checagem de caixa:</span> {r.ultimaCaixa ? <><strong>{r.ultimaCaixa.quando}</strong> · {r.ultimaCaixa.texto}</> : "nenhuma “Caixa verificada:” ainda."}
             </p>
@@ -452,7 +451,6 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
           ) : (
             <p>Nenhuma “Rodada automática: Google Ads” ainda.</p>
           )}
-          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
         </div>
       </div>
 
@@ -528,21 +526,6 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
   );
 }
 
-/** Embaixo da última rodada: "Rodando hoje" se o agente gravou qualquer coisa hoje; "Não rodou hoje" só sem nenhum registro do dia. */
-function EstadoDeHoje({ ultimoHoje, naoRodouHoje }: { ultimoHoje: string | null; naoRodouHoje: boolean }) {
-  if (ultimoHoje)
-    return (
-      <p className="pd-rodando" role="status" data-rodando-hoje={ultimoHoje}>
-        Rodando hoje · último registro às {ultimoHoje}
-      </p>
-    );
-  return naoRodouHoje ? (
-    <p className="pd-aviso" role="alert" data-nao-rodou>
-      Não rodou hoje
-    </p>
-  ) : null;
-}
-
 /** O painel do Agente LinkedIn Parceiros: Hoje | 7 dias | 30 dias | Total, as taxas e a última rodada. */
 function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
   const colunas: { nome: string; c: ContagemLinkedIn }[] = [
@@ -579,7 +562,6 @@ function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
           ) : (
             <p>Nenhuma “Rodada automática: LinkedIn” ainda.</p>
           )}
-          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
         </div>
       </div>
 
@@ -666,7 +648,6 @@ function PainelDoInstagram({ d }: { d: DesempenhoInstagram }) {
           ) : (
             <p>Nenhuma “Rodada automática: Instagram” ainda.</p>
           )}
-          <EstadoDeHoje ultimoHoje={d.ultimoHoje} naoRodouHoje={d.naoRodouHoje} />
         </div>
       </div>
 
@@ -758,6 +739,11 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         {agora && <small> {haDias(boneco.diasParado)}</small>}
       </p>
 
+      {boneco.rodadaDeHoje !== undefined && (
+        <p className={boneco.rodadaDeHoje ? "pd-rodando" : "pd-aguardando"} role="status" data-rodada-hoje={boneco.rodadaDeHoje ?? "aguardando"}>
+          {boneco.rodadaDeHoje ? `Última rodada: hoje ${boneco.rodadaDeHoje}` : "Aguardando roda"}
+        </p>
+      )}
       <div className="pb-selos" data-selos>
         {boneco.etapa ? (
           <span className="pb-selo" data-etapa={boneco.etapa}>
@@ -784,9 +770,12 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
       <Registros titulo="Últimos registros" lista={boneco.ultimos.slice(0, 5)} vazio="Nenhum registro ainda." />
 
       {boneco.link ? (
-        <a className="pb-abrir" href={boneco.link} target="_blank" rel="noopener noreferrer">
-          Abrir chat <IconExternalLink size={16} aria-hidden="true" />
-        </a>
+        <div className="pb-abrir-linha">
+          <a className="pb-abrir" href={boneco.link} target="_blank" rel="noopener noreferrer">
+            Abrir chat <IconExternalLink size={16} aria-hidden="true" />
+          </a>
+          <LinkDoChat id={boneco.id} atual={boneco.link} />
+        </div>
       ) : (
         <LinkDoChat id={boneco.id} />
       )}

@@ -370,23 +370,15 @@ function arteDeTeste() {
 export const irParaSalas = (pagina) => pagina.evaluate(() => window.next.router.push("/salas"));
 
 /**
- * O que a caixa "Última rodada" deve mostrar, pela regra de 29/12: "Rodando hoje" se o registro mais
- * novo do agente (há `horas` horas) é de hoje em São Paulo; senão "Não rodou hoje" depois das 10h
- * (e, quando `soDiaUtil`, só de segunda a sexta).
+ * A linha do topo do painel de um boneco da Aquisição (regra de 30/12): "Última rodada: hoje HH:MM" se a
+ * linha "Rodada automática:" mais nova (há `horas` horas; null: nenhuma) é de hoje em São Paulo; senão
+ * "Aguardando roda".
  */
-export function estadoEsperadoDeHoje(horas, soDiaUtil = false) {
-  const partes = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(new Date());
-  const v = (t) => partes.find((p) => p.type === t).value;
-  const desdeMeiaNoite = Number(v("hour")) + Number(v("minute")) / 60;
-  const util = !["Sat", "Sun"].includes(v("weekday"));
-  const rodando = horas < desdeMeiaNoite;
-  return { rodando, aviso: !rodando && Number(v("hour")) >= 10 && (!soDiaUtil || util), resumo: `${desdeMeiaNoite.toFixed(2)}h em SP, útil ${util}` };
-}
-
-/** Confere a caixa de uma rodada contra estadoEsperadoDeHoje. */
-export async function confereEstadoDeHoje(confere, caixa, rotulo, esperado) {
-  const rodando = await caixa.locator("[data-rodando-hoje]").count();
-  const aviso = await caixa.locator("[data-nao-rodou]").count();
-  const texto = rodando ? await caixa.locator("[data-rodando-hoje]").innerText() : "";
-  confere(rotulo, rodando === (esperado.rodando ? 1 : 0) && aviso === (esperado.aviso ? 1 : 0) && (!rodando || /^Rodando hoje · último registro às \d{2}:\d{2}$/.test(texto)), `${esperado.resumo}; rodando ${rodando}, aviso ${aviso} ${texto}`);
+export async function confereRodadaDeHoje(confere, painelDoBoneco, rotulo, horas) {
+  const partes = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+  const v = (t) => Number(partes.find((p) => p.type === t).value);
+  const hoje = horas !== null && horas < v("hour") + v("minute") / 60;
+  const linha = painelDoBoneco.locator("[data-rodada-hoje]");
+  const texto = (await linha.count()) ? await linha.innerText() : "(sem a linha)";
+  confere(rotulo, hoje ? /^Última rodada: hoje \d{2}:\d{2}$/.test(texto) : texto === "Aguardando roda", `${texto}; esperado ${hoje ? "hoje" : "aguardando"}`);
 }

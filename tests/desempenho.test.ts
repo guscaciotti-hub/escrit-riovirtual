@@ -12,7 +12,9 @@ describe("painel de desempenho dos bonecos de proposta", () => {
   it("quem é boneco de proposta: só o Agente de Propostas da Aquisição", () => {
     expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Agente de Propostas", origens: [] })).toBe(true);
     expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Outro nome", origens: ["agente de propostas"] })).toBe(true);
-    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Workana (chat)", origens: ["WORKANA AUTOMAÇÃO"] })).toBe(false);
+    // 30/12: o boneco de uma plataforma só também é de proposta
+    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Workana (chat)", origens: ["WORKANA AUTOMAÇÃO"] })).toBe(true);
+    expect(ehBonecoDePropostas({ sala: "Aquisição", nome: "Agente Muse Instagram", origens: ["Agente Muse Instagram"] })).toBe(false);
     expect(ehBonecoDePropostas({ sala: "Tecnologia", nome: "Agente de Propostas", origens: [] })).toBe(false);
   });
 
@@ -96,9 +98,11 @@ describe("painel de desempenho dos bonecos de proposta", () => {
     ]);
     expect([d.daSemana, d.estadoDoVolume, d.porDia.at(-1)]).toEqual([12, "verde", { dia: "28/12", enviadas: 10 }]);
     // os outros bonecos da Aquisição não têm o painel
-    expect(l.bonecos.find((b) => b.id === 2)!.termometro!.desempenho).toBeUndefined();
+    // o "Workana (chat)" tem o painel só da Workana, com o que veio da origem dele (a proposta antiga)
+    const dw = l.bonecos.find((b) => b.id === 2)!.termometro!.desempenho!;
+    expect([dw.plataforma, dw.plataformas.map((x) => x.nome), dw.plataformas[0]!.d30.enviadas]).toEqual(["Workana", ["Workana"], 1]);
     const placa = Object.fromEntries(l.placas.find((x) => x.sala === "Aquisição")!.numeros.map((x) => [x.rotulo, x.valor]));
-    expect(placa["enviadas pelos bonecos de proposta na semana"]).toBe("12");
+    expect(placa["enviadas pelos bonecos de proposta na semana"]).toBe("13") // o Workana (chat) agora também é boneco de proposta;
     expect(placa["fechado no mês (R$ por mês)"]).toBe("R$ 1.200,00");
   });
 });
@@ -120,5 +124,50 @@ describe("com PDF", () => {
     expect(estadoDoPdf(c)).toBe("vermelho");
     expect(estadoDoPdf({ ...c, comPdf: 3 })).toBe("verde");
     expect(estadoDoPdf(contagemVazia())).toBeNull();
+  });
+});
+
+describe("Workana e 99 Freela em bonecos separados (30/12)", () => {
+  const AGORA2 = new Date("2026-12-30T15:00:00Z");
+  const h = (n: number) => new Date(AGORA2.getTime() - n * 3_600_000).toISOString();
+  it("plataforma do boneco e o histórico antigo dividido pela plataforma", async () => {
+    const { plataformaDoBoneco, aceitaRegistro } = await import("@/lib/escritorio");
+    const w = { sala: "Aquisição", nome: "Workana (chat)", origens: ["WORKANA AUTOMAÇÃO", "Agente de Propostas"] };
+    const n = { sala: "Aquisição", nome: "Agente 99 Freela", origens: ["Agente 99 Freela", "Agente de Propostas"] };
+    expect([plataformaDoBoneco(w), plataformaDoBoneco(n), plataformaDoBoneco({ sala: "Aquisição", nome: "Agente de Propostas", origens: ["Agente de Propostas"] })]).toEqual(["Workana", "99Freelas", null]);
+    expect(aceitaRegistro(w, "Agente de Propostas", "Proposta enviada: 99Freelas — X")).toBe(false);
+    expect(aceitaRegistro(n, "Agente de Propostas", "Proposta enviada: 99Freelas — X")).toBe(true);
+    expect(aceitaRegistro(n, "Agente de Propostas", "Proposta enviada: Workana — X")).toBe(false);
+    expect(aceitaRegistro(n, "Agente 99 Freela", "Proposta enviada: Workana — X")).toBe(true);
+  });
+
+  it("leitura: cada boneco com a sua plataforma, o histórico antigo repartido e a rodada de hoje", async () => {
+    const p = (id: number, nome: string, origem: string) => ({ id, nome, sala: "Aquisição", mesa: null, bloco_id: null, origem, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: id, arquivado: false });
+    const r = (id: number, origem: string, texto: string, quando: string) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: quando });
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, {
+      cerebro_participantes: { linhas: 3, registros: [p(27, "Workana (chat)", "WORKANA AUTOMAÇÃO, Agente de Propostas"), p(30, "Agente 99 Freela", "Agente 99 Freela, Agente de Propostas"), p(32, "Agente Muse Instagram", "Agente Muse Instagram")] },
+      cerebro_registros: {
+        linhas: 9,
+        registros: [
+          r(1, "Agente 99 Freela", "Rodada automática: 99Freelas — 3 enviadas", h(1)),
+          r(2, "Agente 99 Freela", "Proposta enviada: 99Freelas — A | PDF: sim", h(1.2)),
+          r(3, "Agente de Propostas", "Proposta enviada: 99Freelas — B", h(30)),
+          r(4, "Agente de Propostas", "Proposta enviada: Workana — C", h(30)),
+          r(5, "WORKANA AUTOMAÇÃO", "Proposta enviada: Workana — D", h(2)),
+          r(6, "Agente de Propostas", "Rodada automática: Workana — 2 enviadas", h(28)),
+          r(7, "Agente Muse Instagram", "Abordagem enviada: Instagram — @a", h(1)),
+        ],
+      },
+    });
+    const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA2);
+    if (!l.ok) throw new Error(String(l.falha));
+    const b = (id: number) => l.bonecos.find((x) => x.id === id)!;
+    const dw = b(27).termometro!.desempenho!;
+    const dn = b(30).termometro!.desempenho!;
+    expect([dw.plataforma, dw.plataformas[0]!.d7.enviadas, dw.rodadas.map((x) => x.plataforma)]).toEqual(["Workana", 2, ["Workana"]]);
+    expect([dn.plataforma, dn.plataformas[0]!.d7.enviadas, dn.plataformas[0]!.d7.comPdf]).toEqual(["99Freelas", 2, 1]);
+    expect([b(27).rodadaDeHoje, b(30).rodadaDeHoje, b(32).rodadaDeHoje]).toEqual([null, "11:00", null]);
+    const linhas = l.painelDaAquisicao!.agentes.map((a) => [a.chave, a.nome, a.periodos.d7.envios]);
+    expect(linhas).toEqual([["27", "Workana (chat)", 2], ["30", "Agente 99 Freela", 2], ["32", "Agente Muse Instagram", 1]]);
   });
 });

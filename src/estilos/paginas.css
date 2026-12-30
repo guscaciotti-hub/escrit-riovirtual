@@ -3161,3 +3161,14 @@ button.gs-nome {
   font-size: 11px;
   color: var(--color-tinta-suave);
 }
+.pd-aguardando {
+  margin: 0 0 0.5rem;
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+}
+.pb-abrir-linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

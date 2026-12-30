@@ -285,6 +285,8 @@ export interface Boneco {
   pendencias: RegistroCurto[];
   /** Só nos bonecos da sala Aquisição: o termômetro de performance pelas propostas. */
   termometro?: Termometro | null;
+  /** Só na Aquisição: hora (HH:MM) da linha "Rodada automática:" mais nova de hoje (São Paulo); null: "Aguardando roda". */
+  rodadaDeHoje?: string | null;
 }
 
 /** O que um boneco da Aquisição registrou num período, pelo começo do texto. */
@@ -595,17 +597,17 @@ export interface RegistroDaSala {
   quando: Date;
 }
 /** Soma os registros de todos os bonecos da sala, por período, no total e por agente. */
-export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string; porPlataforma?: boolean }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
+export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string; porPlataforma?: boolean; plataforma?: Plataforma }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const limites = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, diasDoPeriodo(p.id, agora)])) as Record<PeriodoDaSala, ReturnType<typeof diasDoPeriodo>>;
   const dentro = (dia: string, [de, ate]: [string, string]) => dia >= de && dia <= ate;
   const periodos = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, { atual: numerosDaSalaVazios(), anterior: numerosDaSalaVazios() }])) as PainelDaAquisicao["periodos"];
   type Linha = AgenteDaSala & { ultimoMs: number; caixaMs: number };
-  const vazia = (b: { id: number; nome: string }, plataforma?: Plataforma | null): Linha => ({
+  const vazia = (b: { id: number; nome: string; plataforma?: Plataforma }, plataforma?: Plataforma | null): Linha => ({
     chave: plataforma === undefined ? String(b.id) : `${b.id}:${plataforma ?? "sem"}`,
     id: b.id,
     nome: plataforma === undefined ? b.nome : `${b.nome} · ${plataforma ?? "sem plataforma"}`,
-    ...(plataforma === undefined ? {} : { plataforma, ultimaCaixa: null }),
+    ...(plataforma === undefined ? (b.plataforma ? { plataforma: b.plataforma, ultimaCaixa: null } : {}) : { plataforma, ultimaCaixa: null }),
     ultimoHoje: null,
     ultimoMs: 0,
     caixaMs: 0,
@@ -636,12 +638,12 @@ export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: st
         }
         continue;
       }
-      if (/^\s*caixa verificada\s*:/i.test(r.texto) && r.quando.getTime() > a.caixaMs) {
-        a.caixaMs = r.quando.getTime();
-        a.ultimaCaixa = formatarDataHora(r.quando);
-      }
     } else a = linhas.get(String(r.boneco));
     if (!a) continue;
+    if (a.plataforma !== undefined && /^\s*caixa verificada\s*:/i.test(r.texto) && r.quando.getTime() > a.caixaMs) {
+      a.caixaMs = r.quando.getTime();
+      a.ultimaCaixa = formatarDataHora(r.quando);
+    }
     const dia = dataIsoEmSaoPaulo(r.quando);
     if (dia === hojeIso && r.quando.getTime() > a.ultimoMs) {
       a.ultimoMs = r.quando.getTime();
@@ -788,7 +790,9 @@ export interface RodadaDaPlataforma {
   naoRodouHoje: boolean;
 }
 export interface DesempenhoDePropostas {
-  /** Workana, 99Freelas e Total, nessa ordem. */
+  /** Boneco de uma plataforma só (Workana ou 99Freelas): só ela em plataformas e rodadas; null no antigo Agente de Propostas. */
+  plataforma: Plataforma | null;
+  /** Workana, 99Freelas e Total, nessa ordem; num boneco de uma plataforma só, só ela. */
   plataformas: NumerosDaPlataforma[];
   rodadas: RodadaDaPlataforma[];
   /** Enviadas nos últimos 7 dias (total), contra a meta de volume. */
@@ -831,10 +835,31 @@ export function origensComVirgula(origem: unknown): string[] {
 
 /** O boneco que concentra as propostas de Workana e 99Freelas. */
 export const AGENTE_DE_PROPOSTAS = "Agente de Propostas";
-/** Boneco de proposta: o "Agente de Propostas" da Aquisição (pelo nome ou pela origem). */
+/**
+ * A plataforma de um boneco de propostas de uma plataforma só: "Workana (chat)" → Workana,
+ * "Agente 99 Freela" → 99Freelas (pelo nome; sem plataforma no nome, pelas origens, fora a do
+ * antigo Agente de Propostas). null fora da Aquisição ou sem plataforma.
+ */
+export function plataformaDoBoneco(b: { sala: string; nome: string; origens: readonly string[] }): Plataforma | null {
+  if (b.sala !== "Aquisição") return null;
+  const achar = (t: string): Plataforma | null => (/\bworkana\b/.test(t) ? "Workana" : /\b99 ?freelas?\b/.test(t) ? "99Freelas" : null);
+  const antiga = normalizarOrigem(AGENTE_DE_PROPOSTAS);
+  return achar(normalizarOrigem(b.nome)) ?? b.origens.map(normalizarOrigem).filter((o) => o !== antiga && !o.includes(",")).map(achar).find(Boolean) ?? null;
+}
+/** Boneco de proposta da Aquisição: o antigo "Agente de Propostas" (as duas plataformas) ou um boneco de uma plataforma só. */
 export function ehBonecoDePropostas(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
   const alvo = normalizarOrigem(AGENTE_DE_PROPOSTAS);
-  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo));
+  return b.sala === "Aquisição" && (normalizarOrigem(b.nome) === alvo || b.origens.some((o) => normalizarOrigem(o) === alvo) || plataformaDoBoneco(b) !== null);
+}
+/**
+ * O boneco recebe o registro? Do histórico da origem antiga "Agente de Propostas", um boneco de uma
+ * plataforma só fica apenas com as linhas da sua plataforma (ou sem plataforma no texto).
+ */
+export function aceitaRegistro(b: { sala: string; nome: string; origens: readonly string[] }, origem: string, texto: string): boolean {
+  const pb = plataformaDoBoneco(b);
+  if (!pb || normalizarOrigem(origem) !== normalizarOrigem(AGENTE_DE_PROPOSTAS)) return true;
+  const pt = plataformaDoTexto(texto);
+  return pt === null || pt === pb;
 }
 
 /** A cor da taxa de resposta (30 dias) contra a meta de 10%; cinza com menos de 20 enviadas. */
@@ -1475,19 +1500,22 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem.trim() : "";
       const curto: RegistroCurto = { id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) };
-      const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []) : [];
+      const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []).filter((b) => aceitaRegistro(b, origemTexto, texto)) : [];
       // termômetro: os bonecos da Aquisição contam os próprios registros (pela origem)
       for (const b of pelaOrigem) {
         if (b.sala !== "Aquisição") continue;
         if (!b.arquivado) registrosDaSala.push({ id, boneco: b.id, texto, quando });
         const t = (b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 });
         primeiroDe.set(b.id, quando.getTime());
+        // "Última rodada: hoje HH:MM": a linha "Rodada automática:" mais nova de hoje desta origem
+        if (ehRodadaAutomatica(texto) && dataIsoEmSaoPaulo(quando) === hojeIso) b.rodadaDeHoje ??= formatarHora(quando);
         const ms = quando.getTime();
         // painel de desempenho: hoje, por dia, propostas em aberto e a última rodada automática
         if (ehBonecoDePropostas(b)) {
           // painel do Agente de Propostas: por plataforma (pelo texto) e no total
           const dp = dadosDe(b.id);
-          const plataforma = plataformaDoTexto(texto);
+          // boneco de uma plataforma só: tudo o que ele recebeu é dessa plataforma
+          const plataforma = plataformaDoBoneco(b) ?? plataformaDoTexto(texto);
           const diaDoRegistro = dataIsoEmSaoPaulo(quando);
           // o registro mais novo de hoje (vêm do mais novo para o mais velho) diz que o agente está rodando
           if (diaDoRegistro === hojeIso) for (const pl of plataforma ? [plataforma] : PLATAFORMAS) dp.ultimoHoje[pl] ??= formatarHora(quando);
@@ -1603,6 +1631,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   for (const b of bonecos) {
     if (b.sala === "Aquisição") {
       b.termometro ??= { estado: "aprendendo", d7: contagemVazia(), d30: contagemVazia(), reaisNoMes: 0 };
+      b.rodadaDeHoje ??= null;
       const primeiro = primeiroDe.get(b.id);
       b.termometro.estado = estadoDoTermometro(b.termometro.d30, primeiro === undefined ? null : Math.floor((agora.getTime() - primeiro) / DIA));
       if (ehBonecoDePropostas(b)) {
@@ -1622,10 +1651,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
             caixas: d.contaCaixas[nome],
           };
         };
-        const total = d.baldes.Total;
+        const so = plataformaDoBoneco(b);
+        const total = so ? d.baldes[so] : d.baldes.Total;
         b.termometro.desempenho = {
-          plataformas: [numeros("Workana"), numeros("99Freelas"), numeros("Total")],
-          rodadas: PLATAFORMAS.map((pl) => {
+          plataforma: so,
+          plataformas: so ? [numeros(so)] : [numeros("Workana"), numeros("99Freelas"), numeros("Total")],
+          rodadas: (so ? [so] : PLATAFORMAS).map((pl) => {
             const r = d.rodadas[pl];
             return { plataforma: pl, ultima: r ? { quando: r.quando, texto: r.texto, problema: r.problema } : null, ultimoHoje: d.ultimoHoje[pl] ?? null, ultimaCaixa: d.caixas[pl] ?? null, naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !d.ultimoHoje[pl] };
           }),
@@ -1637,7 +1668,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           }),
         };
         // na cabeça: a cor pela taxa de resposta total
-        b.termometro.estado = b.termometro.desempenho.plataformas[2]!.estadoDaTaxa;
+        b.termometro.estado = b.termometro.desempenho.plataformas.at(-1)!.estadoDaTaxa;
       }
       if (ehAgenteLinkedIn(b)) {
         const dl = dadosDoLinkedIn.get(b.id) ?? { hoje: contagemLinkedInVazia(), d7: contagemLinkedInVazia(), d30: contagemLinkedInVazia(), total: contagemLinkedInVazia(), ultima: null, ultimoHoje: null };
@@ -1733,7 +1764,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
   const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
   const ativos_ = bonecos.filter((b) => !b.arquivado && !virouCliente.has(b));
-  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição").map((b) => ({ id: b.id, nome: b.nome, porPlataforma: ehBonecoDePropostas(b) })), registrosDaSala, agora) : null;
+  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição").map((b) => ({ id: b.id, nome: b.nome, porPlataforma: ehBonecoDePropostas(b) && !plataformaDoBoneco(b), plataforma: plataformaDoBoneco(b) ?? undefined })), registrosDaSala, agora) : null;
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
