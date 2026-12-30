@@ -441,7 +441,7 @@ export interface MetaDoDia {
   /** Os últimos 7 dias, do mais velho para hoje. */
   semana: DiaDaMeta[];
 }
-/** Sem rodada hoje: aguardando; senão ≥ meta verde, de 50% a 99% parcial, abaixo de 50% não bateu. */
+/** Sem nenhum registro do dia: aguardando; senão ≥ meta verde, de 50% a 99% parcial, abaixo de 50% não bateu. */
 export function estadoDaMetaDoDia(feito: number, meta: number, rodou: boolean): EstadoDaMetaDoDia {
   if (!rodou) return "aguardando";
   if (feito >= meta) return "batida";
@@ -500,7 +500,8 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     const feito = lista.filter((r) => acao.test(normalizarOrigem(r.texto.slice(0, 30)))).length;
     const ultimaRodada = rodadas.at(-1) ?? null;
     const poucos = faltaDeProjetos(ultimaRodada?.texto ?? null);
-    const estado = estadoDaMetaDoDia(feito, meta, rodadas.length > 0);
+    // sai do cinza com o primeiro registro do dia da origem (não só com a "Rodada automática:")
+    const estado = estadoDaMetaDoDia(feito, meta, lista.length > 0);
     // a rodada diz "só X projetos que encaixam": amarelo com esse motivo, nunca vermelho
     return { lista, ultimaRodada, feito, poucos, estado: estado === "nao" && poucos ? ("parcial" as const) : estado };
   };

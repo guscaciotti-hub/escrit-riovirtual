@@ -54,7 +54,7 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       confere(`topo da sala: "Hoje: 1 de 4 agentes bateram a meta" (${largura}px)`, topo === "Hoje: 1 de 4 agentes bateram a meta", topo);
       const pilula = async (id) => [await pagina.locator(`[data-meta-dia="${id}"]`).getAttribute("data-estado"), (await pagina.locator(`[data-meta-dia="${id}"]`).innerText()).trim()];
       const p = [await pilula(85), await pilula(86), await pilula(87), await pilula(88)];
-      confere(`selo no boneco com feito/meta: verde, vermelho, amarelo, cinza (${largura}px)`, JSON.stringify(p) === JSON.stringify([["batida", "2/2"], ["nao", "! 1/5"], ["parcial", "1/2"], ["aguardando", "1/10"]]), JSON.stringify(p));
+      confere(`selo no boneco com feito/meta: verde, vermelho, amarelo e vermelho sem rodada (já tem registro hoje) (${largura}px)`, JSON.stringify(p) === JSON.stringify([["batida", "2/2"], ["nao", "! 1/5"], ["parcial", "1/2"], ["nao", "1/10"]]), JSON.stringify(p));
       if (largura === 1280) {
         const sala = await pagina.locator('[data-sala-luz="Aquisição"]').boundingBox();
         await pagina.screenshot({ path: captura("e3-meta-dia-sala"), clip: { x: sala.x, y: sala.y, width: Math.min(sala.width, 1280 - sala.x), height: sala.height } });

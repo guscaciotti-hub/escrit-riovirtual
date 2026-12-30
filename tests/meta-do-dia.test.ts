@@ -8,7 +8,7 @@ const AGORA = new Date("2026-12-30T18:00:00Z");
 const h = (n: number) => new Date(AGORA.getTime() - n * 3_600_000);
 
 describe("meta do dia dos agentes da Aquisição", () => {
-  it("selo: aguardando sem rodada; verde, amarelo de 50% a 99%, vermelho abaixo", () => {
+  it("selo: aguardando sem registro no dia; verde, amarelo de 50% a 99%, vermelho abaixo", () => {
     expect([estadoDaMetaDoDia(12, 10, false), estadoDaMetaDoDia(10, 10, true), estadoDaMetaDoDia(5, 10, true), estadoDaMetaDoDia(4, 10, true)]).toEqual(["aguardando", "batida", "parcial", "nao"]);
   });
 
@@ -43,7 +43,7 @@ describe("meta do dia dos agentes da Aquisição", () => {
     expect([m.feito, m.meta, m.estado, m.motivo, m.rodada]).toEqual([6, 10, "parcial", "limite diário da Workana", "14:00"]);
     expect(m.acoes.at(0)!.texto).toBe("Proposta enviada: Workana — Projeto 5");
     expect(m.acoes.at(-1)!.texto.startsWith("Rodada automática")).toBe(true);
-    expect(m.semana.map((d) => d.estado)).toEqual(["aguardando", "aguardando", "aguardando", "aguardando", "aguardando", "batida", "parcial"]);
+    expect(m.semana.map((d) => d.estado)).toEqual(["aguardando", "aguardando", "aguardando", "aguardando", "nao", "batida", "parcial"]);
     expect(m.semana.at(-1)!.dia).toBe("30/12");
   });
 
@@ -81,5 +81,11 @@ describe("meta do dia dos agentes da Aquisição", () => {
     expect([m.estado, m.motivo]).toEqual(["parcial", "só 2 projetos que encaixam hoje"]);
     const cheio = montarMetaDoDia("99freela", 2, [r("Rodada automática: 99Freelas — só 2 projetos que encaixam", 1), r("Proposta enviada: 99Freelas — A", 2), r("Proposta enviada: 99Freelas — B", 2)], AGORA);
     expect(cheio.estado).toBe("batida");
+  });
+
+  it("sai do cinza com o primeiro registro do dia, sem esperar a rodada (5/10 = amarelo)", () => {
+    const m = montarMetaDoDia("workana", 10, Array.from({ length: 5 }, (_, i) => ({ texto: `Proposta enviada: Workana — P${i}`, quando: h(1 + i * 0.1) })), AGORA);
+    expect([m.estado, m.rodada, m.motivo]).toEqual(["parcial", null, null]);
+    expect(montarMetaDoDia("workana", 10, [], AGORA).estado).toBe("aguardando");
   });
 });
