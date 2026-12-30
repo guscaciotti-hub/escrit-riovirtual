@@ -217,6 +217,26 @@ function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: 
 /** Até 12 letras: o resto vira "…" (o nome inteiro fica no painel e no aviso do mouse). */
 export const nomeCurto = (nome: string) => (nome.length > 12 ? `${nome.slice(0, 11).trimEnd()}…` : nome);
 
+const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
+
+/** Ao lado do agente da Aquisição com meta do dia: o feito/meta na cor do selo (cinza, verde, amarelo ou vermelho). */
+function MetaDoDiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
+  const m = s.boneco.metaDoDia;
+  if (!m || s.convidado) return null;
+  return (
+    <span
+      className="meta-dia-boneco"
+      data-meta-dia={s.boneco.id}
+      data-estado={m.estado}
+      title={`${NOME_DO_ESTADO_DO_DIA[m.estado]} · ${m.feito}/${m.meta} ${m.unidade}`}
+      style={{ left: pct(s.lugar.x + T * 1.02, largura), top: pct(s.lugar.y + T * 0.85, altura) }}
+    >
+      {m.respostasSemRetorno.length ? "! " : ""}
+      {m.feito}/{m.meta}
+    </span>
+  );
+}
+
 /** Em cima do boneco, só o nome curto e a bolinha da cor dele. */
 function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const { boneco, lugar } = s;
@@ -239,7 +259,7 @@ function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; alt
 const NOME_DA_SAUDE = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
 /** O nome da sala (tocar abre o detalhe) e, no canto de baixo à direita, o selo com o número principal na cor da meta. */
-function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbrirPainel }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void; aoAbrirPainel?: (sala: string) => void }) {
+function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbrirPainel, metasDoDia }: { sala: Planta["salas"][number]; placa?: PlacaDaSala; largura: number; altura: number; sobra?: number; aoGerenciar?: (sala: string) => void; aoAbrirPainel?: (sala: string) => void; metasDoDia?: { batidas: number; total: number } | null }) {
   const gerenciar = aoGerenciar && sala.sala !== "Reunião" ? () => aoGerenciar(sala.sala) : undefined;
   // na Aquisição, o selo e o quadro da parede abrem o painel da sala (performance); o nome continua gerenciando
   const painel = aoAbrirPainel && sala.sala === "Aquisição" ? () => aoAbrirPainel(sala.sala) : undefined;
@@ -258,6 +278,16 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbri
         )}
         {sobra ? <small> +{sobra}</small> : null}
       </span>
+      {metasDoDia && (
+        <span
+          className="metas-dia-sala"
+          data-metas-dia={sala.sala}
+          data-todas={metasDoDia.batidas === metasDoDia.total || undefined}
+          style={{ left: pct(sala.x + T * 0.4, largura), top: pct(sala.y + T * 0.85, altura) }}
+        >
+          Hoje: {metasDoDia.batidas} de {metasDoDia.total} agentes bateram a meta
+        </span>
+      )}
       {placa?.selo && (
         <button
           type="button"
@@ -412,6 +442,8 @@ export function Mapa({
   };
   const desenhado = estado === "pronto" || estado === "sem-bonecos";
   const salasDoAndar = new Set(planta.salas.map((x) => x.sala));
+  const comMetaDoDia = bonecos.filter((b) => b.sala === "Aquisição" && b.metaDoDia);
+  const metasDoDiaDaSala = comMetaDoDia.length ? { batidas: comMetaDoDia.filter((b) => b.metaDoDia!.estado === "batida").length, total: comMetaDoDia.length } : null;
 
   // ---- sala Clientes: arrastar um cliente para outra cadeira (os dois trocam se a cadeira tem alguém)
   const caixaDoMapa = useRef<HTMLDivElement>(null);
@@ -551,6 +583,9 @@ export function Mapa({
                 {sentados.map((s) => (
                   <NomeDoBoneco key={chaveDe(s)} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
+                {sentados.map((s) => (
+                  <MetaDoDiaNoMapa key={`meta-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
+                ))}
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);
                   if (!c?.prePago || arrastado?.id === c.id) return null;
@@ -594,7 +629,7 @@ export function Mapa({
                 />
               )}
               {planta.salas.map((s) => (
-                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} />
+                <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} metasDoDia={s.sala === "Aquisição" ? metasDoDiaDaSala : null} />
               ))}
             </>
           )}

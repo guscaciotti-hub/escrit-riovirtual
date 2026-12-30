@@ -123,6 +123,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
           {aberto?.tipo === "aquisicao" && (
             <PainelDaAquisicao
               painel={leitura.painelDaAquisicao}
+              metasDoDia={leitura.metasDoDia}
               lidoEmHora={leitura.lidoEmHora}
               aoFechar={() => setAberto(null)}
               aoAbrir={(id) => setAberto({ tipo: "boneco", id, doGeral: false, doPainelDaSala: true })}

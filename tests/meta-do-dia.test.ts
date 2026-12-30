@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { clienteDoRegistro, estadoDaMetaDoDia, lerEscritorio, montarMetaDoDia, motivoDoDia, respostasSemRetorno } from "@/lib/escritorio";
+import { criarBancoFalso } from "./apoio/banco-falso";
+import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
+
+// Exemplo ilustrativo. 30/12/2026, 18h UTC = 15h em São Paulo.
+const AGORA = new Date("2026-12-30T18:00:00Z");
+const h = (n: number) => new Date(AGORA.getTime() - n * 3_600_000);
+
+describe("meta do dia dos agentes da Aquisição", () => {
+  it("selo: aguardando sem rodada; verde, amarelo de 50% a 99%, vermelho abaixo", () => {
+    expect([estadoDaMetaDoDia(12, 10, false), estadoDaMetaDoDia(10, 10, true), estadoDaMetaDoDia(5, 10, true), estadoDaMetaDoDia(4, 10, true)]).toEqual(["aguardando", "batida", "parcial", "nao"]);
+  });
+
+  it("motivo: trecho da rodada depois de Problema, Observação ou |; senão o registro com captcha, limite, login…", () => {
+    expect(motivoDoDia("Rodada automática: Workana — 7 enviadas. Problema: captcha no login", [])).toBe("captcha no login");
+    expect(motivoDoDia("Rodada automática: Instagram — 6 abordagens | perfil limitado pelo Instagram", [])).toBe("perfil limitado pelo Instagram");
+    expect(motivoDoDia("Rodada automática: 99Freelas — 3 enviadas. Observação: poucos projetos novos", [])).toBe("poucos projetos novos");
+    expect(motivoDoDia("Rodada automática: 99Freelas — 3 enviadas", ["Proposta enviada: 99Freelas — A | PDF: não", "Proposta enviada: 99Freelas — B"])).toBe("Proposta enviada: 99Freelas — A | PDF: não");
+    expect(motivoDoDia("Rodada automática: Workana — 3 enviadas", ["Proposta enviada: Workana — A"])).toBeNull();
+  });
+
+  it("resposta sem retorno: respondida hoje sem mensagem enviada depois, para o mesmo cliente", () => {
+    expect(clienteDoRegistro("Proposta respondida: Instagram — @perfil — pediu preço").chave).toBe("@perfil");
+    expect(respostasSemRetorno(["Proposta respondida: Workana — Projeto A — pediu call", "Mensagem enviada: Workana — Projeto A — horários", "Proposta respondida: Workana — Projeto B"])).toEqual(["Projeto B"]);
+    expect(respostasSemRetorno(["Mensagem enviada: Workana — Projeto A", "Proposta respondida: Workana — Projeto A"])).toEqual(["Projeto A"]);
+  });
+
+  it("monta o dia: feito, selo, ações em ordem e os 7 dias", () => {
+    const r = (texto: string, horas: number) => ({ texto, quando: h(horas) });
+    const m = montarMetaDoDia(
+      "workana",
+      10,
+      [
+        r("Rodada automática: Workana — 6 enviadas. Problema: limite diário da Workana", 1),
+        ...Array.from({ length: 6 }, (_, i) => r(`Proposta enviada: Workana — Projeto ${i}`, 2 + i * 0.1)),
+        r("Rodada automática: Workana — 10 enviadas", 24),
+        ...Array.from({ length: 10 }, (_, i) => r(`Proposta enviada: Workana — Ontem ${i}`, 25)),
+        r("Proposta enviada: Workana — sem rodada", 48),
+      ],
+      AGORA,
+    );
+    expect([m.feito, m.meta, m.estado, m.motivo, m.rodada]).toEqual([6, 10, "parcial", "limite diário da Workana", "14:00"]);
+    expect(m.acoes.at(0)!.texto).toBe("Proposta enviada: Workana — Projeto 5");
+    expect(m.acoes.at(-1)!.texto.startsWith("Rodada automática")).toBe(true);
+    expect(m.semana.map((d) => d.estado)).toEqual(["aguardando", "aguardando", "aguardando", "aguardando", "aguardando", "batida", "parcial"]);
+    expect(m.semana.at(-1)!.dia).toBe("30/12");
+  });
+
+  it("leitura: meta ativa por agente, feito de hoje na aba Metas e 'X de N agentes bateram a meta'", async () => {
+    const p = (id: number, nome: string, origem: string) => ({ id, nome, sala: "Aquisição", mesa: null, bloco_id: null, origem, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: id, arquivado: false });
+    const r = (id: number, origem: string, texto: string, horas: number) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: h(horas).toISOString() });
+    const meta = (id: number, indicador: string, valor: number) => ({ id, sala: "Aquisição", indicador, valor_meta: valor, sentido: "minimo", periodo: "dia", ativa: true, subida_mensal: null, inicio: null, teto: null });
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, {
+      cerebro_participantes: { linhas: 3, registros: [p(27, "Workana (chat)", "WORKANA AUTOMAÇÃO"), p(31, "Agente LinkedIn Parceiros", "Agente LinkedIn Parceiros"), p(32, "Agente Muse Instagram", "Agente Muse Instagram")] },
+      cerebro_metas: { linhas: 3, registros: [meta(10, "meta_dia_workana", 2), meta(11, "meta_dia_linkedin", 20), meta(12, "meta_dia_instagram", 10)] },
+      cerebro_registros: {
+        linhas: 6,
+        registros: [
+          r(1, "WORKANA AUTOMAÇÃO", "Rodada automática: Workana — 2 enviadas", 1),
+          r(2, "WORKANA AUTOMAÇÃO", "Proposta enviada: Workana — A", 1.5),
+          r(3, "WORKANA AUTOMAÇÃO", "Proposta enviada: Workana — B", 1.6),
+          r(4, "Agente LinkedIn Parceiros", "Convite enviado: LinkedIn — Pessoa", 2),
+          r(5, "Agente LinkedIn Parceiros", "Rodada automática: LinkedIn — 1 convite", 1),
+        ],
+      },
+    });
+    const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
+    if (!l.ok) throw new Error("leitura falhou");
+    const b = (id: number) => l.bonecos.find((x) => x.id === id)!;
+    expect([b(27).metaDoDia!.estado, b(31).metaDoDia!.estado, b(32).metaDoDia!.estado]).toEqual(["batida", "nao", "aguardando"]);
+    expect(l.metasDoDia).toEqual({ batidas: 1, total: 3 });
+    expect(l.metas.find((m) => m.meta.indicador === "meta_dia_linkedin")!.textoReal).toBe("1");
+    // as metas do dia não mudam a cor da sala
+    expect(l.placas.find((x) => x.sala === "Aquisição")!.saude).not.toBeUndefined();
+  });
+});

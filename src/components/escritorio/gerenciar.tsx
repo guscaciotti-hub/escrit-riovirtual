@@ -437,7 +437,7 @@ function LinhaDaMeta({ m }: { m: MetaMedida }) {
         }}
       >
         <p className="gs-meta-topo">
-          <strong>{m.nome}</strong> <span>{meta.sentido === "minimo" ? "mínimo" : "máximo"} · {meta.periodo === "semana" ? "semana" : "mês"}</span>
+          <strong>{m.nome}</strong> <span>{meta.sentido === "minimo" ? "mínimo" : "máximo"} · {meta.periodo === "dia" ? "dia" : meta.periodo === "semana" ? "semana" : "mês"}</span>
         </p>
         <p className="gs-meta-agora" data-dentro={m.fora === null ? undefined : String(m.fora === 0)}>
           Hoje: <b>{m.textoReal}</b> / {m.textoAlvo} {m.fora === null ? "" : m.fora === 0 ? "✓ dentro" : `✗ ${Math.round(m.fora * 100)}% fora`}
@@ -480,7 +480,7 @@ export function AbaDeMetas({ metas }: { metas: MetaMedida[] }) {
   const salas = [...new Set(metas.map((m) => m.meta.sala))];
   return (
     <section className="gs-metas" aria-label="Metas">
-      <p className="pb-vazio">A cor de cada sala vem destas metas: verde com todas dentro, amarela com alguma fora por até 20%, vermelha com alguma fora por mais de 20% ou chat parado há 14 dias.</p>
+      <p className="pb-vazio">A cor de cada sala vem destas metas: verde com todas dentro, amarela com alguma fora por até 20%, vermelha com alguma fora por mais de 20% ou chat parado há 14 dias. As metas do dia (Aquisição) não mudam a cor da sala: viram o selo de cada agente.</p>
       {salas.map((s) => (
         <div key={s} className="pb-secao">
           <h3>{s}</h3>

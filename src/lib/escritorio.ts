@@ -287,6 +287,8 @@ export interface Boneco {
   termometro?: Termometro | null;
   /** Só na Aquisição: hora (HH:MM) da linha "Rodada automática:" mais nova de hoje (São Paulo); null: "Aguardando roda". */
   rodadaDeHoje?: string | null;
+  /** Só nos agentes com meta do dia ativa (Workana, 99 Freela, LinkedIn Parceiros, Muse Instagram). */
+  metaDoDia?: MetaDoDia;
 }
 
 /** O que um boneco da Aquisição registrou num período, pelo começo do texto. */
@@ -398,6 +400,120 @@ export function estadoDaTaxaInstagram(abordagens: number, respostas: number): Es
   return t >= META_DO_INSTAGRAM ? "verde" : t >= META_DO_INSTAGRAM / 2 ? "amarelo" : "vermelho";
 }
 export const ehRodadaDoInstagram = (texto: string) => /^rodada automatica\s*:\s*instagram\b/.test(normalizarOrigem(texto.slice(0, 50)));
+
+// ---- Meta do dia dos agentes da Aquisição
+export type AgenteComMeta = "workana" | "99freela" | "linkedin" | "instagram";
+export const METAS_DO_DIA: Record<AgenteComMeta, { indicador: string; acao: RegExp; unidade: string }> = {
+  workana: { indicador: "meta_dia_workana", acao: /^proposta enviada\s*:/, unidade: "propostas" },
+  "99freela": { indicador: "meta_dia_99freela", acao: /^proposta enviada\s*:/, unidade: "propostas" },
+  linkedin: { indicador: "meta_dia_linkedin", acao: /^convite enviado\s*:/, unidade: "convites" },
+  instagram: { indicador: "meta_dia_instagram", acao: /^abordagem enviada\s*:/, unidade: "abordagens" },
+};
+/** Que meta do dia o boneco tem: Workana, 99 Freela, LinkedIn Parceiros ou Muse Instagram; null nos outros. */
+export function agenteComMeta(b: { sala: string; nome: string; origens: readonly string[] }): AgenteComMeta | null {
+  const pl = plataformaDoBoneco(b);
+  if (pl) return pl === "Workana" ? "workana" : "99freela";
+  if (ehAgenteLinkedIn(b)) return "linkedin";
+  if (ehAgenteInstagram(b)) return "instagram";
+  return null;
+}
+export type EstadoDaMetaDoDia = "aguardando" | "batida" | "parcial" | "nao";
+export interface DiaDaMeta {
+  /** "24/12" */
+  dia: string;
+  estado: EstadoDaMetaDoDia;
+  feito: number;
+}
+export interface MetaDoDia {
+  agente: AgenteComMeta;
+  unidade: string;
+  meta: number;
+  feito: number;
+  estado: EstadoDaMetaDoDia;
+  /** Hora (HH:MM) da "Rodada automática:" mais nova de hoje; null sem rodada hoje. */
+  rodada: string | null;
+  /** Fora do verde: o problema escrito na rodada de hoje ou num registro de hoje; null: sem motivo registrado. */
+  motivo: string | null;
+  /** Clientes com "Proposta respondida:" hoje e sem "Mensagem enviada:" depois. */
+  respostasSemRetorno: string[];
+  /** Tudo o que a origem gravou hoje, do mais velho para o mais novo. */
+  acoes: { hora: string; texto: string }[];
+  /** Os últimos 7 dias, do mais velho para hoje. */
+  semana: DiaDaMeta[];
+}
+/** Sem rodada hoje: aguardando; senão ≥ meta verde, de 50% a 99% parcial, abaixo de 50% não bateu. */
+export function estadoDaMetaDoDia(feito: number, meta: number, rodou: boolean): EstadoDaMetaDoDia {
+  if (!rodou) return "aguardando";
+  if (feito >= meta) return "batida";
+  return feito >= meta * 0.5 ? "parcial" : "nao";
+}
+const PLATAFORMAS_DO_TEXTO = /^(workana|99 ?freelas?|up ?work|instagram|linkedin|google( ads)?|email|e-mail|whatsapp)$/;
+/** O cliente de um registro: o primeiro trecho depois do prefixo e da plataforma ("@perfil", "Projeto X"). */
+export function clienteDoRegistro(texto: string): { chave: string; nome: string } {
+  const partes = texto.slice(texto.indexOf(":") + 1).split(/\s[—–-]\s|\s\|\s|;/).map((x) => x.trim()).filter(Boolean);
+  while (partes.length > 1 && PLATAFORMAS_DO_TEXTO.test(normalizarOrigem(partes[0]!))) partes.shift();
+  const nome = (partes[0] ?? "").replace(/,\s*R\$.*$/, "").trim();
+  return { chave: normalizarOrigem(nome).replace(/[^\p{L}\p{N}@ ]/gu, "").replace(/\s+/g, " ").trim(), nome };
+}
+const curtoDe = (t: string, n = 180) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+/**
+ * O motivo de não bater a meta: o que vem depois de "Problema", "Observação" ou "|" na rodada de hoje;
+ * senão o registro de hoje mais novo que fala de captcha, limite, bloqueio, login ou "PDF: não".
+ */
+export function motivoDoDia(rodada: string | null, deHoje: readonly string[]): string | null {
+  if (rodada) {
+    const m = /(?:\bproblemas?\b|\bobserva[cç](?:[aã]o|[oõ]es)\b)\s*[:\-–—]?\s*(.+)|\|\s*(.+)/i.exec(rodada.slice(rodada.indexOf(":") + 1));
+    const achado = (m?.[1] ?? m?.[2] ?? "").trim();
+    if (achado) return curtoDe(achado);
+  }
+  for (let i = deHoje.length - 1; i >= 0; i--) if (/captcha|limite|bloque|\blogin\b|pdf\s*:\s*n[aã]o/i.test(deHoje[i]!)) return curtoDe(deHoje[i]!.trim());
+  return null;
+}
+/** "Proposta respondida:" sem "Mensagem enviada:" depois, para o mesmo cliente (registros do mais velho para o mais novo). */
+export function respostasSemRetorno(deHoje: readonly string[]): string[] {
+  const faltam: string[] = [];
+  deHoje.forEach((t, i) => {
+    if (!/^proposta respondida\s*:/.test(normalizarOrigem(t.slice(0, 30)))) return;
+    const c = clienteDoRegistro(t);
+    const respondeu = deHoje.slice(i + 1).some((d) => /^mensagem enviada\s*:/.test(normalizarOrigem(d.slice(0, 30))) && (!c.chave || clienteDoRegistro(d).chave === c.chave));
+    if (!respondeu && !faltam.includes(c.nome || "sem nome")) faltam.push(c.nome || "sem nome");
+  });
+  return faltam;
+}
+/** A meta do dia de um boneco, pelos registros dele dos últimos 7 dias (em qualquer ordem). */
+export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: readonly { texto: string; quando: Date }[], agora: Date): MetaDoDia {
+  const { acao, unidade } = METAS_DO_DIA[agente];
+  const ordem = [...registros].sort((a, b) => a.quando.getTime() - b.quando.getTime());
+  const porDia = new Map<string, { texto: string; quando: Date }[]>();
+  for (const r of ordem) {
+    const d = dataIsoEmSaoPaulo(r.quando);
+    porDia.set(d, [...(porDia.get(d) ?? []), r]);
+  }
+  const doDia = (iso: string) => {
+    const lista = porDia.get(iso) ?? [];
+    const rodadas = lista.filter((r) => ehRodadaAutomatica(r.texto));
+    const feito = lista.filter((r) => acao.test(normalizarOrigem(r.texto.slice(0, 30)))).length;
+    return { lista, ultimaRodada: rodadas.at(-1) ?? null, feito, estado: estadoDaMetaDoDia(feito, meta, rodadas.length > 0) };
+  };
+  const hoje = doDia(dataIsoEmSaoPaulo(agora));
+  const textos = hoje.lista.map((r) => r.texto);
+  return {
+    agente,
+    unidade,
+    meta,
+    feito: hoje.feito,
+    estado: hoje.estado,
+    rodada: hoje.ultimaRodada ? formatarHora(hoje.ultimaRodada.quando) : null,
+    motivo: hoje.estado === "batida" ? null : motivoDoDia(hoje.ultimaRodada?.texto ?? null, textos),
+    respostasSemRetorno: respostasSemRetorno(textos),
+    acoes: hoje.lista.map((r) => ({ hora: formatarHora(r.quando), texto: r.texto })),
+    semana: Array.from({ length: 7 }, (_, i) => {
+      const iso = dataIsoEmSaoPaulo(agora, i - 6);
+      const d = doDia(iso);
+      return { dia: `${iso.slice(8, 10)}/${iso.slice(5, 7)}`, estado: d.estado, feito: d.feito };
+    }),
+  };
+}
 
 // ---- Agente Google Ads
 export const AGENTE_GOOGLE = "Agente Google Ads";
@@ -994,6 +1110,8 @@ export type LeituraEscritorio =
       faixasDeClientes: FaixaDaSala[];
       /** O painel da sala Aquisição (null: os registros não puderam ser lidos). */
       painelDaAquisicao: PainelDaAquisicao | null;
+      /** "Hoje: X de N agentes bateram a meta" (N: agentes da Aquisição com meta do dia ativa); null sem nenhum. */
+      metasDoDia: { batidas: number; total: number } | null;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -1207,7 +1325,8 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
     };
     const extra = { ...linhas, ...(selo[sala] ? { selo: selo[sala] } : {}) };
     // Sala com meta ativa: a cor passa a vir das metas (e dos chats parados há 14 dias ou mais).
-    const daSala = metas.filter((m) => m.ativa && m.sala === sala);
+    // as metas do dia são de cada agente (selo no boneco), não da cor da sala
+    const daSala = metas.filter((m) => m.ativa && m.sala === sala && m.periodo !== "dia");
     if (daSala.length) {
       const valores: ValoresDasMetas = {
         perda_saidas_mes: d.perdaNoMes ?? null,
@@ -1493,6 +1612,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const bonecoDePropostas = bonecos.find((b) => normalizarOrigem(b.nome) === normalizarOrigem(BONECO_DAS_PROPOSTAS));
   /** Os registros de todos os bonecos (não arquivados) da sala Aquisição, para o painel da sala. */
   const registrosDaSala: RegistroDaSala[] = [];
+  /** Os registros dos últimos 7 dias dos agentes com meta do dia. */
+  const registrosDaSemanaDoAgente = new Map<number, { texto: string; quando: Date }[]>();
+  const seisDiasAtras = dataIsoEmSaoPaulo(agora, -6);
   const dadosDoGoogle = new Map<number, { hoje: ContagemGoogle; d7: ContagemGoogle; d30: ContagemGoogle; total: ContagemGoogle; ultima: (RodadaAutomatica & { numeros: NumerosDaRodadaGoogle }) | null; ultimoHoje: string | null }>();
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
@@ -1509,6 +1631,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         primeiroDe.set(b.id, quando.getTime());
         // "Última rodada: hoje HH:MM": a linha "Rodada automática:" mais nova de hoje desta origem
         if (ehRodadaAutomatica(texto) && dataIsoEmSaoPaulo(quando) === hojeIso) b.rodadaDeHoje ??= formatarHora(quando);
+        if (!b.arquivado && dataIsoEmSaoPaulo(quando) >= seisDiasAtras && agenteComMeta(b)) registrosDaSemanaDoAgente.set(b.id, [...(registrosDaSemanaDoAgente.get(b.id) ?? []), { texto, quando }]);
         const ms = quando.getTime();
         // painel de desempenho: hoje, por dia, propostas em aberto e a última rodada automática
         if (ehBonecoDePropostas(b)) {
@@ -1819,6 +1942,19 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     mensalidade_ativa: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
     recebido_mes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
   };
+  // meta do dia de cada agente da Aquisição, com a meta ativa de cerebro_metas
+  for (const b of ativos_) {
+    const agente = b.sala === "Aquisição" ? agenteComMeta(b) : null;
+    if (!agente) continue;
+    const m = metas.find((x) => x.ativa && x.periodo === "dia" && x.indicador === METAS_DO_DIA[agente].indicador);
+    if (m) b.metaDoDia = montarMetaDoDia(agente, m.valorMeta, registrosDaSemanaDoAgente.get(b.id) ?? [], agora);
+    const k = METAS_DO_DIA[agente].indicador as keyof ValoresDasMetas;
+    const feito = b.metaDoDia?.feito ?? montarMetaDoDia(agente, 0, registrosDaSemanaDoAgente.get(b.id) ?? [], agora).feito;
+    valores[k] = (valores[k] ?? 0) + feito;
+  }
+  for (const a of Object.values(METAS_DO_DIA)) (valores as Record<string, number | null>)[a.indicador] ??= 0;
+  const comMeta = ativos_.filter((b) => b.metaDoDia);
+  const metasDoDia = comMeta.length ? { batidas: comMeta.filter((b) => b.metaDoDia!.estado === "batida").length, total: comMeta.length } : null;
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
 }

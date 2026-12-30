@@ -8,7 +8,7 @@
 import { formatarDinheiro, formatarInteiro } from "./formato.ts";
 
 export type Sentido = "minimo" | "maximo";
-export type Periodo = "semana" | "mes";
+export type Periodo = "dia" | "semana" | "mes";
 
 export interface Meta {
   id: number;
@@ -33,6 +33,11 @@ export const INDICADORES: Record<string, { nome: string; dinheiro: boolean }> = 
   mensalidade_ativa: { nome: "mensalidade ativa", dinheiro: true },
   recebido_mes: { nome: "recebido no mês", dinheiro: true },
   frentes_em_teste: { nome: "frentes em teste", dinheiro: false },
+  // metas do dia dos agentes da Aquisição (o real é o feito de hoje)
+  meta_dia_workana: { nome: "propostas do Workana no dia", dinheiro: false },
+  meta_dia_99freela: { nome: "propostas do Agente 99 Freela no dia", dinheiro: false },
+  meta_dia_linkedin: { nome: "convites do Agente LinkedIn Parceiros no dia", dinheiro: false },
+  meta_dia_instagram: { nome: "abordagens do Agente Muse Instagram no dia", dinheiro: false },
 };
 
 const numero = (v: unknown): number | null => {
@@ -51,7 +56,7 @@ export function lerMeta(l: Record<string, unknown>): Meta | null {
     indicador: l.indicador,
     valorMeta: valor,
     sentido: l.sentido,
-    periodo: l.periodo === "semana" ? "semana" : "mes",
+    periodo: l.periodo === "dia" ? "dia" : l.periodo === "semana" ? "semana" : "mes",
     ativa: l.ativa !== false,
     subidaMensal: numero(l.subida_mensal),
     inicio: typeof l.inicio === "string" && /^\d{4}-\d{2}/.test(l.inicio) ? l.inicio.slice(0, 10) : null,

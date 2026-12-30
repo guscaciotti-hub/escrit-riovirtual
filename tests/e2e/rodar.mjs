@@ -30,6 +30,7 @@ import { curvaAbc } from "./curva-abc.mjs";
 import { linkedin } from "./linkedin.mjs";
 import { instagram } from "./instagram.mjs";
 import { painelAquisicao } from "./painel-aquisicao.mjs";
+import { metaDoDia } from "./meta-do-dia.mjs";
 
 const PARTES = {
   principal,
@@ -61,6 +62,7 @@ const PARTES = {
   linkedin,
   instagram,
   "painel-aquisicao": painelAquisicao,
+  "meta-do-dia": metaDoDia,
 };
 const PRIMEIRA_PORTA = 4310;
 const SIMULTANEAS = availableParallelism() * 2;

@@ -3172,3 +3172,133 @@ button.gs-nome {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Meta do dia dos agentes da Aquisição */
+.meta-dia-boneco,
+.pd-selo-dia {
+  --cor-dia: #8a93a3;
+}
+:is(.meta-dia-boneco, .pd-selo-dia, .pd-semana li)[data-estado="batida"] {
+  --cor-dia: #30a46c;
+}
+:is(.meta-dia-boneco, .pd-selo-dia, .pd-semana li)[data-estado="parcial"] {
+  --cor-dia: #e5b220;
+}
+:is(.meta-dia-boneco, .pd-selo-dia, .pd-semana li)[data-estado="nao"] {
+  --cor-dia: #e5484d;
+}
+.meta-dia-boneco {
+  position: absolute;
+  translate: 0 -50%;
+  padding: 0.05em 0.35em;
+  border-radius: 999px;
+  background: var(--cor-dia);
+  color: #0a0b0f;
+  font: 700 clamp(7px, 0.52cqw, 11px) / 1.3 var(--fonte-texto);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+}
+.metas-dia-sala {
+  position: absolute;
+  z-index: 5;
+  padding: 0.1em 0.5em;
+  border-radius: 4px;
+  background: rgb(10 11 15 / 86%);
+  color: #f4f6fa;
+  font: 600 clamp(7px, 0.56cqw, 12px) / 1.3 var(--fonte-texto);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.metas-dia-sala[data-todas] {
+  color: #6fdca5;
+}
+.pa-metas-dia {
+  margin: 0.3rem 0 0;
+  font-weight: 600;
+}
+.pd-meta-dia {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0.75rem;
+  padding: 10px 12px;
+  border: 1px solid var(--color-linha);
+  border-radius: 12px;
+}
+.pd-meta-dia p {
+  margin: 0;
+}
+.pd-meta-dia-topo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pd-selo-dia {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cor-dia) 22%, transparent);
+  color: var(--cor-dia);
+  font-weight: 700;
+  font-size: 13px;
+}
+.pd-meta-dia-topo strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.pd-motivo {
+  font-size: 13px;
+  color: var(--color-tinta-suave);
+  overflow-wrap: anywhere;
+}
+.pd-semana {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd-semana li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  --cor-dia: #8a93a3;
+}
+.pd-semana i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cor-dia);
+}
+.pd-semana small {
+  font-size: 11px;
+  color: var(--color-tinta-suave);
+}
+.pd-acoes summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pd-acoes ol {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+.pd-acoes li {
+  overflow-wrap: anywhere;
+}
+.pd-acoes time {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-tinta-suave);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

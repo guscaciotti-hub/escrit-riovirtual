@@ -29,7 +29,7 @@ function Variacao({ agora, antes, rotulo }: { agora: number | null; antes: numbe
  * por período, com a comparação com o período anterior, o funil, a meta de
  * resposta e uma linha por agente (tocar abre o painel dele).
  */
-export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGerenciar }: { painel: PainelDaAquisicao | null; lidoEmHora: string; aoFechar: () => void; aoAbrir: (id: number) => void; aoGerenciar: () => void }) {
+export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGerenciar, metasDoDia = null }: { painel: PainelDaAquisicao | null; lidoEmHora: string; aoFechar: () => void; aoAbrir: (id: number) => void; aoGerenciar: () => void; metasDoDia?: { batidas: number; total: number } | null }) {
   const [periodo, setPeriodo] = useState<PeriodoDaSala>("hoje");
   const info = PERIODOS_DA_SALA.find((p) => p.id === periodo)!;
   const cabecalho = (
@@ -38,6 +38,11 @@ export function PainelDaAquisicao({ painel, lidoEmHora, aoFechar, aoAbrir, aoGer
         <p className="pb-rotulo">Sala Aquisição</p>
         <h2>Painel da sala</h2>
         <p className="pb-sinal">Núcleo de aquisição · lido às {lidoEmHora} · atualiza a cada minuto</p>
+        {metasDoDia && (
+          <p className="pa-metas-dia" data-metas-dia-painel>
+            Hoje: {metasDoDia.batidas} de {metasDoDia.total} agentes bateram a meta
+          </p>
+        )}
       </div>
       <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
         <IconX size={18} aria-hidden="true" />

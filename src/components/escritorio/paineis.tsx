@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type DesempenhoGoogle, type ContagemGoogle, SITES_DO_AB, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type MetaDoDia, type DesempenhoGoogle, type ContagemGoogle, SITES_DO_AB, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -526,6 +526,60 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
   );
 }
 
+const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
+
+/** A meta do dia do agente: selo, feito/meta, motivo, resposta sem retorno, as ações de hoje e os 7 dias. */
+function MetaDoDiaNoPainel({ m }: { m: MetaDoDia }) {
+  return (
+    <section className="pd-meta-dia" data-meta-dia-painel data-estado={m.estado} aria-label="Meta do dia">
+      <p className="pd-meta-dia-topo">
+        <span className="pd-selo-dia" data-estado={m.estado}>
+          {NOME_DO_ESTADO_DO_DIA[m.estado]}
+        </span>
+        <strong data-feito-meta>
+          {m.feito}/{m.meta}
+        </strong>{" "}
+        <span>{m.unidade} hoje</span>
+      </p>
+      {m.estado !== "batida" && (m.estado !== "aguardando" || m.motivo) && (
+        <p className="pd-motivo" data-motivo>
+          Motivo: {m.motivo ?? "sem motivo registrado"}
+        </p>
+      )}
+      {m.respostasSemRetorno.length > 0 && (
+        <p className="pd-aviso" role="alert" data-resposta-sem-retorno>
+          Resposta sem retorno: {m.respostasSemRetorno.join(", ")}
+        </p>
+      )}
+      <ol className="pd-semana" aria-label="Últimos 7 dias">
+        {m.semana.map((d) => (
+          <li key={d.dia} data-dia={d.dia} data-estado={d.estado} title={`${d.dia}: ${NOME_DO_ESTADO_DO_DIA[d.estado]} · ${d.feito}/${m.meta}`}>
+            <i aria-hidden="true" />
+            <small>{d.dia.slice(0, 2)}</small>
+            <span className="sr-only">
+              {d.dia}: {NOME_DO_ESTADO_DO_DIA[d.estado]}, {d.feito} de {m.meta}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <details className="pd-acoes" open={m.acoes.length > 0 && m.acoes.length <= 12}>
+        <summary>Ações de hoje ({m.acoes.length})</summary>
+        {m.acoes.length ? (
+          <ol data-acoes-hoje>
+            {m.acoes.map((a, i) => (
+              <li key={i}>
+                <time>{a.hora}</time> {a.texto}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="pb-vazio">Nada registrado hoje ainda.</p>
+        )}
+      </details>
+    </section>
+  );
+}
+
 /** O painel do Agente LinkedIn Parceiros: Hoje | 7 dias | 30 dias | Total, as taxas e a última rodada. */
 function PainelDoLinkedIn({ d }: { d: DesempenhoLinkedIn }) {
   const colunas: { nome: string; c: ContagemLinkedIn }[] = [
@@ -732,6 +786,12 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </button>
       )}
 
+      {boneco.rodadaDeHoje !== undefined && (
+        <p className={boneco.rodadaDeHoje ? "pd-rodando" : "pd-aguardando"} role="status" data-rodada-hoje={boneco.rodadaDeHoje ?? "aguardando"}>
+          {boneco.rodadaDeHoje ? `Última rodada: hoje ${boneco.rodadaDeHoje}` : "Aguardando roda"}
+        </p>
+      )}
+      {boneco.metaDoDia && <MetaDoDiaNoPainel m={boneco.metaDoDia} />}
       {boneco.termometro?.google ? <PainelDoGoogle d={boneco.termometro.google} /> : boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>
@@ -739,11 +799,6 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         {agora && <small> {haDias(boneco.diasParado)}</small>}
       </p>
 
-      {boneco.rodadaDeHoje !== undefined && (
-        <p className={boneco.rodadaDeHoje ? "pd-rodando" : "pd-aguardando"} role="status" data-rodada-hoje={boneco.rodadaDeHoje ?? "aguardando"}>
-          {boneco.rodadaDeHoje ? `Última rodada: hoje ${boneco.rodadaDeHoje}` : "Aguardando roda"}
-        </p>
-      )}
       <div className="pb-selos" data-selos>
         {boneco.etapa ? (
           <span className="pb-selo" data-etapa={boneco.etapa}>
