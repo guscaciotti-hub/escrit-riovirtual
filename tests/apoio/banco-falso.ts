@@ -90,7 +90,9 @@ function passa(linha: Record<string, unknown>, consulta: Record<string, string>)
         break;
       }
       case "not":
-        if (alvo === "is.null" ? valor === null || valor === undefined : true) return false;
+        if (alvo === "is.true" || alvo === "is.false") {
+          if (valor === (alvo === "is.true")) return false;
+        } else if (alvo === "is.null" ? valor === null || valor === undefined : true) return false;
         break;
       case "ilike": {
         const padrao = new RegExp(`^${alvo.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "is");

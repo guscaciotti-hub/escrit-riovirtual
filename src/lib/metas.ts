@@ -101,7 +101,7 @@ export interface MetaMedida {
 }
 
 export function medirMeta(meta: Meta, valores: ValoresDasMetas, ano: number, mes: number): MetaMedida {
-  const info = INDICADORES[meta.indicador] ?? { nome: meta.indicador, dinheiro: false };
+  const info = INDICADORES[meta.indicador] ?? (meta.indicador.startsWith("teto_gasto:") ? { nome: "teto de gasto no mês (projeção)", dinheiro: true } : { nome: meta.indicador, dinheiro: false });
   const real = valores[meta.indicador] ?? null;
   const alvo = meta.indicador === "recebido_mes" && meta.valorMeta <= 0 ? (valores.mensalidade_ativa ?? 0) : valorNoMes(meta, ano, mes);
   const f = (n: number) => (info.dinheiro ? formatarDinheiro(n) : formatarInteiro(n));
@@ -119,7 +119,7 @@ export function medirMeta(meta: Meta, valores: ValoresDasMetas, ano: number, mes
 /** "mensalidade ativa: mínimo R$ 20.000,00 por mês (sobe R$ 1.500,00 por mês até R$ 35.000,00)". */
 export function textoDaMeta(m: MetaMedida): string {
   const { meta } = m;
-  const dinheiro = INDICADORES[meta.indicador]?.dinheiro ?? false;
+  const dinheiro = INDICADORES[meta.indicador]?.dinheiro ?? meta.indicador.startsWith("teto_gasto:");
   const f = (n: number) => (dinheiro ? formatarDinheiro(n) : formatarInteiro(n));
   const alvo = meta.indicador === "recebido_mes" && meta.valorMeta <= 0 ? "a mensalidade ativa" : f(m.alvo);
   const subida = meta.subidaMensal && meta.inicio ? ` (sobe ${f(meta.subidaMensal)} por mês${meta.teto !== null ? ` até ${f(meta.teto)}` : ""})` : "";

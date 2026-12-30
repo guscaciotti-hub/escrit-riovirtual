@@ -3323,3 +3323,98 @@ button.gs-nome {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* Vigia de Gasto */
+:is(.vigia-boneco b, .pd-vigia-cores li, .pd-vigia-contas li) {
+  --cor-vigia: #8a93a3;
+}
+:is(.vigia-boneco b, .pd-vigia-cores li, .pd-vigia-contas li)[data-cor="vermelho"] {
+  --cor-vigia: #e5484d;
+}
+:is(.vigia-boneco b, .pd-vigia-cores li, .pd-vigia-contas li)[data-cor="amarelo"] {
+  --cor-vigia: #e5b220;
+}
+:is(.vigia-boneco b, .pd-vigia-cores li, .pd-vigia-contas li)[data-cor="verde"] {
+  --cor-vigia: #30a46c;
+}
+.vigia-boneco {
+  position: absolute;
+  translate: 0 -50%;
+  display: flex;
+  gap: 1px;
+  font: 700 clamp(7px, 0.52cqw, 11px) / 1.3 var(--fonte-texto);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vigia-boneco b {
+  padding: 0.05em 0.35em;
+  border-radius: 999px;
+  background: var(--cor-vigia);
+  color: #0a0b0f;
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+}
+.vigia-boneco[data-desatualizado] {
+  outline: 1px dashed #e5b220;
+  outline-offset: 1px;
+  border-radius: 999px;
+}
+.pd-vigia {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 0.75rem;
+}
+.pd-vigia p {
+  margin: 0;
+}
+.pd-vigia-cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd-vigia-cores li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cor-vigia) 20%, transparent);
+  color: var(--cor-vigia);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pd-vigia-contas {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd-vigia-contas li {
+  padding: 8px 10px;
+  border: 1px solid var(--color-linha);
+  border-left: 4px solid var(--cor-vigia);
+  border-radius: 10px;
+}
+.pd-vigia-topo {
+  overflow-wrap: anywhere;
+}
+.pd-selo-vigia {
+  color: var(--cor-vigia);
+  font-size: 12px;
+  font-weight: 700;
+}
+.pd-vigia-contas dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 4px 10px;
+  margin: 6px 0 4px;
+}
+.pd-vigia-contas dt {
+  font-size: 11px;
+  color: var(--color-tinta-suave);
+}
+.pd-vigia-contas dd {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

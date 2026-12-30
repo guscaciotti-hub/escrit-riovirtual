@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { IconExternalLink, IconLink, IconX } from "@tabler/icons-react";
-import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type MetaDoDia, type DesempenhoGoogle, type ContagemGoogle, SITES_DO_AB, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
+import { FRASE_DO_TERMOMETRO, ordenarBonecos, SALAS_DO_ESCRITORIO, type BlocoDoEscritorio, type ContagemDePropostas, type DesempenhoDePropostas, type DesempenhoLinkedIn, type ContagemLinkedIn, type DesempenhoInstagram, type ContagemInstagram, type MetaDoDia, type Boneco as BonecoDoVigia, type DesempenhoGoogle, type ContagemGoogle, SITES_DO_AB, type NumerosDaPlataforma, type Termometro, META_DE_VOLUME, MINIMO_PARA_TAXA, type Boneco, type Desempenho, type OrdemDoPainel, type Quadro2027, type RegistroCurto } from "@/lib/escritorio";
 import { NOME_TIPO_REGISTRO } from "@/lib/sala-texto";
 import type { Etapa } from "@/lib/tipos";
 import { criarBoneco, darDono, salvarCadastro, salvarLinkDoChat, tirarBoneco, type CadastroDoBoneco } from "@/server/escritorio-acoes";
@@ -533,6 +533,57 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
   );
 }
 
+const COR_DO_VIGIA = { vermelho: "Estourando teto", amarelo: "Saldo acabando", cinza: "Sem teto definido", verde: "Dentro" } as const;
+const reaisDoVigia = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+
+/** Vigia de Gasto: quantas contas em cada cor, a última sincronização e a lista por cliente. Só mostra. */
+function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
+  if ("erro" in v)
+    return (
+      <p className="pd-aviso" role="alert" data-vigia-erro>
+        {v.erro}
+      </p>
+    );
+  return (
+    <section className="pd-vigia" data-vigia-painel aria-label="Vigia de Gasto">
+      <ul className="pd-vigia-cores">
+        {(["vermelho", "amarelo", "cinza", "verde"] as const).map((c) => (
+          <li key={c} data-cor={c} data-vigia-cor={c}>
+            <strong>{v.porCor[c]}</strong> {COR_DO_VIGIA[c]}
+          </li>
+        ))}
+      </ul>
+      <p className="pd-motivo" data-vigia-sync>
+        Última sincronização do painel: {v.ultimaSincronizacao ?? "nunca"}
+        {v.dadosAte && <> · gasto até {v.dadosAte}</>}
+      </p>
+      {v.desatualizado && (
+        <p className="pd-aviso" role="alert" data-vigia-desatualizado>
+          Dados desatualizados: mais de 24 h sem sincronizar.
+        </p>
+      )}
+      <p className="pd-motivo">Só contas Meta: o painel ainda não grava o gasto do Google. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O teto de cada conta é editado na aba Metas da sua mesa.</p>
+      <ol className="pd-vigia-contas">
+        {v.contas.map((c) => (
+          <li key={c.conta} data-vigia-conta={c.conta} data-cor={c.cor}>
+            <p className="pd-vigia-topo">
+              <span className="pd-selo-vigia">{COR_DO_VIGIA[c.cor]}</span> <strong>{c.nome}</strong>
+            </p>
+            <dl>
+              <div><dt>Gasto do mês</dt><dd>{reaisDoVigia(c.gastoMes)}</dd></div>
+              <div><dt>Projeção</dt><dd>{reaisDoVigia(c.projecao)}</dd></div>
+              <div><dt>Teto</dt><dd>{reaisDoVigia(c.teto)}</dd></div>
+              <div><dt>Saldo</dt><dd>{c.saldo === null ? "cartão" : reaisDoVigia(c.saldo)}</dd></div>
+              <div><dt>Dias de saldo</dt><dd>{c.diasDeSaldo === null ? "—" : c.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</dd></div>
+            </dl>
+            {c.motivos.length > 0 && <p className="pd-motivo">{c.motivos.join(" · ")}</p>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
 
 /** A meta do dia do agente: selo, feito/meta, motivo, resposta sem retorno, as ações de hoje e os 7 dias. */
@@ -799,6 +850,7 @@ export function PainelDoBoneco({ boneco, blocos, aoFechar, aoVoltar, voltarPara 
         </p>
       )}
       {boneco.metaDoDia && <MetaDoDiaNoPainel m={boneco.metaDoDia} />}
+      {boneco.vigia && <PainelDoVigia v={boneco.vigia} />}
       {boneco.termometro?.google ? <PainelDoGoogle d={boneco.termometro.google} /> : boneco.termometro?.instagram ? <PainelDoInstagram d={boneco.termometro.instagram} /> : boneco.termometro?.linkedin ? <PainelDoLinkedIn d={boneco.termometro.linkedin} /> : boneco.termometro?.desempenho ? <PainelDeDesempenho d={boneco.termometro.desempenho} /> : boneco.termometro && <TabelaDoTermometro t={boneco.termometro} />}
 
       <p className="pb-agora" data-fazendo-agora>

@@ -4,6 +4,7 @@
  * sinal de dias parado, as ligações entre salas e a bandeja "Sem dono".
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
+import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, PREFIXO_TETO, type VigiaDeGasto } from "./vigia-gasto.ts";
 import { medirMeta, lerMeta, textoDaMeta, type Meta, type MetaMedida, type ValoresDasMetas } from "./metas.ts";
 import { dataIsoEmSaoPaulo, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, horaEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { BLOCOS_DE_REGISTRO, normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
@@ -287,6 +288,8 @@ export interface Boneco {
   termometro?: Termometro | null;
   /** Só na Aquisição: hora (HH:MM) da linha "Rodada automática:" mais nova de hoje (São Paulo); null: "Aguardando roda". */
   rodadaDeHoje?: string | null;
+  /** Só no Vigia de Gasto (Retenção): o gasto por conta Meta, ou o erro de leitura. */
+  vigia?: VigiaDeGasto | { erro: string };
   /** Só nos agentes com meta do dia ativa (Workana, 99 Freela, LinkedIn Parceiros, Muse Instagram). */
   metaDoDia?: MetaDoDia;
 }
@@ -1362,7 +1365,7 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
     const extra = { ...linhas, ...(selo[sala] ? { selo: selo[sala] } : {}) };
     // Sala com meta ativa: a cor passa a vir das metas (e dos chats parados há 14 dias ou mais).
     // as metas do dia são de cada agente (selo no boneco), não da cor da sala
-    const daSala = metas.filter((m) => m.ativa && m.sala === sala && m.periodo !== "dia");
+    const daSala = metas.filter((m) => m.ativa && m.sala === sala && m.periodo !== "dia" && !m.indicador.startsWith(PREFIXO_TETO));
     if (daSala.length) {
       const valores: ValoresDasMetas = {
         perda_saidas_mes: d.perdaNoMes ?? null,
@@ -1470,7 +1473,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const diaDeHoje = `${hoje.ano}-${String(hoje.mes).padStart(2, "0")}-${String(hoje.dia).padStart(2, "0")}`;
   const semanaPassada = new Date(agora.getTime() - 7 * DIA);
   const desdeLeads = Math.min(Date.parse(mes.instante), semanaPassada.getTime());
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos] = await Promise.all([
+  const desdeGastos = desdeQuandoLerGastos(dataIsoEmSaoPaulo(agora));
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -1493,6 +1497,10 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "clientes", { select: "churn_data,churn_motivo", filtros: { status: STATUS_DE_SAIDA, churn_data: "not.is.null" }, order: "churn_data.desc", limit: 3 }),
     lerLinhas(acesso, "cerebro_cadeiras_clientes", { select: "cliente_id,posicao", order: "posicao.asc", limit: 500 }),
     lerLinhas(acesso, "cerebro_logos_clientes", { select: "cliente_id,logo_url", order: "cliente_id.asc", limit: 500 }),
+    // Vigia de Gasto: contas Meta ativas, gasto diário e a última sincronização do painel de tráfego
+    lerLinhas(acesso, "accounts", { select: "id,meta_account_id,nome,cliente_id,card_label,last_sync", filtros: { ativo: "is.true", arquivado: "not.is.true" }, order: "nome.asc", limit: 500 }),
+    lerLinhas(acesso, "metrics_daily", { select: "account_id,date,spend", filtros: { date: `gte.${desdeGastos}` }, order: "date.asc", limit: 1000 }),
+    lerLinhas(acesso, "sync_runs", { select: "finished_at", filtros: { finished_at: "not.is.null" }, order: "finished_at.desc", limit: 1 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -1996,6 +2004,22 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   for (const a of Object.values(METAS_DO_DIA)) (valores as Record<string, number | null>)[a.indicador] ??= 0;
   const comMeta = ativos_.filter((b) => b.metaDoDia);
   const metasDoDia = comMeta.length ? { batidas: comMeta.filter((b) => b.metaDoDia!.estado === "batida").length, total: comMeta.length } : null;
-  const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
+  // Vigia de Gasto (sala Retenção): por conta Meta, com o teto vindo das metas "teto_gasto:<conta>"
+  const vigiaBoneco = ativos_.find(ehVigiaDeGasto);
+  let vigia: VigiaDeGasto | null = null;
+  if (vigiaBoneco && contasMeta.ok && gastosMeta.ok) {
+    const tetos = new Map<string, number>();
+    for (const m of metas) if (m.ativa && m.indicador.startsWith(PREFIXO_TETO)) tetos.set(m.indicador.slice(PREFIXO_TETO.length).trim(), m.valorMeta);
+    const nomesDeClientes = new Map<string, string>();
+    if (ativos.ok) for (const c of ativos.valor) if (typeof c.id === "string" && typeof c.nome === "string") nomesDeClientes.set(c.id, c.nome);
+    vigia = montarVigia({ contas: contasMeta.valor, gastos: gastosMeta.valor, sincronizadoEm: sincronizacoes.ok ? sincronizacoes.valor[0]?.finished_at : null, nomesDeClientes, tetos, hojeIso: dataIsoEmSaoPaulo(agora), agora, formatarDataHora });
+    for (const c of vigia.contas) valores[`${PREFIXO_TETO}${c.conta}`] = Math.round(c.projecao * 100) / 100;
+  }
+  if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
+  const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual)).map((m) => {
+    if (!m.meta.indicador.startsWith(PREFIXO_TETO)) return m;
+    const conta = vigia?.contas.find((c) => `${PREFIXO_TETO}${c.conta}` === m.meta.indicador);
+    return { ...m, nome: `teto de gasto no mês (projeção) · ${conta?.nome ?? m.meta.indicador.slice(PREFIXO_TETO.length)}` };
+  });
   return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
 }

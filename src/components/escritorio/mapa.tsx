@@ -237,6 +237,18 @@ function MetaDoDiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; 
   );
 }
 
+/** Ao lado do Vigia de Gasto: quantas contas em cada cor (vermelho, amarelo, cinza, verde). */
+function VigiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
+  const v = s.boneco.vigia;
+  if (!v || s.convidado) return null;
+  const cores = "erro" in v ? [] : (["vermelho", "amarelo", "cinza", "verde"] as const).filter((c) => v.porCor[c] > 0);
+  return (
+    <span className="vigia-boneco" data-vigia={s.boneco.id} data-desatualizado={"erro" in v || v.desatualizado || undefined} title={"erro" in v ? v.erro : cores.map((c) => `${v.porCor[c]} ${c}`).join(" · ")} style={{ left: pct(s.lugar.x + T * 1.02, largura), top: pct(s.lugar.y + T * 0.85, altura) }}>
+      {"erro" in v ? "!" : cores.map((c) => <b key={c} data-cor={c}>{v.porCor[c]}</b>)}
+    </span>
+  );
+}
+
 /** Ao lado do Agente Google Ads: o status da campanha (sem meta de envio). */
 function CampanhaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const c = s.boneco.termometro?.google?.campanha;
@@ -596,6 +608,9 @@ export function Mapa({
                 ))}
                 {sentados.map((s) => (
                   <MetaDoDiaNoMapa key={`meta-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
+                ))}
+                {sentados.map((s) => (
+                  <VigiaNoMapa key={`vigia-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
                 {sentados.map((s) => (
                   <CampanhaNoMapa key={`campanha-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
