@@ -68,6 +68,8 @@ export interface ResumoDaSaude {
   mrrEmRisco: number;
   /** false: a tabela de marcações não foi lida (ainda não existe ou falhou). */
   marcacoesLidas: boolean;
+  /** Clientes que saíram no mês (o indicador da antiga sala Retenção); null se não deu para ler. */
+  saidasNoMes?: number | null;
 }
 
 export interface EntradaDaSaude {

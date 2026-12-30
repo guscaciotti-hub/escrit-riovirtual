@@ -21,7 +21,7 @@ describe("planta: só há mesa para quem existe", () => {
     expect(p.cadeiras).toHaveLength(6);
     expect(p.salas.find((s) => s.sala === "Clientes")!.largura).toBe(larguraDaSalaDeClientes(6) * 32);
     expect(larguraDaSalaDeClientes(25)).toBe(30);
-    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Retenção", "Clientes", "Conteúdo", "Incubadora", "Tecnologia", "Reunião"]);
+    expect(p.salas.map((s) => s.sala)).toEqual(["CEO", "Direção", "Financeiro", "Aquisição", "Clientes", "Conteúdo", "Incubadora", "Tecnologia", "Reunião"]);
     expect(p.salas.find((s) => s.sala === "Incubadora")!.largura).toBe(larguraDaSala(8) * 32);
     expect(larguraDaSala(8)).toBe(15);
     expect(larguraDaSala(0)).toBe(10);

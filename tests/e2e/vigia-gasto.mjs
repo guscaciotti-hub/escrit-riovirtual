@@ -30,7 +30,7 @@ export const vigiaGasto = async ({ navegador, placar, porta }) => {
       const pilula = pagina.locator('[data-vigia="95"]');
       await pilula.waitFor();
       const cores = await pilula.locator("b").evaluateAll((l) => l.map((x) => `${x.getAttribute("data-cor")}:${x.textContent}`));
-      confere(`boneco: quantos clientes em cada cor (${largura}px)`, cores.join(",") === "vermelho:1,amarelo:1,cinza:1", cores.join(","));
+      confere(`boneco: só o número de alertas (vermelhos e amarelos) (${largura}px)`, cores.join(",") === "vermelho:1,amarelo:1", cores.join(","));
       await pagina.locator('.boneco[data-boneco="95"]').click();
       const painel = pagina.locator('[data-painel-boneco="95"] [data-vigia-painel]');
       await painel.waitFor();

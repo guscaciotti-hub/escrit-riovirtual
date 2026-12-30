@@ -98,10 +98,10 @@ function SaudeDoClienteNoPainel({ id, saude }: { id: string; saude: SaudeDoClien
     <section className="pc-saude" data-saude-cliente={id} data-cor={saude.cor}>
       <h3>Saúde</h3>
       <p className="pc-saude-cor">
-        <span className="saude-boneco" data-cor={saude.cor} data-manual={saude.marcacao ? true : undefined}>
+        <span className="saude-selo" data-cor={saude.cor} data-manual={saude.marcacao ? true : undefined}>
           {saude.cor}
         </span>{" "}
-        <span data-saude-motivo>{saude.motivo}</span>
+        <span data-saude-motivo>{saude.cor === "verde" && !saude.marcacao ? "Tudo certo" : saude.motivo}</span>
         {saude.marcacao && saude.automatica !== saude.cor && <small> · automático: {saude.automatica}</small>}
       </p>
       <h4>Sinais automáticos</h4>
@@ -164,12 +164,12 @@ function SaudeDoClienteNoPainel({ id, saude }: { id: string; saude: SaudeDoClien
 }
 
 /** O painel de um cliente da sala Clientes: dados da tabela clientes (só leitura) e o que o Cérebro registrou sobre ele. */
-export function PainelDoCliente({ cliente, aoFechar, daRetencao = false }: { cliente: ClienteNaSala; aoFechar: () => void; daRetencao?: boolean }) {
+export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala; aoFechar: () => void }) {
   return (
     <div className="painel-boneco painel-cliente" data-painel-cliente={cliente.id}>
       <div className="pb-topo">
         <div>
-          <p className="pb-rotulo">{daRetencao ? "Retenção · saúde do cliente" : `Clientes · cadeira ${cliente.posicao}`}</p>
+          <p className="pb-rotulo">Clientes e Retenção · cadeira {cliente.posicao}</p>
           <h2>
             <span className="logo-cliente pc-logo" data-logo={cliente.logo ? "imagem" : "iniciais"} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element */}

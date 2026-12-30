@@ -3439,48 +3439,70 @@ button.gs-nome {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
-  height: clamp(120px, 26dvh, 240px);
   margin-top: 10px;
 }
 .ev-cheia .escritorio .andar-compacto .mapa-caixa {
   flex: 1;
 }
 
-/* Retenção: semáforo de saúde por cliente */
-:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao) {
+/* Clientes e Retenção: semáforo de saúde por cliente */
+:is(.saude-selo, .bolinha-saude, .pc-sinais li, .pc-marcar button) {
   --cor-saude: #30a46c;
 }
-:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao)[data-cor="amarelo"] {
+:is(.saude-selo, .bolinha-saude, .pc-sinais li, .pc-marcar button)[data-cor="amarelo"] {
   --cor-saude: #e5b220;
 }
-:is(.saude-boneco, .pc-sinais li, .pc-marcar button, .boneco-retencao)[data-cor="vermelho"] {
+:is(.saude-selo, .bolinha-saude, .pc-sinais li, .pc-marcar button)[data-cor="vermelho"] {
   --cor-saude: #e5484d;
 }
-.saude-boneco {
-  position: absolute;
-  translate: 0 -50%;
-  overflow: hidden;
-  padding: 0.05em 0.35em;
+.bolinha-saude {
+  display: inline-block;
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: var(--cor-saude);
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+  vertical-align: 0.05em;
+}
+.bolinha-saude[data-cor="vermelho"] {
+  animation: bolinha-pulsa 1.6s ease-in-out infinite;
+}
+@keyframes bolinha-pulsa {
+  50% {
+    box-shadow:
+      0 0 0 1px rgb(10 11 15 / 70%),
+      0 0 0.5em 0.15em rgb(229 72 77 / 85%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bolinha-saude[data-cor="vermelho"] {
+    animation: none;
+    box-shadow:
+      0 0 0 1px rgb(10 11 15 / 70%),
+      0 0 0.4em 0.1em rgb(229 72 77 / 70%);
+  }
+}
+.saude-selo {
+  display: inline-block;
+  padding: 0.05em 0.45em;
   border-radius: 999px;
   background: var(--cor-saude);
   color: #0a0b0f;
-  font: 700 clamp(6px, 0.46cqw, 10px) / 1.3 var(--fonte-texto);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+  font: 700 12px / 1.3 var(--fonte-texto);
 }
-.saude-boneco[data-manual] {
-  outline: 1px dashed #f4f6fa;
+.saude-selo[data-manual] {
+  outline: 1px dashed currentColor;
   outline-offset: 1px;
 }
-.pc-saude-cor .saude-boneco {
-  position: static;
-  translate: none;
-  display: inline-block;
-  font-size: 12px;
+.saude-sala {
+  right: auto;
+  white-space: nowrap;
 }
-.boneco-retencao .logo-cliente {
-  box-shadow: 0 0 0 2px var(--cor-saude);
+.rotulo-reservado {
+  opacity: 0.75;
+  font-style: italic;
 }
 .pc-saude {
   margin: 0.75rem 0;
@@ -3544,4 +3566,77 @@ button.gs-nome {
   display: flex;
   gap: 8px;
   margin-top: 0.5rem;
+}
+.boneco-rotulo i.bolinha-saude {
+  margin-right: 0;
+  background: var(--cor-saude);
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 70%);
+}
+.boneco-rotulo i.bolinha-saude[data-cor="vermelho"] {
+  animation: bolinha-pulsa 1.6s ease-in-out infinite;
+}
+.rotulo-reservado i {
+  --saude: #8a93a3;
+}
+
+/* Zona dos líderes: lugar reservado clicável e a função de cada líder embaixo da mesa */
+.lugar-reservado {
+  position: absolute;
+  z-index: 6;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lugar-reservado:hover,
+.lugar-reservado:focus-visible {
+  outline: 2px dashed rgb(244 246 250 / 60%);
+  outline-offset: 1px;
+}
+.funcao-lider {
+  position: absolute;
+  z-index: 5;
+  translate: -50% 0;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: rgb(10 11 15 / 78%);
+  color: #c9d1dc;
+  font: 500 clamp(7px, 0.5cqw, 11px) / 1.25 var(--fonte-texto);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+/* tela estreita: o mapa ocupa a largura toda e a página rola */
+.ev-cheia .escritorio .mapa-rolagem[data-largura-cheia] {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+.escritorio-topo:has(.mapa-rolagem[data-largura-cheia]) {
+  flex: 0 0 auto;
+}
+.escritorio-topo:has(.mapa-rolagem[data-largura-cheia]) .mapa-caixa {
+  flex: 0 0 auto;
+}
+
+/* Andar de baixo: nome inteiro, quebrando em até duas linhas em vez de cortar */
+.boneco-rotulo[data-inteiro] {
+  display: block;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  width: max-content;
+}
+.boneco-rotulo[data-inteiro] i {
+  margin-right: 0.3em;
+  vertical-align: 0.05em;
+}
+.saude-sala[data-quebra] {
+  white-space: normal;
+  border-radius: 10px;
 }

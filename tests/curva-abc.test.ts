@@ -25,11 +25,12 @@ describe("sala Clientes: curva ABC", () => {
       { id: "c2", faixa: "C" as const },
     ];
     const r = sentarPorFaixa(cl, new Map([["a2", 1], ["c2", 7]]));
-    expect(r.lugares).toEqual({ A: 2 + 20, B: 1, C: 2 });
+    // na A, só 3 cadeiras livres além dos clientes
+    expect(r.lugares).toEqual({ A: 2 + 3, B: 1, C: 2 });
     expect(["a1", "a2", "b1", "c1", "c2"].map((k) => r.naFaixa.get(k))).toEqual([2, 1, 1, 1, 2]);
     expect(posicaoNaSala("A", 3, r.lugares)).toBe(3);
-    expect(posicaoNaSala("B", 1, r.lugares)).toBe(23);
-    expect(posicaoNaSala("C", 2, r.lugares)).toBe(25);
+    expect(posicaoNaSala("B", 1, r.lugares)).toBe(6);
+    expect(posicaoNaSala("C", 2, r.lugares)).toBe(8);
   });
 
   it("leitura: faixas com a parte da receita, selo da placa e alerta de concentração", async () => {
@@ -42,14 +43,14 @@ describe("sala Clientes: curva ABC", () => {
     const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     if (!l.ok) throw new Error("falhou");
     expect(l.faixasDeClientes.map((f) => [f.faixa, f.clientes, f.lugares, Math.round(f.parte * 100)])).toEqual([
-      ["A", 7, 17, 84],
+      ["A", 7, 10, 84],
       ["B", 3, 3, 9],
       ["C", 5, 5, 7],
     ]);
     const pre = l.clientes.find((c) => c.mensalidade === 0)!;
     expect([pre.faixa, pre.prePago]).toEqual(["B", true]);
     // a A vem primeiro na sala, depois a B, depois a C
-    expect(l.clientes.filter((c) => c.faixa === "C").every((c) => c.posicao > 20)).toBe(true);
+    expect(l.clientes.filter((c) => c.faixa === "C").every((c) => c.posicao > 13)).toBe(true);
     const placa = l.placas.find((p) => p.sala === "Clientes")!;
     expect(placa.selo).toBe("15 ativos · A 84% · B 9% · C 7% · concentração");
     expect(placa.saude).toBe("amarelo");

@@ -207,13 +207,21 @@ export const escritorio = ({ navegador, placar, porta }) =>
       confere(`sem botões de zoom (${largura}px)`, (await pagina.locator(".mapa-zoom").count()) === 0);
       const doNegocio = await pagina.locator(".escritorio-topo .boneco:not(.boneco-cliente)").count();
       const ordem = await pagina.locator(".escritorio-topo .placa[data-sala]").evaluateAll((els) => els.map((e) => e.dataset.sala).join(","));
-      confere(`andar Negócio: CEO, Direção, Financeiro, Aquisição, Retenção e Clientes (${largura}px)`, ordem === "CEO,Direção,Financeiro,Aquisição,Retenção,Clientes", ordem);
-      confere(`Clientes: um boneco por cliente ativo e cadeiras tracejadas até 25 (${largura}px)`, (await pagina.locator("[data-cliente]").count()) === 2 && (await pagina.locator("[data-cadeira-vazia]").count()) === 23);
+      confere(`andar Negócio: CEO, Direção, Financeiro, Aquisição e Clientes e Retenção (${largura}px)`, ordem === "CEO,Direção,Financeiro,Aquisição,Clientes", ordem);
+      confere(`Clientes: um boneco por cliente ativo e 3 cadeiras livres na faixa A (${largura}px)`, (await pagina.locator("[data-cliente]").count()) === 2 && (await pagina.locator("[data-cadeira-vazia]").count()) === 3);
       confere(`sem placas de texto embaixo das salas nem quadro de saídas no mapa (${largura}px)`, (await pagina.locator("[data-placa-porta], .mapa [data-placa-linhas], .mapa-dica:visible, .escritorio-legenda:visible").count()) === 0);
       // andar compacto embaixo da Clientes: Conteúdo, Incubadora e Tecnologia, menor que as salas de cima
+      await pagina.locator('[data-andar-compacto] [data-mapa-compacto="pronto"]').waitFor();
+      await pagina.waitForTimeout(300);
       const compacto = await pagina.locator("[data-andar-compacto] .placa[data-sala]").evaluateAll((els) => els.map((e) => e.dataset.sala).join(","));
-      const alturas = await pagina.evaluate(() => [document.querySelector(".escritorio-topo .mapa").getBoundingClientRect().height, document.querySelector("[data-andar-compacto] .mapa").getBoundingClientRect().height]);
-      confere(`andar compacto: Conteúdo, Incubadora e Tecnologia numa linha, menor que o Negócio (${largura}px)`, compacto === "Conteúdo,Incubadora,Tecnologia" && alturas[1] < alturas[0], `${compacto} ${alturas}`);
+      // a sala de baixo mais alta é mais baixa que a sala de cima mais alta; o andar de baixo vai de ponta a ponta
+      const alturas = await pagina.evaluate(() => {
+        const maior = (sel) => Math.max(...[...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect().height));
+        const cima = document.querySelector(".escritorio-topo .mapa").getBoundingClientRect();
+        const baixo = document.querySelector("[data-andar-compacto] .mapa").getBoundingClientRect();
+        return [maior(".escritorio-topo .sala-luz:not([data-sala-luz='Clientes'])"), maior("[data-andar-compacto] .sala-luz"), baixo.width >= cima.width - 2 ? 1 : 0];
+      });
+      confere(`andar compacto: Conteúdo, Incubadora e Tecnologia numa linha, menor que o Negócio (${largura}px)`, compacto === "Conteúdo,Incubadora,Tecnologia" && alturas[1] < alturas[0] && alturas[2] === 1, `${compacto} ${alturas}`);
       const doCompacto = pagina.locator("[data-andar-compacto] .boneco").first();
       const idCompacto = await doCompacto.getAttribute("data-boneco");
       await doCompacto.click();
@@ -225,7 +233,9 @@ export const escritorio = ({ navegador, placar, porta }) =>
       await pagina.screenshot({ path: captura(`${nome}-predio-embaixo`) });
       await pagina.evaluate(() => document.querySelector(".escritorio").scrollTo(0, 0));
       const selos = await pagina.locator(".escritorio-topo [data-selo]").evaluateAll((els) => els.map((e) => `${e.dataset.selo}=${e.textContent}`).join(" | "));
-      confere(`selos do Negócio: Financeiro, Aquisição, Retenção e Clientes (${largura}px)`, selos === "Financeiro=R$ 3,7 mil | Aquisição=0 envios · 0 respostas (7d) | Retenção=1 saída no mês | Clientes=2 ativos · A 100% · B 0% · C 0% · concentração", selos);
+      confere(`selos do Negócio: Financeiro, Aquisição, saúde dos clientes e Clientes (${largura}px)`, selos === "Financeiro=R$ 3,7 mil | Aquisição=0 envios · 0 respostas (7d) | Retenção=2 verdes · 0 amarelos · 0 vermelhos · MRR em risco R$ 0,00 · 1 saída no mês | Clientes=2 ativos · A 100% · B 0% · C 0% · concentração", selos);
+      const topo = await pagina.locator('[data-saude-sala="Clientes"]').innerText();
+      confere(`topo da Clientes e Retenção: saúde, MRR em risco e saídas no mês (${largura}px)`, /^\d+ verdes? · \d+ amarelos? · \d+ vermelhos? · MRR em risco R\$\s?[\d.,]+ · 1 saída no mês$/.test(topo), topo);
       await pagina.locator('[data-andar-botao="projetos"]').click();
       await pagina.locator('.placa[data-sala="Reunião"]').waitFor();
       const ordem2 = await pagina.locator(".placa[data-sala]").evaluateAll((els) => els.map((e) => e.dataset.sala).join(","));

@@ -24,6 +24,8 @@ export const SALAS_DO_ESCRITORIO = ["CEO", "Direção", "Financeiro", "Aquisiç�
 
 /** A meta de carteira: a sala Clientes sempre mostra pelo menos estes lugares. */
 export const LUGARES_DA_CARTEIRA = 25;
+/** Cadeiras livres na faixa A: poucas, para a sala não crescer à toa (entra pouco cliente de uma vez). */
+export const LIVRES_NA_FAIXA_A = 3;
 
 /** Um cliente ativo (tabela clientes, só leitura) sentado na sala Clientes. */
 export interface ClienteNaSala {
@@ -164,7 +166,7 @@ export interface FaixaDaSala {
 /**
  * Os lugares da sala Clientes por faixa: dentro de cada faixa, quem tem
  * posição salva fica nela e os outros ocupam os lugares livres. Na B e na C
- * não sobra cadeira vazia; as vagas da meta da carteira ficam na A.
+ * não sobra cadeira vazia; na A ficam até LIVRES_NA_FAIXA_A cadeiras livres.
  */
 export function sentarPorFaixa(clientes: { id: string; faixa: Faixa }[], salvas: Map<string, number>): { naFaixa: Map<string, number>; lugares: Record<Faixa, number> } {
   const naFaixa = new Map<string, number>();
@@ -175,7 +177,7 @@ export function sentarPorFaixa(clientes: { id: string; faixa: Faixa }[], salvas:
     let maior = 0;
     if (f === "A") {
       for (const [id, p] of posicao) (naFaixa.set(id, p), (maior = Math.max(maior, p)));
-      lugares.A = Math.max(maior, ids.length + Math.max(0, LUGARES_DA_CARTEIRA - clientes.length));
+      lugares.A = Math.max(maior, ids.length + Math.min(LIVRES_NA_FAIXA_A, Math.max(0, LUGARES_DA_CARTEIRA - clientes.length)));
     } else {
       // sem buracos: a ordem salva vale, as posições viram 1, 2, 3...
       [...posicao].sort((a, b) => a[1] - b[1]).forEach(([id], i) => naFaixa.set(id, i + 1));
@@ -1178,7 +1180,10 @@ const semAcento = (v: unknown) =>
 /** A etapa escrita pelo James ("em teste", "em_teste", "Em Teste"…); outro texto conta como vazio. */
 /** Bonecos com status fixo "em espera" (pelo nome, na Incubadora). */
 export const BONECOS_EM_ESPERA = ["Negócio Físico 2027"];
-export const ehBonecoEmEspera = (b: { sala: string; nome: string }) => b.sala === "Incubadora" && BONECOS_EM_ESPERA.some((n) => semAcento(n) === semAcento(b.nome));
+/** O Leitor de WhatsApp (Retenção): lugar reservado na zona dos líderes da sala Clientes, em espera. */
+export const LEITOR_DE_WHATSAPP = "Leitor de WhatsApp";
+export const ehLeitorDeWhatsApp = (b: { sala: string; nome: string }) => b.sala === "Retenção" && semAcento(b.nome) === semAcento(LEITOR_DE_WHATSAPP);
+export const ehBonecoEmEspera = (b: { sala: string; nome: string }) => (b.sala === "Incubadora" && BONECOS_EM_ESPERA.some((n) => semAcento(n) === semAcento(b.nome))) || ehLeitorDeWhatsApp(b);
 
 export function etapaDoJames(v: unknown): Etapa | null {
   const t = semAcento(v);
@@ -1299,7 +1304,7 @@ export function montarPlacas(bonecos: Boneco[], contagens: Map<string, ContagemD
       for (const f of d.faixasDeClientes ?? []) numeros.push({ rotulo: `faixa ${f.faixa}`, valor: `${formatarInteiro(f.clientes)} ${f.clientes === 1 ? "cliente" : "clientes"} · ${pctInteiro(f.parte)} da receita` });
       if (d.concentracao) numeros.push({ rotulo: `maior cliente: ${d.concentracao.nome}`, valor: `${pctInteiro(d.concentracao.parte)} da receita` });
       regra.push(
-        `Uma cadeira por cliente ativo; as tracejadas, na faixa A, completam os ${LUGARES_DA_CARTEIRA} lugares da meta de carteira.`,
+        `Uma cadeira por cliente ativo; na faixa A ficam até ${LIVRES_NA_FAIXA_A} cadeiras livres (tracejadas) para os próximos clientes.`,
         "Curva ABC pelo valor mensal: A a partir de R$ 1.400; B de R$ 500 a R$ 1.399; C abaixo de R$ 500. Valor 0 é pré-pago e fica na B. O cliente muda de faixa sozinho quando o valor muda.",
         "Amarela: um cliente sozinho tem mais de 25% da receita (concentração).",
         "As metas de perda e de clientes ativos ficam na sala Retenção.",
@@ -2059,5 +2064,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     const conta = vigia?.contas.find((c) => `${PREFIXO_TETO}${c.conta}` === m.meta.indicador);
     return { ...m, nome: `teto de gasto no mês (projeção) · ${conta?.nome ?? m.meta.indicador.slice(PREFIXO_TETO.length)}` };
   });
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? saude.resumo : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
 }

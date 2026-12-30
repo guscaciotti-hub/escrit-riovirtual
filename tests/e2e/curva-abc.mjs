@@ -33,7 +33,7 @@ export const curvaAbc = async ({ navegador, placar, porta }) => {
     const vazias = await pagina.locator("[data-cadeira-vazia]").evaluateAll((els) => els.map((e) => Number(e.dataset.cadeiraVazia)));
     const posA = await pagina.locator('[data-cliente][data-faixa="A"]').evaluateAll((els) => els.map((e) => Number(e.dataset.posicao)));
     const fimA = posA.length + vazias.length;
-    confere("as cadeiras tracejadas ficam todas na faixa A", vazias.length === 19 && vazias.every((p) => p <= fimA), `${vazias.length} vazias, até ${Math.max(...vazias)}`);
+    confere("as cadeiras tracejadas ficam todas na faixa A", vazias.length === 3 && vazias.every((p) => p <= fimA), `${vazias.length} vazias, até ${Math.max(...vazias)}`);
     const selo = await pagina.locator('[data-selo="Clientes"]').innerText();
     confere("placa da sala: ativos, parte de cada faixa e alerta de concentração", selo === "6 ativos · A 74% · B 16% · C 10% · concentração", selo);
     const cor = await pagina.locator('[data-selo="Clientes"]').evaluate((el) => el.closest("[data-saude]")?.getAttribute("data-saude") ?? el.getAttribute("data-saude"));
