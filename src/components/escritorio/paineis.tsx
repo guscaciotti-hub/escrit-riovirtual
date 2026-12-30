@@ -441,6 +441,13 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
   };
   return (
     <section className="pb-desempenho pd-linkedin" data-desempenho data-google>
+      <p className="pd-campanha" data-campanha={d.campanha?.estado ?? "sem-status"}>
+        <span className="pd-selo-campanha">{d.campanha ? (d.campanha.estado === "ativa" ? "Campanha ativa" : "Campanha pausada") : "Status da campanha: sem registro"}</span>
+        {d.campanha && <small> desde o registro de {d.campanha.quando}</small>}
+      </p>
+      <p className="pd-leitura" data-ultima-leitura>
+        Última leitura: {d.ultimaLeitura ? <><strong>{d.ultimaLeitura.quando}</strong> · {d.ultimaLeitura.texto}</> : "nenhum registro ainda."}
+      </p>
       <div className="pd-rodadas">
         <div className="pd-rodada" data-rodada={r ? (r.problema ? "problema" : "ok") : "nenhuma"} data-rodada-de="Google Ads">
           <p className="pd-titulo">Última rodada · Google Ads</p>

@@ -3302,3 +3302,24 @@ button.gs-nome {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.pd-campanha {
+  margin: 0 0 4px;
+}
+.pd-selo-campanha {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 13px;
+  background: rgb(138 147 163 / 22%);
+  color: #b4bcc8;
+}
+.pd-campanha[data-campanha="ativa"] .pd-selo-campanha {
+  background: rgb(48 164 108 / 22%);
+  color: #30a46c;
+}
+.pd-leitura {
+  margin: 0 0 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

@@ -558,6 +558,25 @@ export interface DesempenhoGoogle {
   ultimoHoje: string | null;
   /** Já passou das 10h (São Paulo) e o agente não gravou nada hoje. */
   naoRodouHoje: boolean;
+  /** Status da campanha pelo registro mais novo que fala dela ("campanha … pausada" / "ativa"); null sem nenhum. */
+  campanha?: StatusDaCampanha | null;
+  /** O registro mais novo do agente: quando e o texto. */
+  ultimaLeitura?: { quando: string; texto: string } | null;
+}
+export interface StatusDaCampanha {
+  estado: "pausada" | "ativa";
+  quando: string;
+  texto: string;
+}
+/** "pausada" / "ativa" quando o registro fala da campanha (pendências não contam); senão null. */
+export function statusDaCampanhaNoTexto(texto: string): "pausada" | "ativa" | null {
+  const t = normalizarOrigem(texto);
+  if (/^pendencia/.test(t) || !/\bcampanhas?\b/.test(t)) return null;
+  const pausa = t.search(/\b(pausad[ao]s?|pausei|pausou|parad[ao])\b/);
+  const ativa = t.search(/\b(ativa|ativad[ao]s?|ativei|ativou|reativad[ao]|no ar|rodando)\b/);
+  if (pausa < 0 && ativa < 0) return null;
+  // as duas no texto ("pausada, será ativada"): vale a que vem primeiro
+  return ativa < 0 || (pausa >= 0 && pausa < ativa) ? "pausada" : "ativa";
 }
 export function ehAgenteGoogle(b: { sala: string; nome: string; origens: readonly string[] }): boolean {
   const alvo = normalizarOrigem(AGENTE_GOOGLE);
@@ -981,7 +1000,14 @@ export function ehBonecoDePropostas(b: { sala: string; nome: string; origens: re
  * O boneco recebe o registro? Do histórico da origem antiga "Agente de Propostas", um boneco de uma
  * plataforma só fica apenas com as linhas da sua plataforma (ou sem plataforma no texto).
  */
-export function aceitaRegistro(b: { sala: string; nome: string; origens: readonly string[] }, origem: string, texto: string): boolean {
+/**
+ * Origens que só contam até um dia (inclusive): o chat "Agente 99 Freela" saiu da sala em 30/12,
+ * e só as linhas dele desse dia somam no boneco do chat antigo do 99.
+ */
+export const ORIGENS_ATE_O_DIA: Record<string, string> = { "agente 99 freela": "2026-12-30" };
+export function aceitaRegistro(b: { sala: string; nome: string; origens: readonly string[] }, origem: string, texto: string, quando?: Date): boolean {
+  const limite = ORIGENS_ATE_O_DIA[normalizarOrigem(origem)];
+  if (limite && quando && dataIsoEmSaoPaulo(quando) > limite) return false;
   const pb = plataformaDoBoneco(b);
   if (!pb || normalizarOrigem(origem) !== normalizarOrigem(AGENTE_DE_PROPOSTAS)) return true;
   const pt = plataformaDoTexto(texto);
@@ -1625,14 +1651,14 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   /** Os registros dos últimos 7 dias dos agentes com meta do dia. */
   const registrosDaSemanaDoAgente = new Map<number, { texto: string; quando: Date }[]>();
   const seisDiasAtras = dataIsoEmSaoPaulo(agora, -6);
-  const dadosDoGoogle = new Map<number, { hoje: ContagemGoogle; d7: ContagemGoogle; d30: ContagemGoogle; total: ContagemGoogle; ultima: (RodadaAutomatica & { numeros: NumerosDaRodadaGoogle }) | null; ultimoHoje: string | null }>();
+  const dadosDoGoogle = new Map<number, { hoje: ContagemGoogle; d7: ContagemGoogle; d30: ContagemGoogle; total: ContagemGoogle; ultima: (RodadaAutomatica & { numeros: NumerosDaRodadaGoogle }) | null; ultimoHoje: string | null; campanha: StatusDaCampanha | null; leitura: { quando: string; texto: string } | null }>();
   if (registros.ok)
     for (const { id, sala_id, origem, bloco, tipo, texto, created_at } of registros.valor) {
       const quando = lerDataDoBanco(created_at);
       if (typeof id !== "number" || typeof texto !== "string" || !quando || !(TIPOS_REGISTRO as readonly unknown[]).includes(tipo)) continue;
       const origemTexto = typeof origem === "string" ? origem.trim() : "";
       const curto: RegistroCurto = { id, tipo: tipo as TipoRegistro, texto, origem: origemTexto, quando: formatarDataHora(quando) };
-      const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []).filter((b) => aceitaRegistro(b, origemTexto, texto)) : [];
+      const pelaOrigem = origemTexto ? (donos.get(normalizarOrigem(origemTexto)) ?? []).filter((b) => aceitaRegistro(b, origemTexto, texto, quando)) : [];
       // termômetro: os bonecos da Aquisição contam os próprios registros (pela origem)
       for (const b of pelaOrigem) {
         if (b.sala !== "Aquisição") continue;
@@ -1684,7 +1710,10 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         }
         if (ehAgenteGoogle(b)) {
           let dg = dadosDoGoogle.get(b.id);
-          if (!dg) dadosDoGoogle.set(b.id, (dg = { hoje: contagemGoogleVazia(), d7: contagemGoogleVazia(), d30: contagemGoogleVazia(), total: contagemGoogleVazia(), ultima: null, ultimoHoje: null }));
+          if (!dg) dadosDoGoogle.set(b.id, (dg = { hoje: contagemGoogleVazia(), d7: contagemGoogleVazia(), d30: contagemGoogleVazia(), total: contagemGoogleVazia(), ultima: null, ultimoHoje: null, campanha: null, leitura: null }));
+          dg.leitura ??= { quando: formatarDataHora(quando), texto };
+          const st = dg.campanha ? null : statusDaCampanhaNoTexto(texto);
+          if (st) dg.campanha = { estado: st, quando: formatarDataHora(quando), texto };
           const diaDoRegistro = dataIsoEmSaoPaulo(quando);
           if (diaDoRegistro === hojeIso) dg.ultimoHoje ??= formatarHora(quando);
           if (!dg.ultima && ehRodadaDoGoogle(texto)) {
@@ -1834,6 +1863,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
           numeros: dg?.ultima?.numeros ?? null,
           ultimoHoje: dg?.ultimoHoje ?? null,
           naoRodouHoje: horaEmSaoPaulo(agora) >= HORA_DA_RODADA && !dg?.ultimoHoje,
+          campanha: dg?.campanha ?? null,
+          ultimaLeitura: dg?.leitura ?? null,
         };
       }
       if (ehAgenteInstagram(b)) {

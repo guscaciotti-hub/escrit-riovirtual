@@ -237,6 +237,17 @@ function MetaDoDiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; 
   );
 }
 
+/** Ao lado do Agente Google Ads: o status da campanha (sem meta de envio). */
+function CampanhaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
+  const c = s.boneco.termometro?.google?.campanha;
+  if (!c || s.convidado) return null;
+  return (
+    <span className="meta-dia-boneco" data-campanha-boneco={s.boneco.id} data-estado={c.estado === "ativa" ? "batida" : "aguardando"} title={`Campanha ${c.estado} · ${c.quando}`} style={{ left: pct(s.lugar.x + T * 1.02, largura), top: pct(s.lugar.y + T * 0.85, altura) }}>
+      {c.estado === "ativa" ? "Ativa" : "Pausada"}
+    </span>
+  );
+}
+
 /** Em cima do boneco, só o nome curto e a bolinha da cor dele. */
 function NomeDoBoneco({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const { boneco, lugar } = s;
@@ -585,6 +596,9 @@ export function Mapa({
                 ))}
                 {sentados.map((s) => (
                   <MetaDoDiaNoMapa key={`meta-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
+                ))}
+                {sentados.map((s) => (
+                  <CampanhaNoMapa key={`campanha-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);

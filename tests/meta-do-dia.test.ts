@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clienteDoRegistro, estadoDaMetaDoDia, lerEscritorio, montarMetaDoDia, motivoDoDia, respostasSemRetorno } from "@/lib/escritorio";
+import { aceitaRegistro, plataformaDoBoneco, statusDaCampanhaNoTexto, clienteDoRegistro, estadoDaMetaDoDia, lerEscritorio, montarMetaDoDia, motivoDoDia, respostasSemRetorno } from "@/lib/escritorio";
 import { criarBancoFalso } from "./apoio/banco-falso";
 import { CHAVE_SECRETA_NOVA } from "./apoio/chaves";
 
@@ -87,5 +87,49 @@ describe("meta do dia dos agentes da Aquisição", () => {
     const m = montarMetaDoDia("workana", 10, Array.from({ length: 5 }, (_, i) => ({ texto: `Proposta enviada: Workana — P${i}`, quando: h(1 + i * 0.1) })), AGORA);
     expect([m.estado, m.rodada, m.motivo]).toEqual(["parcial", null, null]);
     expect(montarMetaDoDia("workana", 10, [], AGORA).estado).toBe("aguardando");
+  });
+
+  it("Google Ads: status da campanha pelo registro que fala dela; pendência não conta", () => {
+    expect(statusDaCampanhaNoTexto("Ajuste feito: Google Ads — campanha montada e pausada (Exemplo)")).toBe("pausada");
+    expect(statusDaCampanhaNoTexto("Rodada automática: Google Ads — campanha ativa, R$ 30 gastos")).toBe("ativa");
+    expect(statusDaCampanhaNoTexto("Pendência Gustavo: Google Ads — sites no ar + saldo para ativar a campanha")).toBeNull();
+    expect(statusDaCampanhaNoTexto("Lead recebido: Google Ads — Evoluze")).toBeNull();
+  });
+
+  it("boneco com o nome do chat antigo do 99: plataforma 99Freelas e 'Agente 99 Freela' só até 30/12", () => {
+    const b = { sala: "Aquisição", nome: "99 freela, up work propostas", origens: ["99 freela", "up work propostas", "Agente 99 Freela"] };
+    expect(plataformaDoBoneco(b)).toBe("99Freelas");
+    expect(plataformaDoBoneco({ sala: "Aquisição", nome: "WORKANA AUTOMAÇÃO", origens: ["WORKANA AUTOMAÇÃO"] })).toBe("Workana");
+    expect(aceitaRegistro(b, "Agente 99 Freela", "Proposta enviada: 99Freelas — A", new Date("2026-12-30T22:00:00Z"))).toBe(true);
+    expect(aceitaRegistro(b, "Agente 99 Freela", "Proposta enviada: 99Freelas — A", new Date("2026-12-31T12:00:00Z"))).toBe(false);
+    expect(aceitaRegistro(b, "99 freela, up work propostas", "Proposta enviada: 99Freelas — A", new Date("2027-01-05T12:00:00Z"))).toBe(true);
+  });
+
+  it("leitura: chat antigo do 99 soma as propostas de 'Agente 99 Freela' de hoje; Google Ads fora da conta", async () => {
+    const p = (id: number, nome: string, origem: string) => ({ id, nome, sala: "Aquisição", mesa: null, bloco_id: null, origem, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, ordem: id, arquivado: false });
+    const r = (id: number, origem: string, texto: string, horas: number) => ({ id, sala_id: null, origem, bloco: "Evoluze", tipo: "resultado", texto, created_at: h(horas).toISOString() });
+    const banco = criarBancoFalso(CHAVE_SECRETA_NOVA, {
+      cerebro_participantes: { linhas: 2, registros: [p(10, "99 freela, up work propostas", "99 freela, up work propostas, Agente 99 Freela"), p(33, "Agente Google Ads", "Agente Google Ads")] },
+      cerebro_metas: { linhas: 1, registros: [{ id: 9, sala: "Aquisição", indicador: "meta_dia_99freela", valor_meta: 8, sentido: "minimo", periodo: "dia", ativa: true, subida_mensal: null, inicio: null, teto: null }] },
+      cerebro_registros: {
+        linhas: 5,
+        registros: [
+          r(1, "99 freela, up work propostas", "Proposta enviada: 99Freelas — A", 1),
+          r(2, "Agente 99 Freela", "Proposta enviada: 99Freelas — B", 2),
+          r(3, "Agente 99 Freela", "Proposta enviada: 99Freelas — C", 2.5),
+          r(4, "Agente Google Ads", "Ajuste feito: Google Ads — campanha montada e pausada", 3),
+          r(5, "Agente Google Ads", "Pendência Gustavo: Google Ads — saldo para ativar", 0.5),
+        ],
+      },
+    });
+    const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
+    if (!l.ok) throw new Error("leitura falhou");
+    const b99 = l.bonecos.find((x) => x.id === 10)!;
+    expect([b99.metaDoDia!.feito, b99.metaDoDia!.meta, b99.metaDoDia!.estado]).toEqual([3, 8, "nao"]);
+    const g = l.bonecos.find((x) => x.id === 33)!;
+    expect(g.metaDoDia).toBeUndefined();
+    expect(g.termometro!.google!.campanha!.estado).toBe("pausada");
+    expect(g.termometro!.google!.ultimaLeitura!.texto).toMatch(/^Pendência/);
+    expect(l.metasDoDia).toEqual({ batidas: 0, total: 1 });
   });
 });

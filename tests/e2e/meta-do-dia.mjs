@@ -19,6 +19,7 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       { ...base, id: 86, nome: "Agente 99 Freela", origem: "Agente 99 Freela", ordem: 86 },
       { ...base, id: 87, nome: "Agente LinkedIn Parceiros", origem: "Agente LinkedIn Parceiros", ordem: 87 },
       { ...base, id: 88, nome: "Agente Muse Instagram", origem: "Agente Muse Instagram", ordem: 88 },
+      { ...base, id: 89, nome: "Agente Google Ads", origem: "Agente Google Ads", ordem: 89 },
     );
     participantes.linhas = participantes.registros.length;
     const metas = tabelas.cerebro_metas;
@@ -38,6 +39,7 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       r(9521, "Agente LinkedIn Parceiros", "Convite enviado: LinkedIn — Pessoa 1", hoje(4)),
       r(9522, "Agente LinkedIn Parceiros", "Rodada automática: LinkedIn — 1 convite", hoje(3)),
       r(9531, "Agente Muse Instagram", "Abordagem enviada: Instagram — @perfil", hoje(2)),
+      r(9541, "Agente Google Ads", "Ajuste feito: Google Ads — campanha montada e pausada (Exemplo ilustrativo)", hoje(1)),
     ];
     const regs = tabelas.cerebro_registros;
     regs.registros = [...novos, ...regs.registros].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -55,6 +57,8 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       const pilula = async (id) => [await pagina.locator(`[data-meta-dia="${id}"]`).getAttribute("data-estado"), (await pagina.locator(`[data-meta-dia="${id}"]`).innerText()).trim()];
       const p = [await pilula(85), await pilula(86), await pilula(87), await pilula(88)];
       confere(`selo no boneco com feito/meta: verde, vermelho, amarelo e vermelho sem rodada (já tem registro hoje) (${largura}px)`, JSON.stringify(p) === JSON.stringify([["batida", "2/2"], ["nao", "! 1/5"], ["parcial", "1/2"], ["nao", "1/10"]]), JSON.stringify(p));
+      const campanha = pagina.locator('[data-campanha-boneco="89"]');
+      confere(`Google Ads: pílula "Pausada" e fora da conta da meta (${largura}px)`, (await campanha.innerText()).trim() === "Pausada" && (await pagina.locator('[data-meta-dia="89"]').count()) === 0);
       if (largura === 1280) {
         const sala = await pagina.locator('[data-sala-luz="Aquisição"]').boundingBox();
         await pagina.screenshot({ path: captura("e3-meta-dia-sala"), clip: { x: sala.x, y: sala.y, width: Math.min(sala.width, 1280 - sala.x), height: sala.height } });
@@ -85,6 +89,11 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       const am = pagina.locator('[data-painel-boneco="87"] [data-meta-dia-painel]');
       await am.waitFor();
       confere(`LinkedIn: "Parcial" e "sem motivo registrado" (${largura}px)`, (await am.locator(".pd-selo-dia").innerText()) === "Parcial" && (await am.locator("[data-motivo]").innerText()) === "Motivo: sem motivo registrado");
+      await pagina.keyboard.press("Escape");
+      await pagina.locator('.boneco[data-boneco="89"]').click();
+      const g = pagina.locator('[data-painel-boneco="89"]');
+      await g.locator("[data-campanha]").waitFor();
+      confere(`Google Ads: painel com "Campanha pausada" e a última leitura (${largura}px)`, (await g.locator(".pd-selo-campanha").innerText()) === "Campanha pausada" && /Última leitura: .*campanha montada e pausada/.test(await g.locator("[data-ultima-leitura]").innerText()));
       confere(`nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
       await contexto.close();
     }
