@@ -16,7 +16,7 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
     const base = { sala: "Aquisição", mesa: null, bloco_id: null, etapa: null, status: null, desempenho: null, motivo_desempenho: null, url_chat: null, salas_convidado: [], arquivado: false };
     participantes.registros.push(
       { ...base, id: 85, nome: "Workana (chat)", origem: "WORKANA AUTOMAÇÃO", ordem: 85 },
-      { ...base, id: 86, nome: "Agente 99 Freela", origem: "Agente 99 Freela", ordem: 86 },
+      { ...base, id: 86, nome: "Agente 99 Freela", origem: "Agente de Propostas", ordem: 86 },
       { ...base, id: 87, nome: "Agente LinkedIn Parceiros", origem: "Agente LinkedIn Parceiros", ordem: 87 },
       { ...base, id: 88, nome: "Agente Muse Instagram", origem: "Agente Muse Instagram", ordem: 88 },
       { ...base, id: 89, nome: "Agente Google Ads", origem: "Agente Google Ads", ordem: 89 },
@@ -33,9 +33,9 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       r(9503, "WORKANA AUTOMAÇÃO", "Rodada automática: Workana — 2 enviadas", hoje(8)),
       r(9504, "WORKANA AUTOMAÇÃO", "Rodada automática: Workana — 1 enviada", 24 + 1),
       r(9505, "WORKANA AUTOMAÇÃO", "Proposta enviada: Workana — Ontem", 24 + 2),
-      r(9511, "Agente 99 Freela", "Proposta respondida: 99Freelas — Landing X — pediu prazo", hoje(7)),
-      r(9512, "Agente 99 Freela", "Proposta enviada: 99Freelas — Site Y | PDF: sim", hoje(6)),
-      r(9513, "Agente 99 Freela", "Rodada automática: 99Freelas — 1 enviada. Problema: captcha no login", hoje(5)),
+      r(9511, "Agente de Propostas", "Proposta respondida: 99Freelas — Landing X — pediu prazo", hoje(7)),
+      r(9512, "Agente de Propostas", "Proposta enviada: 99Freelas — Site Y | PDF: sim", hoje(6)),
+      r(9513, "Agente de Propostas", "Rodada automática: 99Freelas — 1 enviada. Problema: captcha no login", hoje(5)),
       r(9521, "Agente LinkedIn Parceiros", "Convite enviado: LinkedIn — Pessoa 1", hoje(4)),
       r(9522, "Agente LinkedIn Parceiros", "Rodada automática: LinkedIn — 1 convite", hoje(3)),
       r(9531, "Agente Muse Instagram", "Abordagem enviada: Instagram — @perfil", hoje(2)),
@@ -56,7 +56,9 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       confere(`topo da sala: "Hoje: 1 de 4 agentes bateram a meta" (${largura}px)`, topo === "Hoje: 1 de 4 agentes bateram a meta", topo);
       const pilula = async (id) => [await pagina.locator(`[data-meta-dia="${id}"]`).getAttribute("data-estado"), (await pagina.locator(`[data-meta-dia="${id}"]`).innerText()).trim()];
       const p = [await pilula(85), await pilula(86), await pilula(87), await pilula(88)];
-      confere(`selo no boneco com feito/meta: verde, vermelho, amarelo e vermelho sem rodada (já tem registro hoje) (${largura}px)`, JSON.stringify(p) === JSON.stringify([["batida", "2/2"], ["nao", "! 1/5"], ["parcial", "1/2"], ["nao", "1/10"]]), JSON.stringify(p));
+      confere(`selo no boneco com feito/meta: verde, vermelho, amarelo e, sem linha de fechamento, azul "até agora" (${largura}px)`, JSON.stringify(p) === JSON.stringify([["batida", "2/2"], ["nao", "! 1/5"], ["parcial", "1/2"], ["andamento", "1/10 até agora"]]), JSON.stringify(p));
+      const azul = await pagina.locator('[data-meta-dia="88"]').evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).animationName]);
+      confere(`em andamento: azul com animação leve (${largura}px)`, azul[0] === "rgb(76, 141, 255)" && azul[1] === "meta-em-andamento", azul.join(" "));
       const campanha = pagina.locator('[data-campanha-boneco="89"]');
       confere(`Google Ads: pílula "Pausada" e fora da conta da meta (${largura}px)`, (await campanha.innerText()).trim() === "Pausada" && (await pagina.locator('[data-meta-dia="89"]').count()) === 0);
       if (largura === 1280) {
@@ -88,7 +90,14 @@ export const metaDoDia = async ({ navegador, placar, porta }) => {
       await pagina.locator('.boneco[data-boneco="87"]').click();
       const am = pagina.locator('[data-painel-boneco="87"] [data-meta-dia-painel]');
       await am.waitFor();
-      confere(`LinkedIn: "Parcial" e "sem motivo registrado" (${largura}px)`, (await am.locator(".pd-selo-dia").innerText()) === "Parcial" && (await am.locator("[data-motivo]").innerText()) === "Motivo: sem motivo registrado");
+      confere(`LinkedIn: "Parcial" e "motivo não informado pelo agente" (${largura}px)`, (await am.locator(".pd-selo-dia").innerText()) === "Parcial" && (await am.locator("[data-motivo]").innerText()) === "Motivo: motivo não informado pelo agente");
+      await pagina.keyboard.press("Escape");
+      await pagina.locator('.boneco[data-boneco="88"]').click();
+      const anda = pagina.locator('[data-painel-boneco="88"] [data-meta-dia-painel]');
+      await anda.waitFor();
+      const semana88 = await anda.locator(".pd-semana li").evaluateAll((l) => l.map((x) => x.getAttribute("data-estado")));
+      const corHoje88 = await anda.locator(".pd-semana li:last-child i").evaluate((el) => getComputedStyle(el).backgroundColor);
+      confere(`Instagram sem fechamento: "Em andamento", 1/10 até agora, sem motivo e bolinha de hoje azul (${largura}px)`, (await anda.locator(".pd-selo-dia").innerText()) === "Em andamento" && /1\/10\s+abordagens até agora/.test(await anda.locator(".pd-meta-dia-topo").innerText()) && (await anda.locator("[data-motivo]").count()) === 0 && semana88[6] === "andamento" && corHoje88 === "rgb(76, 141, 255)", `${semana88.join(",")} ${corHoje88}`);
       await pagina.keyboard.press("Escape");
       await pagina.locator('.boneco[data-boneco="89"]').click();
       const g = pagina.locator('[data-painel-boneco="89"]');

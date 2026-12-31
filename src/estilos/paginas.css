@@ -3187,6 +3187,25 @@ button.gs-nome {
 :is(.meta-dia-boneco, .pd-selo-dia, .pd-semana li)[data-estado="nao"] {
   --cor-dia: #e5484d;
 }
+:is(.meta-dia-boneco, .pd-selo-dia, .pd-semana li)[data-estado="andamento"] {
+  --cor-dia: #4c8dff;
+}
+/* em andamento: pulsa de leve até sair a linha de fechamento */
+:is(.meta-dia-boneco, .pd-selo-dia)[data-estado="andamento"],
+.pd-semana li[data-estado="andamento"] i {
+  animation: meta-em-andamento 2.4s ease-in-out infinite;
+}
+@keyframes meta-em-andamento {
+  50% {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.meta-dia-boneco, .pd-selo-dia)[data-estado="andamento"],
+  .pd-semana li[data-estado="andamento"] i {
+    animation: none;
+  }
+}
 .meta-dia-boneco {
   position: absolute;
   translate: 0 -50%;
@@ -3744,4 +3763,10 @@ button.gs-nome {
 }
 .barra-humor[data-sem-leitura] {
   opacity: 0.6;
+}
+
+/* o boneco do Leitor de WhatsApp: só desenho, o toque vai para o lugar reservado por cima */
+.boneco.boneco-leitor {
+  pointer-events: none;
+  cursor: default;
 }

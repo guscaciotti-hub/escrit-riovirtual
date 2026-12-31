@@ -432,7 +432,8 @@ export function agenteComMeta(b: { sala: string; nome: string; origens: readonly
   if (ehAgenteInstagram(b)) return "instagram";
   return null;
 }
-export type EstadoDaMetaDoDia = "aguardando" | "batida" | "parcial" | "nao";
+/** "andamento": hoje já há registro do agente, mas a linha de fechamento ("Rodada automática:") ainda não saiu. */
+export type EstadoDaMetaDoDia = "aguardando" | "andamento" | "batida" | "parcial" | "nao";
 export interface DiaDaMeta {
   /** "24/12" */
   dia: string;
@@ -447,7 +448,7 @@ export interface MetaDoDia {
   estado: EstadoDaMetaDoDia;
   /** Hora (HH:MM) da "Rodada automática:" mais nova de hoje; null sem rodada hoje. */
   rodada: string | null;
-  /** Fora do verde: o problema escrito na rodada de hoje ou num registro de hoje; null: sem motivo registrado. */
+  /** Parcial ou não bateu (só depois do fechamento): o motivo escrito na linha de fechamento; null: o agente não informou. */
   motivo: string | null;
   /** Clientes com "Proposta respondida:" hoje e sem "Mensagem enviada:" depois. */
   respostasSemRetorno: string[];
@@ -495,6 +496,15 @@ export function respostasSemRetorno(deHoje: readonly string[]): string[] {
   });
   return faltam;
 }
+/** O motivo escrito na linha de fechamento: o trecho depois do "|"; sem "|", depois de "Problema"/"Observação"; senão null. */
+export function motivoDaRodada(rodada: string): string | null {
+  const barra = rodada.indexOf("|");
+  if (barra >= 0) {
+    const depois = rodada.slice(barra + 1).trim();
+    return depois ? curtoDe(depois) : null;
+  }
+  return motivoDoDia(rodada, []);
+}
 /** "só 3 projetos que encaixam" na rodada: faltou oferta, não esforço (o trecho, ou null). */
 export function faltaDeProjetos(rodada: string | null): string | null {
   const m = rodada ? /\bs[oó]\s+\d+\s+projetos?\s+que\s+encaix\w*[^.;|\n]*/i.exec(rodada) : null;
@@ -509,6 +519,7 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     const d = dataIsoEmSaoPaulo(r.quando);
     porDia.set(d, [...(porDia.get(d) ?? []), r]);
   }
+  const hojeIso = dataIsoEmSaoPaulo(agora);
   const doDia = (iso: string) => {
     const lista = porDia.get(iso) ?? [];
     const rodadas = lista.filter((r) => ehRodadaAutomatica(r.texto));
@@ -517,10 +528,13 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     const poucos = faltaDeProjetos(ultimaRodada?.texto ?? null);
     // sai do cinza com o primeiro registro do dia da origem (não só com a "Rodada automática:")
     const estado = estadoDaMetaDoDia(feito, meta, lista.length > 0);
+    // hoje, antes da linha de fechamento: em andamento (nunca "não bateu" antes de fechar)
+    if (iso === hojeIso && lista.length > 0 && !ultimaRodada) return { lista, ultimaRodada, feito, poucos, estado: "andamento" as const };
     // a rodada diz "só X projetos que encaixam": amarelo com esse motivo, nunca vermelho
     return { lista, ultimaRodada, feito, poucos, estado: estado === "nao" && poucos ? ("parcial" as const) : estado };
   };
-  const hoje = doDia(dataIsoEmSaoPaulo(agora));
+  const hoje = doDia(hojeIso);
+  const fechamento = hoje.ultimaRodada?.texto ?? null;
   const textos = hoje.lista.map((r) => r.texto);
   return {
     agente,
@@ -529,7 +543,7 @@ export function montarMetaDoDia(agente: AgenteComMeta, meta: number, registros: 
     feito: hoje.feito,
     estado: hoje.estado,
     rodada: hoje.ultimaRodada ? formatarHora(hoje.ultimaRodada.quando) : null,
-    motivo: hoje.estado === "batida" ? null : (hoje.poucos ?? motivoDoDia(hoje.ultimaRodada?.texto ?? null, textos)),
+    motivo: (hoje.estado === "parcial" || hoje.estado === "nao") && fechamento ? (fechamento.includes("|") ? motivoDaRodada(fechamento) : (hoje.poucos ?? motivoDaRodada(fechamento))) : null,
     respostasSemRetorno: respostasSemRetorno(textos),
     acoes: hoje.lista.map((r) => ({ hora: formatarHora(r.quando), texto: r.texto })),
     semana: Array.from({ length: 7 }, (_, i) => {
@@ -1502,7 +1516,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   // o semáforo da Retenção compara os 14 últimos dias com os 14 anteriores
   const desde28 = new Date(agora.getTime() - 29 * DIA);
   const desdeGastos = [desdeVigia, dataIsoEmSaoPaulo(desde28)].sort()[0]!;
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel, mensagensDeHoje, ultimaMensagem] = await Promise.all([
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel, mensagensDeHoje, ultimaMensagem, saldosDoPainel] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -1538,6 +1552,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     // Leitor de WhatsApp: só a hora de chegada das mensagens de hoje e da mais nova (nunca o texto)
     lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", filtros: { criado_em: `gte.${dataIsoEmSaoPaulo(agora)}T00:00:00-03:00` }, order: "criado_em.desc", limit: LIMITE_DE_MENSAGENS_DE_HOJE }),
     lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", order: "criado_em.desc", limit: 1 }),
+    // Vigia de Gasto: o status de saldo que o painel grava (últimos dias; vale o mais novo de cada conta)
+    lerLinhas(acesso, "account_saldo_status", { select: "account_id,date,saldo_status,saldo_disponivel,recarga_sugerida", filtros: { date: `gte.${dataIsoEmSaoPaulo(agora, -3)}` }, order: "date.desc", limit: 1000 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -2054,7 +2070,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     const tetos = tetosDoPainel.ok ? tetosDoPainel.valor : [];
     const nomesDeClientes = new Map<string, string>();
     if (ativos.ok) for (const c of ativos.valor) if (typeof c.id === "string" && typeof c.nome === "string") nomesDeClientes.set(c.id, c.nome);
-    vigia = montarVigia({ contas: contasMeta.valor, gastos: gastosMeta.valor, sincronizadoEm: sincronizacoes.ok ? sincronizacoes.valor[0]?.finished_at : null, nomesDeClientes, tetos, hojeIso: dataIsoEmSaoPaulo(agora), agora, formatarDataHora });
+    vigia = montarVigia({ contas: contasMeta.valor, gastos: gastosMeta.valor, sincronizadoEm: sincronizacoes.ok ? sincronizacoes.valor[0]?.finished_at : null, nomesDeClientes, tetos, statusDeSaldo: saldosDoPainel.ok ? saldosDoPainel.valor : null, hojeIso: dataIsoEmSaoPaulo(agora), agora, formatarDataHora });
     if (!tetosDoPainel.ok) vigia.avisoDosTetos = "Não deu para ler o cadastro de tetos do painel: todos aparecem sem teto.";
   }
   // Leitor de WhatsApp: conexão, humor da última leitura e o sinal de cada cliente

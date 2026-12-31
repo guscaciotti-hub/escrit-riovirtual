@@ -216,8 +216,11 @@ export function montarSaude(e: EntradaDaSaude): { porCliente: Map<string, SaudeD
       else
         for (const v of e.vigia.contas) {
           if (v.clienteId !== cliente.id && !v.contasIds.some((id) => ids.includes(id))) continue;
-          if (v.cor === "vermelho") sinais.push({ cor: "vermelho", curto: "Vigia: gasto", texto: `Vigia de Gasto: ${v.motivos.filter((m) => !m.startsWith("saldo") && m !== "sem teto definido").join("; ")}` });
-          if (v.diasDeSaldo !== null && v.diasDeSaldo < 3) sinais.push({ cor: "amarelo", curto: "saldo acabando", texto: `saldo pré-pago acaba em ${v.diasDeSaldo < 1 ? "menos de 1 dia" : `${v.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} dias`}` });
+          const deGasto = v.motivos.filter((m) => !/^(sem saldo|saldo baixo)/i.test(m) && m !== "sem teto definido");
+          if (v.cor === "vermelho" && deGasto.length) sinais.push({ cor: "vermelho", curto: "Vigia: gasto", texto: `Vigia de Gasto: ${deGasto.join("; ")}` });
+          const doSaldo = v.motivos.filter((m) => /^(sem saldo|saldo baixo)/i.test(m)).join("; ");
+          if (v.saldoStatus === "esgotado") sinais.push({ cor: "vermelho", curto: "sem saldo", texto: `Vigia de Gasto: ${doSaldo}` });
+          else if (v.saldoStatus === "baixo") sinais.push({ cor: "amarelo", curto: "saldo baixo", texto: `Vigia de Gasto: ${doSaldo}` });
         }
     }
 

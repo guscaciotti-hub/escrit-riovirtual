@@ -96,7 +96,41 @@ describe("Vigia de Gasto", () => {
     expect(v.semGastoSincronizado).toEqual(["Escola Exemplo"]);
   });
 
-  it("amarelo: saldo pré-pago para menos de 3 dias; cinza sem teto; desatualizado após 24 h", () => {
+  it("saldo pelo status do painel: esgotado vermelho, baixo amarelo, com a recarga; o gasto de 7 dias não conta", () => {
+    const contas = [
+      { id: "a", meta_account_id: "111", nome: "Conta A", cliente_id: "cli-1", card_label: "Saldo disponível (R$0,00 BRL)" },
+      { id: "b", meta_account_id: "222", nome: "Conta B", cliente_id: "cli-2", card_label: "Saldo disponível (R$40,00 BRL)" },
+      { id: "c", meta_account_id: "333", nome: "Conta Sem Cliente", card_label: "VISA *3" },
+      { id: "d", meta_account_id: "444", nome: "Conta Ok", card_label: "VISA *4" },
+    ];
+    // a conta A está sem saldo e parou de gastar: mesmo sem gasto recente, aparece
+    const gastos = [...dias("b", 1, 29, () => 100), ...dias("c", 1, 29, () => 100), ...dias("d", 1, 29, () => 100)];
+    const statusDeSaldo = [
+      { account_id: "a", date: "2026-12-30", saldo_status: "esgotado", saldo_disponivel: 0, recarga_sugerida: 700 },
+      { account_id: "a", date: "2026-12-29", saldo_status: "ok", saldo_disponivel: 300, recarga_sugerida: 0 },
+      { account_id: "b", date: "2026-12-30", saldo_status: "baixo", saldo_disponivel: 40, recarga_sugerida: 660 },
+      { account_id: "c", date: "2026-12-30", saldo_status: "esgotado", saldo_disponivel: 0, recarga_sugerida: 350 },
+      { account_id: "d", date: "2026-12-30", saldo_status: "ok", saldo_disponivel: 900, recarga_sugerida: 0 },
+    ];
+    const v = montarVigia({ contas, gastos, sincronizadoEm: "2026-12-30T10:00:00Z", nomesDeClientes: new Map([["cli-1", "Cliente Exemplo"], ["cli-2", "Loja Exemplo"]]), tetos: [], statusDeSaldo, hojeIso: HOJE, agora: AGORA, formatarDataHora: fmt });
+    const por = Object.fromEntries(v.contas.map((c) => [c.conta, c]));
+    expect([por["cli-1"]!.cor, por["cli-1"]!.saldoStatus, por["cli-1"]!.recarga, por["cli-1"]!.motivos[0]]).toEqual(["vermelho", "esgotado", 700, "Sem saldo — recarregar R$ 700,00"]);
+    expect([por["cli-2"]!.cor, por["cli-2"]!.saldoStatus, por["cli-2"]!.motivos[0]]).toEqual(["amarelo", "baixo", "Saldo baixo — recarregar R$ 660,00"]);
+    expect([por["conta:333"]!.cor, por["conta:333"]!.motivos[0]]).toEqual(["vermelho", "Sem saldo — recarregar R$ 350,00"]);
+    expect([por["conta:444"]!.cor, por["conta:444"]!.recarga]).toEqual(["cinza", null]);
+    expect(v.avisoDoSaldo).toBeUndefined();
+  });
+
+  it("sem o status do painel: nenhum alerta de saldo e um aviso", () => {
+    const contas = [{ id: "a", meta_account_id: "111", nome: "Conta A", cliente_id: "cli-1", card_label: "Saldo disponível (R$10,00 BRL)" }];
+    const base = { contas, gastos: dias("a", 1, 29, () => 100), sincronizadoEm: "2026-12-30T10:00:00Z", nomesDeClientes: new Map([["cli-1", "Cliente Exemplo"]]), tetos: [], hojeIso: HOJE, agora: AGORA, formatarDataHora: fmt };
+    const vazio = montarVigia({ ...base, statusDeSaldo: [] });
+    expect([vazio.contas[0]!.cor, vazio.contas[0]!.saldoStatus, vazio.contas[0]!.saldo]).toEqual(["cinza", null, 10]);
+    expect(vazio.avisoDoSaldo).toMatch(/ainda não gravou/);
+    expect(montarVigia({ ...base, statusDeSaldo: null }).avisoDoSaldo).toMatch(/Não deu para ler/);
+  });
+
+  it("cinza sem teto; desatualizado após 24 h", () => {
     const v = montar(
       [
         { id: "a", meta_account_id: "111", nome: "Conta A", cliente_id: "cli-1", card_label: "Saldo disponível (R$250,00 BRL)" },
@@ -106,7 +140,7 @@ describe("Vigia de Gasto", () => {
       [["cli-1", "total", 9000]],
       "2026-12-29T09:00:00Z",
     );
-    expect(v.contas.map((c) => [c.conta, c.cor, c.diasDeSaldo])).toEqual([["cli-1", "amarelo", 2.5], ["conta:222", "cinza", 9]]);
+    expect(v.contas.map((c) => [c.conta, c.cor, c.saldo])).toEqual([["conta:222", "cinza", 900], ["cli-1", "verde", 250]]);
     expect(v.desatualizado).toBe(true);
     expect(v.dadosAte).toBe("29/12");
   });

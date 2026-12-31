@@ -533,7 +533,7 @@ function PainelDoGoogle({ d }: { d: DesempenhoGoogle }) {
   );
 }
 
-const COR_DO_VIGIA = { vermelho: "Estourando teto", amarelo: "Saldo acabando", cinza: "Sem teto definido", verde: "Dentro" } as const;
+const COR_DO_VIGIA = { vermelho: "Estourando teto", amarelo: "Saldo baixo", cinza: "Sem teto definido", verde: "Dentro" } as const;
 const reaisDoVigia = (v: number | null) => (v === null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 
 /** Vigia de Gasto: quantas contas em cada cor, a última sincronização e a lista por cliente. Só mostra. */
@@ -563,8 +563,13 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
         </p>
       )}
       <p className="pd-motivo">
-        Teto: o cadastro do painel de tráfego, por plataforma e o total geral de cada cliente. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O gasto do Google ainda não chega ao banco: o teto dele aparece, mas não dá para comparar, e o total soma só a Meta.
+        Teto: o cadastro do painel de tráfego, por plataforma e o total geral de cada cliente. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O gasto do Google ainda não chega ao banco: o teto dele aparece, mas não dá para comparar, e o total soma só a Meta. Saldo: o status que o painel grava em cada sincronização (sem saldo ou saldo baixo para o orçamento diário), com a recarga sugerida.
       </p>
+      {v.avisoDoSaldo && (
+        <p className="pd-motivo" data-vigia-aviso-saldo>
+          {v.avisoDoSaldo}
+        </p>
+      )}
       {v.avisoDosTetos && (
         <p className="pd-aviso" role="alert" data-vigia-aviso-tetos>
           {v.avisoDosTetos}
@@ -574,7 +579,7 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
         {v.contas.map((c) => (
           <li key={c.conta} data-vigia-conta={c.conta} data-cor={c.cor}>
             <p className="pd-vigia-topo">
-              <span className="pd-selo-vigia">{COR_DO_VIGIA[c.cor]}</span> <strong>{c.nome}</strong>
+              <span className="pd-selo-vigia" data-vigia-selo>{c.saldoStatus === "esgotado" && c.cor === "vermelho" ? "Sem saldo" : COR_DO_VIGIA[c.cor]}</span> <strong>{c.nome}</strong>
             </p>
             <table className="pd-vigia-tabela" data-vigia-plataformas>
               <thead>
@@ -604,7 +609,7 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
             </table>
             <dl>
               <div><dt>Saldo</dt><dd>{c.saldo === null ? "cartão" : reaisDoVigia(c.saldo)}</dd></div>
-              <div><dt>Dias de saldo</dt><dd>{c.diasDeSaldo === null ? "—" : c.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</dd></div>
+              <div><dt>Recarregar</dt><dd data-vigia-recarga>{c.recarga === null ? "—" : reaisDoVigia(c.recarga)}</dd></div>
             </dl>
             {c.motivos.length > 0 && <p className="pd-motivo">{c.motivos.join(" · ")}</p>}
           </li>
@@ -619,7 +624,7 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
   );
 }
 
-const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
+const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", andamento: "Em andamento", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
 
 /** A meta do dia do agente: selo, feito/meta, motivo, resposta sem retorno, as ações de hoje e os 7 dias. */
 function MetaDoDiaNoPainel({ m }: { m: MetaDoDia }) {
@@ -632,11 +637,11 @@ function MetaDoDiaNoPainel({ m }: { m: MetaDoDia }) {
         <strong data-feito-meta>
           {m.feito}/{m.meta}
         </strong>{" "}
-        <span>{m.unidade} hoje</span>
+        <span>{m.unidade} {m.estado === "andamento" ? "até agora" : "hoje"}</span>
       </p>
-      {m.estado !== "batida" && (m.estado !== "aguardando" || m.motivo) && (
+      {(m.estado === "parcial" || m.estado === "nao") && (
         <p className="pd-motivo" data-motivo>
-          Motivo: {m.motivo ?? "sem motivo registrado"}
+          Motivo: {m.motivo ?? "motivo não informado pelo agente"}
         </p>
       )}
       {m.respostasSemRetorno.length > 0 && (

@@ -83,10 +83,27 @@ describe("meta do dia dos agentes da Aquisição", () => {
     expect(cheio.estado).toBe("batida");
   });
 
-  it("sai do cinza com o primeiro registro do dia, sem esperar a rodada (5/10 = amarelo)", () => {
-    const m = montarMetaDoDia("workana", 10, Array.from({ length: 5 }, (_, i) => ({ texto: `Proposta enviada: Workana — P${i}`, quando: h(1 + i * 0.1) })), AGORA);
-    expect([m.estado, m.rodada, m.motivo]).toEqual(["parcial", null, null]);
+  it("antes da linha de fechamento: em andamento, nunca 'não bateu'; aguardando só sem nenhum registro", () => {
+    const propostas = (n: number) => Array.from({ length: n }, (_, i) => ({ texto: `Proposta enviada: Workana — P${i}`, quando: h(1 + i * 0.1) }));
+    const m = montarMetaDoDia("workana", 10, propostas(1), AGORA);
+    expect([m.estado, m.feito, m.rodada, m.motivo]).toEqual(["andamento", 1, null, null]);
+    expect(m.semana.at(-1)!.estado).toBe("andamento");
+    expect(montarMetaDoDia("workana", 10, propostas(10), AGORA).estado).toBe("andamento");
     expect(montarMetaDoDia("workana", 10, [], AGORA).estado).toBe("aguardando");
+  });
+
+  it("depois do fechamento: selo pelo feito e motivo do trecho depois do '|'; sem motivo, null", () => {
+    const r = (texto: string, horas: number) => ({ texto, quando: h(horas) });
+    const p = r("Proposta enviada: Workana — A", 2);
+    const comBarra = montarMetaDoDia("workana", 10, [p, r("Rodada automática: Workana — 1 enviada | captcha no login; Problema: outro", 1)], AGORA);
+    expect([comBarra.estado, comBarra.motivo, comBarra.semana.at(-1)!.estado]).toEqual(["nao", "captcha no login; Problema: outro", "nao"]);
+    const semMotivo = montarMetaDoDia("workana", 2, [p, r("Rodada automática: Workana — 1 enviada", 1)], AGORA);
+    expect([semMotivo.estado, semMotivo.motivo]).toEqual(["parcial", null]);
+    const barraVazia = montarMetaDoDia("workana", 10, [p, r("Rodada automática: Workana — 1 enviada |", 1)], AGORA);
+    expect(barraVazia.motivo).toBeNull();
+    // registros de outros dias não viram motivo
+    const outros = montarMetaDoDia("workana", 10, [p, r("Proposta enviada: Workana — B | PDF: não", 1.5), r("Rodada automática: Workana — 2 enviadas", 1)], AGORA);
+    expect(outros.motivo).toBeNull();
   });
 
   it("Google Ads: status da campanha pelo registro que fala dela; pendência não conta", () => {
@@ -125,7 +142,7 @@ describe("meta do dia dos agentes da Aquisição", () => {
     const l = await lerEscritorio({ url: "https://projeto-de-teste.supabase.co", chave: CHAVE_SECRETA_NOVA, buscar: banco.buscar }, AGORA);
     if (!l.ok) throw new Error("leitura falhou");
     const b99 = l.bonecos.find((x) => x.id === 10)!;
-    expect([b99.metaDoDia!.feito, b99.metaDoDia!.meta, b99.metaDoDia!.estado]).toEqual([3, 8, "nao"]);
+    expect([b99.metaDoDia!.feito, b99.metaDoDia!.meta, b99.metaDoDia!.estado]).toEqual([3, 8, "andamento"]);
     const g = l.bonecos.find((x) => x.id === 33)!;
     expect(g.metaDoDia).toBeUndefined();
     expect(g.termometro!.google!.campanha!.estado).toBe("pausada");

@@ -223,7 +223,7 @@ function desenhar(telas: (HTMLCanvasElement | null)[], planta: Planta, imagens: 
 /** Até 12 letras: o resto vira "…" (o nome inteiro fica no painel e no aviso do mouse). */
 export const nomeCurto = (nome: string) => (nome.length > 12 ? `${nome.slice(0, 11).trimEnd()}…` : nome);
 
-const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
+const NOME_DO_ESTADO_DO_DIA = { aguardando: "Aguardando roda", andamento: "Em andamento", batida: "Meta batida", parcial: "Parcial", nao: "Não bateu" } as const;
 
 /** Ao lado do agente da Aquisição com meta do dia: o feito/meta na cor do selo (cinza, verde, amarelo ou vermelho). */
 function MetaDoDiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
@@ -234,11 +234,12 @@ function MetaDoDiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; 
       className="meta-dia-boneco"
       data-meta-dia={s.boneco.id}
       data-estado={m.estado}
-      title={`${NOME_DO_ESTADO_DO_DIA[m.estado]} · ${m.feito}/${m.meta} ${m.unidade}`}
+      title={`${NOME_DO_ESTADO_DO_DIA[m.estado]} · ${m.feito}/${m.meta} ${m.unidade}${m.estado === "andamento" ? " até agora" : ""}`}
       style={{ left: pct(s.lugar.x + T * 1.02, largura), top: pct(s.lugar.y + T * 0.85, altura) }}
     >
       {m.respostasSemRetorno.length ? "! " : ""}
       {m.feito}/{m.meta}
+      {m.estado === "andamento" ? " até agora" : ""}
     </span>
   );
 }
@@ -735,6 +736,17 @@ export function Mapa({
                 {sentados.map((s) => (
                   <CampanhaNoMapa key={`campanha-${chaveDe(s)}`} s={s} largura={LARGURA} altura={ALTURA} />
                 ))}
+                {reservado && (
+                  // o boneco do Leitor de WhatsApp sentado na mesa dele (só desenho: o toque vai para o botão do lugar)
+                  <span
+                    className="boneco boneco-leitor"
+                    data-boneco-leitor
+                    aria-hidden="true"
+                    style={{ left: pct(reservado.x, LARGURA), top: pct(reservado.y, ALTURA), width: pct(T, LARGURA), height: pct(2 * T, ALTURA), "--linha": linhasDaFolha < 2 ? 0 : 1 + (7 % (linhasDaFolha - 1)), "--linhas": Math.max(linhasDaFolha, 1), "--coluna": reservado.olhaParaCima ? 1 : 0, "--atraso": "-1.4s" } as CSSProperties}
+                  >
+                    <span className="boneco-corpo" />
+                  </span>
+                )}
                 {reservado && (
                   <button
                     type="button"

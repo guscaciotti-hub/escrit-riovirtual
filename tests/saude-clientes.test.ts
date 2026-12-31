@@ -86,15 +86,19 @@ describe("semáforo de saúde dos clientes", () => {
     expect(porCliente.get(B)!.sinais.find((s) => s.curto === "sem relatório")!.texto).toMatch(/04\/12/);
   });
 
-  it("Vigia de Gasto: vermelho vira vermelho; saldo acabando vira amarelo", () => {
+  it("Vigia de Gasto: gasto vermelho vira vermelho; saldo baixo do painel vira amarelo; sem saldo vira vermelho", () => {
     const m = [...linhas("conta-a", 0, 27, 5), ...linhas("conta-b", 0, 27, 5)];
-    const conta = (contaId: string, cor: "vermelho" | "verde", diasDeSaldo: number | null) => ({ conta: contaId, clienteId: null, contasIds: [contaId], nome: contaId, cor, motivos: cor === "vermelho" ? ["projeção Meta passa do teto Meta"] : [], plataformas: [], gastoMes: 0, projecao: 0, teto: 1, ontem: 0, mediaAnterior: 0, ritmo7: 0, saldo: null, diasDeSaldo });
-    const vigia: VigiaDeGasto = { contas: [conta("conta-a", "vermelho", null), conta("conta-b", "verde", 1.5)], porCor: { vermelho: 1, amarelo: 0, cinza: 0, verde: 1 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null, semGastoSincronizado: [] };
+    const conta = (contaId: string, cor: "vermelho" | "amarelo", saldoStatus: "baixo" | null, motivos: string[]) => ({ conta: contaId, clienteId: null, contasIds: [contaId], nome: contaId, cor, motivos, plataformas: [], gastoMes: 0, projecao: 0, teto: 1, ontem: 0, mediaAnterior: 0, ritmo7: 0, saldo: null, saldoStatus, recarga: saldoStatus ? 500 : null });
+    const vigia: VigiaDeGasto = { contas: [conta("conta-a", "vermelho", null, ["projeção Meta passa do teto Meta"]), conta("conta-b", "amarelo", "baixo", ["Saldo baixo — recarregar R$ 500,00"])], porCor: { vermelho: 1, amarelo: 0, cinza: 0, verde: 1 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null, semGastoSincronizado: [] };
     const { porCliente } = montarSaude(entrada({ metricas: m, vigia }));
     expect(porCliente.get(A)!.cor).toBe("vermelho");
     expect(porCliente.get(A)!.sinais[0]!.texto).toMatch(/passa do teto/);
     expect(porCliente.get(B)!.cor).toBe("amarelo");
-    expect(porCliente.get(B)!.motivo).toBe("saldo acabando");
+    expect(porCliente.get(B)!.motivo).toBe("saldo baixo");
+    expect(porCliente.get(B)!.sinais[0]!.texto).toMatch(/recarregar R\$ 500,00/);
+    const semSaldo: VigiaDeGasto = { ...vigia, contas: [{ ...conta("conta-b", "vermelho", null, ["Sem saldo — recarregar R$ 700,00"]), saldoStatus: "esgotado", recarga: 700 }] };
+    const r = montarSaude(entrada({ metricas: m, vigia: semSaldo })).porCliente.get(B)!;
+    expect([r.cor, r.motivo, r.sinais.some((s) => s.curto === "Vigia: gasto")]).toEqual(["vermelho", "sem saldo", false]);
   });
 
   it("a marcação manual vale acima do automático e conta no MRR em risco", () => {
