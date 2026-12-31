@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
 import type { StatusDaConexao } from "@/lib/status-whatsapp";
 import type { FinanceiroDoMes } from "@/lib/financeiro";
+import type { VisaoDaDirecao } from "@/lib/visao-direcao";
 import type { HumorDoCliente, LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
 import { dinheiroCurto, ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
@@ -415,6 +416,50 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbri
   );
 }
 
+const NOME_DA_COR_DA_VISAO = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho" } as const;
+const SIGLA_DA_AREA = { Aquisição: "Aquisição", Retenção: "Retenção", Financeiro: "Financeiro", Operação: "Operação" } as const;
+
+/** Ao lado do boneco Direção: a bolinha do HUMOR da Visão da Direção mais recente. */
+function HumorDaDirecao({ s, v, largura, altura, aoAbrir }: { s: Sentado; v: VisaoDaDirecao; largura: number; altura: number; aoAbrir?: () => void }) {
+  const nome = v.humor ? NOME_DA_COR_DA_VISAO[v.humor] : "sem humor";
+  return (
+    <button
+      type="button"
+      className="humor-direcao"
+      data-humor-direcao={v.humor ?? "sem"}
+      data-desatualizada={v.desatualizada || undefined}
+      title={`Humor da Direção (${v.data}): ${nome}${v.frase ? ` — ${v.frase}` : ""}${v.desatualizada ? " · visão desatualizada" : ""}`}
+      aria-label={`Humor da Direção: ${nome}. Abrir a Visão da Direção`}
+      onClick={(e) => (e.stopPropagation(), aoAbrir?.())}
+      style={{ left: pct(s.lugar.x + T * 1.02, largura), top: pct(s.lugar.y + T * 0.85, altura) }}
+    />
+  );
+}
+
+/** A placa da sala Direção: as 4 áreas da Visão da Direção em bolinhas (e "visão desatualizada"). */
+function PlacaDaVisao({ sala, v, largura, altura, aoAbrir }: { sala: Planta["salas"][number]; v: VisaoDaDirecao; largura: number; altura: number; aoAbrir?: () => void }) {
+  return (
+    <button
+      type="button"
+      className="placa-visao"
+      data-placa-visao
+      data-desatualizada={v.desatualizada || undefined}
+      aria-label={`Visão da Direção de ${v.data}: ${v.areas.map((a) => `${a.area} ${a.cor ? NOME_DA_COR_DA_VISAO[a.cor] : "sem cor"}`).join(", ")}${v.desatualizada ? ". Visão desatualizada" : ""}. Abrir o detalhe`}
+      title={`Visão da Direção ${v.data}`}
+      onClick={(e) => (e.stopPropagation(), aoAbrir?.())}
+      style={{ left: pct(sala.x + T * 0.45, largura), top: pct(sala.y + sala.altura - T * 1.05, altura) }}
+    >
+      {v.areas.map((a) => (
+        <span key={a.area} data-area-visao={a.area} data-cor={a.cor ?? "sem"}>
+          <i aria-hidden="true" />
+          {SIGLA_DA_AREA[a.area]}
+        </span>
+      ))}
+      {v.desatualizada && <small data-visao-desatualizada>visão desatualizada</small>}
+    </button>
+  );
+}
+
 const NOME_DA_COR_FINANCEIRA = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
 /** A placa de saúde financeira, no canto de baixo à esquerda da sala Financeiro: 4 linhas e a bolinha. */
@@ -462,6 +507,8 @@ export function Mapa({
   aoAbrirPainel,
   financeiro,
   aoAbrirFinanceiro,
+  visaoDaDirecao,
+  aoAbrirVisao,
   clientes = [],
   lugaresDeClientes = 0,
   faixasDeClientes = [],
@@ -521,6 +568,9 @@ export function Mapa({
   /** Sala Financeiro: a placa de saúde financeira do mês (tocar abre o detalhe). */
   financeiro?: (FinanceiroDoMes & { mrr: number | null }) | null;
   aoAbrirFinanceiro?: () => void;
+  /** Sala Direção: a Visão da Direção mais recente (tocar abre o detalhe). */
+  visaoDaDirecao?: VisaoDaDirecao | null;
+  aoAbrirVisao?: () => void;
 }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
@@ -892,6 +942,15 @@ export function Mapa({
                   style={{ left: pct(planta.reuniao.mesa.x, LARGURA), top: pct(planta.reuniao.mesa.y, ALTURA), width: pct(planta.reuniao.mesa.largura, LARGURA), height: pct(planta.reuniao.mesa.altura, ALTURA) }}
                 />
               )}
+              {visaoDaDirecao &&
+                (() => {
+                  const s = sentados.find((x) => !x.convidado && x.boneco.sala === "Direção");
+                  return s ? <HumorDaDirecao key="humor-direcao" s={s} v={visaoDaDirecao} largura={LARGURA} altura={ALTURA} aoAbrir={aoAbrirVisao} /> : null;
+                })()}
+              {visaoDaDirecao &&
+                planta.salas
+                  .filter((s) => s.sala === "Direção")
+                  .map((s) => <PlacaDaVisao key="placa-visao" sala={s} v={visaoDaDirecao} largura={LARGURA} altura={ALTURA} aoAbrir={aoAbrirVisao} />)}
               {financeiro &&
                 planta.salas
                   .filter((s) => s.sala === "Financeiro")

@@ -33,6 +33,7 @@ import { painelAquisicao } from "./painel-aquisicao.mjs";
 import { metaDoDia } from "./meta-do-dia.mjs";
 import { vigiaGasto } from "./vigia-gasto.mjs";
 import { placaFinanceira } from "./placa-financeira.mjs";
+import { visaoDirecao } from "./visao-direcao.mjs";
 import { saudeClientes } from "./saude-clientes.mjs";
 
 const PARTES = {
@@ -68,6 +69,7 @@ const PARTES = {
   "meta-do-dia": metaDoDia,
   "vigia-gasto": vigiaGasto,
   "placa-financeira": placaFinanceira,
+  "visao-direcao": visaoDirecao,
   "saude-clientes": saudeClientes,
 };
 const PRIMEIRA_PORTA = 4310;

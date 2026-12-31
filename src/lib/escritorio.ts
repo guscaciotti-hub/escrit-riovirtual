@@ -6,6 +6,7 @@
  */
 import { lerStatusDaConexao, type LeituraDoStatus } from "./status-whatsapp.ts";
 import { lerFinanceiroDoMes, type FinanceiroDoMes } from "./financeiro.ts";
+import { visaoMaisRecente, type VisaoDaDirecao } from "./visao-direcao.ts";
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
 import { humorDosClientes, montarLeitor, type HumorDoCliente, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, type VigiaDeGasto } from "./vigia-gasto.ts";
@@ -1187,6 +1188,8 @@ export type LeituraEscritorio =
       statusDoWhatsapp?: LeituraDoStatus;
       /** Sala Financeiro: a placa de saúde financeira do mês, com o MRR ativo. */
       financeiro?: FinanceiroDoMes & { mrr: number | null };
+      /** Sala Direção: a "Visão da Direção" mais recente (null: nenhuma ainda). */
+      visaoDaDirecao?: VisaoDaDirecao | null;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -2114,5 +2117,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   for (const c of clientes) c.humor = humores.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, visaoDaDirecao: visaoMaisRecente(registrosDoLeitor, dataIsoEmSaoPaulo(agora), (d) => dataIsoEmSaoPaulo(d)), financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
 }

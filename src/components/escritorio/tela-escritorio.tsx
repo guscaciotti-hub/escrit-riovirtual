@@ -18,8 +18,9 @@ import { moverCliente } from "@/server/escritorio-acoes";
 import { PainelDaReuniao } from "./reuniao";
 import { PainelDaAquisicao } from "./painel-aquisicao";
 import { PainelFinanceiro } from "./painel-financeiro";
+import { PainelDaVisao } from "./painel-visao";
 
-type Aberto = { tipo: "cliente"; id: string } | { tipo: "reservado"; nome: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "aquisicao" } | { tipo: "financeiro" } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string; doPainelDaSala?: boolean } | null;
+type Aberto = { tipo: "cliente"; id: string } | { tipo: "reservado"; nome: string } | { tipo: "geral" } | { tipo: "reuniao" } | { tipo: "sala"; sala: string } | { tipo: "aquisicao" } | { tipo: "financeiro" } | { tipo: "visao" } | { tipo: "boneco"; id: number; doGeral: boolean; daSala?: string; doPainelDaSala?: boolean } | null;
 
 /** O andar compacto embaixo da Clientes: as salas de trabalho do Projetos (a Reunião fica só na aba Projetos). */
 const ANDAR_COMPACTO = [["Conteúdo", "Incubadora", "Tecnologia"]];
@@ -126,7 +127,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             </div>
           )}
         </div>
-        <Mapa andar={andar} leitor={leitura.leitorDeWhatsApp} conexaoDoLeitor={conexaoDoLeitor} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} financeiro={leitura.financeiro ?? null} aoAbrirFinanceiro={() => setAberto({ tipo: "financeiro" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <Mapa andar={andar} leitor={leitura.leitorDeWhatsApp} conexaoDoLeitor={conexaoDoLeitor} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} financeiro={leitura.financeiro ?? null} aoAbrirFinanceiro={() => setAberto({ tipo: "financeiro" })} visaoDaDirecao={leitura.visaoDaDirecao ?? null} aoAbrirVisao={() => setAberto({ tipo: "visao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         {avisoDaCadeira && (
           <p className="mapa-aviso-cadeira" role="alert">
             Não deu para trocar o cliente de cadeira: {avisoDaCadeira}
@@ -141,7 +142,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             <Mapa compacto andar="projetos" fileirasFixas={ANDAR_COMPACTO} colunasDoAndar={colunasDeCima || undefined} bonecos={leitura.bonecos} ligacoes={[]} placas={leitura.placas} aoTocar={tocar} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} escolhido={aberto?.tipo === "boneco" ? aberto.id : null} />
           </section>
         )}
-        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || aberto?.tipo === "aquisicao" || aberto?.tipo === "financeiro" || aberto?.tipo === "reservado" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
+        <aside className={aberto?.tipo === "geral" || aberto?.tipo === "reuniao" || aberto?.tipo === "sala" || aberto?.tipo === "aquisicao" || aberto?.tipo === "financeiro" || aberto?.tipo === "visao" || aberto?.tipo === "reservado" || boneco || cliente ? "escritorio-lateral aberto" : "escritorio-lateral"} aria-label="Painel do escritório">
           {aberto?.tipo === "geral" && (
             <PainelGeral bonecos={leitura.bonecos} blocos={leitura.blocos} semDono={leitura.semDono} metas={leitura.metas} aoFechar={() => setAberto(null)} aoAbrir={(b) => setAberto({ tipo: "boneco", id: b.id, doGeral: true })} />
           )}
@@ -167,6 +168,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
               aoGerenciar={() => setAberto({ tipo: "sala", sala: "Aquisição" })}
             />
           )}
+          {aberto?.tipo === "visao" && leitura.visaoDaDirecao && <PainelDaVisao v={leitura.visaoDaDirecao} aoFechar={() => setAberto(null)} />}
           {aberto?.tipo === "financeiro" && leitura.financeiro && <PainelFinanceiro f={leitura.financeiro} lidoEmHora={leitura.lidoEmHora} aoFechar={() => setAberto(null)} />}
           {aberto?.tipo === "reservado" && <FichaDoLeitor nome={aberto.nome} leitor={leitura.leitorDeWhatsApp} aoFechar={() => setAberto(null)} />}
           {cliente && <PainelDoCliente key={cliente.id} cliente={cliente} aoFechar={() => setAberto(null)} />}

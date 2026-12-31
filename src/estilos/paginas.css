@@ -3899,3 +3899,127 @@ button.gs-nome {
 .pf-lista li[data-paga] {
   opacity: 0.75;
 }
+
+/* sala Direção: bolinha do humor no boneco e placa das 4 áreas */
+.humor-direcao {
+  position: absolute;
+  z-index: 6;
+  translate: 0 -50%;
+  width: clamp(7px, 0.6cqw, 12px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cor-visao, #8a93a3);
+  box-shadow: 0 0 0 1.5px rgb(10 11 15 / 80%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.humor-direcao[data-desatualizada] {
+  opacity: 0.55;
+}
+.placa-visao {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15em 0.6em;
+  translate: 0 -100%;
+  padding: 0.25em 0.45em;
+  border: 1px solid rgb(244 246 250 / 18%);
+  border-radius: 4px;
+  background: rgb(10 11 15 / 86%);
+  color: #e6eaf0;
+  font: 600 clamp(6.5px, 0.5cqw, 11px) / 1.25 var(--fonte-texto);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.placa-visao:hover,
+.placa-visao:focus-visible,
+.humor-direcao:hover,
+.humor-direcao:focus-visible {
+  outline: 2px solid var(--color-ciano);
+  outline-offset: 1px;
+}
+.placa-visao span {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.placa-visao i,
+.pv-bolinha {
+  flex: none;
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  background: var(--cor-visao, #8a93a3);
+}
+.placa-visao small {
+  grid-column: 1 / -1;
+  color: #9aa5b4;
+  font-weight: 500;
+}
+.placa-visao[data-desatualizada] span {
+  opacity: 0.55;
+}
+[data-humor-direcao="verde"],
+.placa-visao [data-cor="verde"],
+.pv-bolinha[data-cor="verde"] {
+  --cor-visao: #30a46c;
+}
+[data-humor-direcao="amarelo"],
+.placa-visao [data-cor="amarelo"],
+.pv-bolinha[data-cor="amarelo"] {
+  --cor-visao: #e5b220;
+}
+[data-humor-direcao="vermelho"],
+.placa-visao [data-cor="vermelho"],
+.pv-bolinha[data-cor="vermelho"] {
+  --cor-visao: #e5484d;
+}
+.pv-humor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4em;
+}
+.pv-humor .pv-bolinha,
+.pv-areas .pv-bolinha {
+  width: 12px;
+  height: 12px;
+  align-self: center;
+}
+.pv-areas {
+  display: grid;
+  gap: 8px;
+  margin: 0.5rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.pv-areas li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6em;
+  padding: 6px 8px;
+  border: 1px solid var(--color-linha);
+  border-radius: 6px;
+}
+.pv-areas li .pv-bolinha {
+  margin-top: 4px;
+  align-self: start;
+}
+.pv-areas li p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.pv-areas small,
+.pv-desatualizada {
+  color: var(--color-tinta-suave);
+}
+.pv-alerta {
+  color: #ff8a8d;
+  font-weight: 600;
+}
