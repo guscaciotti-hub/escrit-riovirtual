@@ -562,17 +562,47 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
           Dados desatualizados: mais de 24 h sem sincronizar.
         </p>
       )}
-      <p className="pd-motivo">Só contas Meta: o painel ainda não grava o gasto do Google. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O teto de cada conta é editado na aba Metas da sua mesa.</p>
+      <p className="pd-motivo">
+        Teto: o cadastro do painel de tráfego, por plataforma e o total geral de cada cliente. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O gasto do Google ainda não chega ao banco: o teto dele aparece, mas não dá para comparar, e o total soma só a Meta.
+      </p>
+      {v.avisoDosTetos && (
+        <p className="pd-aviso" role="alert" data-vigia-aviso-tetos>
+          {v.avisoDosTetos}
+        </p>
+      )}
       <ol className="pd-vigia-contas">
         {v.contas.map((c) => (
           <li key={c.conta} data-vigia-conta={c.conta} data-cor={c.cor}>
             <p className="pd-vigia-topo">
               <span className="pd-selo-vigia">{COR_DO_VIGIA[c.cor]}</span> <strong>{c.nome}</strong>
             </p>
+            <table className="pd-vigia-tabela" data-vigia-plataformas>
+              <thead>
+                <tr>
+                  <th scope="col"></th>
+                  <th scope="col">Gasto do mês</th>
+                  <th scope="col">Projeção</th>
+                  <th scope="col">Teto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {c.plataformas.map((p) => (
+                  <tr key={p.plataforma} data-vigia-plataforma={p.plataforma} data-estourou={p.estourou || undefined}>
+                    <th scope="row">{p.plataforma}</th>
+                    <td>{p.gastoMes === null ? "não sincronizado" : reaisDoVigia(p.gastoMes)}</td>
+                    <td>{reaisDoVigia(p.projecao)}</td>
+                    <td>{reaisDoVigia(p.teto)}</td>
+                  </tr>
+                ))}
+                <tr data-vigia-plataforma="total" data-estourou={(c.teto !== null && c.projecao > c.teto) || undefined}>
+                  <th scope="row">Total</th>
+                  <td>{reaisDoVigia(c.gastoMes)}</td>
+                  <td>{reaisDoVigia(c.projecao)}</td>
+                  <td>{reaisDoVigia(c.teto)}</td>
+                </tr>
+              </tbody>
+            </table>
             <dl>
-              <div><dt>Gasto do mês</dt><dd>{reaisDoVigia(c.gastoMes)}</dd></div>
-              <div><dt>Projeção</dt><dd>{reaisDoVigia(c.projecao)}</dd></div>
-              <div><dt>Teto</dt><dd>{reaisDoVigia(c.teto)}</dd></div>
               <div><dt>Saldo</dt><dd>{c.saldo === null ? "cartão" : reaisDoVigia(c.saldo)}</dd></div>
               <div><dt>Dias de saldo</dt><dd>{c.diasDeSaldo === null ? "—" : c.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</dd></div>
             </dl>
@@ -580,6 +610,11 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
           </li>
         ))}
       </ol>
+      {v.semGastoSincronizado.length > 0 && (
+        <p className="pd-motivo" data-vigia-sem-gasto>
+          Com teto e sem conta Meta (gasto do Google ainda não sincronizado): {v.semGastoSincronizado.join(", ")}.
+        </p>
+      )}
     </section>
   );
 }

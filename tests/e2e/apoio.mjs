@@ -109,6 +109,8 @@ function tabelasDeExemplo(atrasoDataMs) {
   // Sala Clientes: a cadeira e o logo de cada cliente (tabelas do escritório, aceitam escrita).
   tabelas.cerebro_cadeiras_clientes = { linhas: 0, registros: [], gravavel: true };
   tabelas.cerebro_logos_clientes = { linhas: 0, registros: [], gravavel: true };
+  // Vigia de Gasto: o cadastro de tetos do painel de tráfego (só leitura).
+  tabelas.cliente_tetos_midia = { linhas: 0, registros: [] };
   // Reator: os seis blocos, alguns participantes (exemplos ilustrativos), faturas e leads do mês.
   const hoje = new Date(agora).toISOString().slice(0, 10);
   tabelas.cerebro_blocos = {

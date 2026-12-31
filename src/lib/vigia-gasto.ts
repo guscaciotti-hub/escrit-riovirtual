@@ -5,11 +5,12 @@
  * - Contas Meta ativas e o gasto diário de cada uma (uma linha por conta e dia).
  * - Saldo pré-pago: o texto "Saldo disponível (R$ 753,48 BRL)" que a Meta
  *   devolve no lugar do cartão. Conta com cartão não é pré-paga.
- * - Teto mensal: uma meta da sala Retenção com o indicador "teto_gasto:<id da conta Meta>",
- *   editável na aba Metas.
+ * - Teto mensal: o cadastro do painel (tabela cliente_tetos_midia), por cliente e
+ *   plataforma (Meta, Google) e o total geral (plataforma "total").
  *
- * Por conta: vermelho "Estourando teto" (projeção do mês passa do teto, ou o
- * gasto de ontem passou de 1,5x a média dos 7 dias anteriores); amarelo
+ * Por cliente: vermelho "Estourando teto" (a projeção de uma plataforma passa do
+ * teto dela, a projeção do total passa do teto geral, ou o gasto de ontem passou
+ * de 1,5x a média dos 7 dias anteriores); amarelo
  * "Saldo acabando" (saldo pré-pago para menos de 3 dias no ritmo dos últimos
  * 7 dias); cinza "Sem teto definido"; verde: tudo dentro.
  */
@@ -17,7 +18,6 @@
 import { normalizarOrigem } from "./origem.ts";
 
 export const VIGIA_DE_GASTO = "Vigia de Gasto";
-export const PREFIXO_TETO = "teto_gasto:";
 export const PICO_SOBRE_A_MEDIA = 1.5;
 export const DIAS_DE_SALDO_MINIMOS = 3;
 export const HORAS_ATE_DESATUALIZAR = 24;
@@ -25,26 +25,45 @@ export const HORAS_ATE_DESATUALIZAR = 24;
 export type CorDoVigia = "vermelho" | "amarelo" | "cinza" | "verde";
 export const NOME_DA_COR_DO_VIGIA: Record<CorDoVigia, string> = { vermelho: "Estourando teto", amarelo: "Saldo acabando", cinza: "Sem teto definido", verde: "Dentro" };
 
+export type PlataformaDeMidia = "Meta" | "Google";
+
+export interface PlataformaNoVigia {
+  plataforma: PlataformaDeMidia;
+  /** null: o painel ainda não grava o gasto desta plataforma (Google). */
+  gastoMes: number | null;
+  projecao: number | null;
+  /** Teto da plataforma no cadastro do painel (cliente_tetos_midia); null sem teto. */
+  teto: number | null;
+  /** A projeção passa do teto. */
+  estourou: boolean;
+}
+
+/** Uma linha do Vigia: um cliente (as contas dele somadas), ou uma conta Meta sem cliente. */
 export interface ContaNoVigia {
-  /** id da conta Meta (o mesmo do indicador do teto). */
+  /** Chave da linha: o id do cliente, ou "conta:<id da conta Meta>" sem cliente. */
   conta: string;
-  /** id da conta no painel de tráfego (accounts.id). */
-  contaId: string;
+  clienteId: string | null;
+  /** ids das contas Meta no painel de tráfego (accounts.id). */
+  contasIds: string[];
   nome: string;
   cor: CorDoVigia;
   /** Por que está na cor (vazio no verde). */
   motivos: string[];
+  /** Por plataforma: Meta sempre que há conta; Google quando há teto cadastrado. */
+  plataformas: PlataformaNoVigia[];
+  /** Total do cliente (o gasto que o painel grava) contra o teto geral. */
   gastoMes: number;
   projecao: number;
+  /** Teto geral do cliente (plataforma "total" no cadastro); null sem teto geral. */
   teto: number | null;
-  /** Gasto de ontem e a média diária dos 7 dias antes de ontem. */
+  /** Gasto de ontem e a média diária dos 7 dias antes de ontem (Meta, contas somadas). */
   ontem: number;
   mediaAnterior: number;
   /** Média diária dos últimos 7 dias (até ontem). */
   ritmo7: number;
-  /** null: conta com cartão (não pré-paga) ou saldo não informado. */
+  /** Soma do saldo pré-pago das contas; null se nenhuma é pré-paga. */
   saldo: number | null;
-  /** Dias que o saldo dura no ritmo de 7 dias; null sem saldo pré-pago ou sem gasto. */
+  /** Dias que o saldo dura no ritmo de 7 dias (a conta pré-paga que acaba primeiro); null sem saldo ou sem gasto. */
   diasDeSaldo: number | null;
 }
 
@@ -56,6 +75,10 @@ export interface VigiaDeGasto {
   desatualizado: boolean;
   /** Até que dia há gasto sincronizado ("29/12"), ou null. */
   dadosAte: string | null;
+  /** Clientes com teto cadastrado e nenhuma conta Meta: o gasto deles (Google) ainda não chega ao banco. */
+  semGastoSincronizado: string[];
+  /** Quando o cadastro de tetos não pôde ser lido. */
+  avisoDosTetos?: string;
 }
 
 export const ehVigiaDeGasto = (b: { sala: string; nome: string }) => b.sala === "Retenção" && normalizarOrigem(b.nome) === normalizarOrigem(VIGIA_DE_GASTO);
@@ -81,6 +104,31 @@ const somarDias = (iso: string, dias: number) => {
 };
 const diaCurto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+/** O nome da plataforma no cadastro de tetos: Meta, Google ou o total geral; null se não reconhece. */
+export function plataformaDoTeto(v: unknown): PlataformaDeMidia | "total" | null {
+  const t = normalizarOrigem(typeof v === "string" ? v : "");
+  if (!t) return null;
+  if (/google|adwords/.test(t)) return "Google";
+  if (/\b(meta|facebook|instagram|fb|ig)\b/.test(t)) return "Meta";
+  if (/total|geral|todas|tudo|soma/.test(t)) return "total";
+  return null;
+}
+
+/** Os tetos do cadastro somados por cliente e plataforma (várias contas da mesma plataforma somam). */
+export function tetosPorCliente(linhas: Record<string, unknown>[]): Map<string, Partial<Record<PlataformaDeMidia | "total", number>>> {
+  const r = new Map<string, Partial<Record<PlataformaDeMidia | "total", number>>>();
+  for (const l of linhas) {
+    const cliente = typeof l.cliente_id === "string" ? l.cliente_id : null;
+    const plataforma = plataformaDoTeto(l.plataforma);
+    const teto = numero(l.teto_mensal);
+    if (!cliente || !plataforma || teto === null || teto <= 0) continue;
+    const t = r.get(cliente) ?? {};
+    t[plataforma] = (t[plataforma] ?? 0) + teto;
+    r.set(cliente, t);
+  }
+  return r;
+}
+
 export interface EntradaDoVigia {
   contas: Record<string, unknown>[];
   /** Linhas de gasto diário: account_id, date, spend. */
@@ -88,8 +136,8 @@ export interface EntradaDoVigia {
   /** Fim da última sincronização do painel, se houver. */
   sincronizadoEm: unknown;
   nomesDeClientes: Map<string, string>;
-  /** Teto por id da conta Meta. */
-  tetos: Map<string, number>;
+  /** Linhas do cadastro de tetos do painel (cliente_tetos_midia): cliente_id, plataforma, teto_mensal. */
+  tetos: Record<string, unknown>[];
   /** "2026-12-30" em São Paulo. */
   hojeIso: string;
   agora: Date;
@@ -134,38 +182,63 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
   };
   const doRun = lerData(e.sincronizadoEm);
   if (doRun) ultimoSync = doRun;
-  const contas: ContaNoVigia[] = [];
+  // contas Meta agrupadas por cliente; conta sem cliente fica sozinha
+  const grupos = new Map<string, { clienteId: string | null; nome: string; contas: Record<string, unknown>[] }>();
   for (const c of e.contas) {
     if (typeof c.id !== "string") continue;
     const dasContas = lerData(c.last_sync);
     if (!doRun && dasContas && (!ultimoSync || dasContas > ultimoSync)) ultimoSync = dasContas;
-    const conta = typeof c.meta_account_id === "string" ? c.meta_account_id : c.id;
-    const nomeCliente = typeof c.cliente_id === "string" ? e.nomesDeClientes.get(c.cliente_id) : undefined;
-    const nome = nomeCliente ?? (typeof c.nome === "string" && c.nome.trim() ? c.nome.trim() : `Conta ${conta}`);
-    const dias = porConta.get(c.id);
-    const gastoMes = soma(dias, inicioDoMes, ontemIso);
-    const ritmo7 = soma(dias, somarDias(e.hojeIso, -7), ontemIso) / 7;
-    const ontem = soma(dias, ontemIso, ontemIso);
-    const mediaAnterior = soma(dias, somarDias(e.hojeIso, -8), somarDias(e.hojeIso, -2)) / 7;
+    const metaId = typeof c.meta_account_id === "string" ? c.meta_account_id : c.id;
+    const clienteId = typeof c.cliente_id === "string" ? c.cliente_id : null;
+    const chave = clienteId ?? `conta:${metaId}`;
+    const nome = (clienteId ? e.nomesDeClientes.get(clienteId) : undefined) ?? (typeof c.nome === "string" && c.nome.trim() ? c.nome.trim() : `Conta ${metaId}`);
+    const g = grupos.get(chave) ?? { clienteId, nome, contas: [] };
+    g.contas.push(c);
+    grupos.set(chave, g);
+  }
+  const tetos = tetosPorCliente(e.tetos);
+  const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const contas: ContaNoVigia[] = [];
+  for (const [chave, g] of grupos) {
+    const ids = g.contas.map((c) => c.id as string);
+    const somaDe = (de: string, ate: string) => ids.reduce((t, id) => t + soma(porConta.get(id), de, ate), 0);
+    const gastoMes = somaDe(inicioDoMes, ontemIso);
+    const ritmo7 = somaDe(somarDias(e.hojeIso, -7), ontemIso) / 7;
+    const ontem = somaDe(ontemIso, ontemIso);
+    const mediaAnterior = somaDe(somarDias(e.hojeIso, -8), somarDias(e.hojeIso, -2)) / 7;
     const projecao = gastoMes + ritmo7 * diasRestantes;
-    const teto = e.tetos.get(conta) ?? null;
-    const saldo = saldoPrePago(c.card_label);
-    const diasDeSaldo = saldo !== null && ritmo7 > 0 ? saldo / ritmo7 : null;
+    const doCliente = g.clienteId ? (tetos.get(g.clienteId) ?? {}) : {};
+    const plataformas: PlataformaNoVigia[] = [{ plataforma: "Meta", gastoMes, projecao, teto: doCliente.Meta ?? null, estourou: doCliente.Meta !== undefined && projecao > doCliente.Meta }];
+    if (doCliente.Google !== undefined) plataformas.push({ plataforma: "Google", gastoMes: null, projecao: null, teto: doCliente.Google, estourou: false });
+    const teto = doCliente.total ?? null;
+    // saldo pré-pago: a soma, e os dias da conta que acaba primeiro
+    let saldo: number | null = null;
+    let diasDeSaldo: number | null = null;
+    for (const c of g.contas) {
+      const s = saldoPrePago(c.card_label);
+      if (s === null) continue;
+      saldo = (saldo ?? 0) + s;
+      const r = soma(porConta.get(c.id as string), somarDias(e.hojeIso, -7), ontemIso) / 7;
+      if (r > 0) diasDeSaldo = Math.min(diasDeSaldo ?? Infinity, s / r);
+    }
     const motivos: string[] = [];
     let cor: CorDoVigia = "verde";
-    if (teto !== null && projecao > teto) motivos.push(`projeção do mês passa do teto`);
+    for (const p of plataformas) if (p.estourou) motivos.push(`projeção ${p.plataforma} (${reais(p.projecao!)}) passa do teto ${p.plataforma} (${reais(p.teto!)})`);
+    if (teto !== null && projecao > teto) motivos.push(`projeção do total (${reais(projecao)}) passa do teto geral (${reais(teto)})`);
     if (mediaAnterior > 0 && ontem > PICO_SOBRE_A_MEDIA * mediaAnterior) motivos.push(`ontem gastou ${(ontem / mediaAnterior).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x a média dos 7 dias anteriores`);
     if (motivos.length) cor = "vermelho";
     if (diasDeSaldo !== null && diasDeSaldo < DIAS_DE_SALDO_MINIMOS) {
       motivos.push(`saldo pré-pago para ${diasDeSaldo < 1 ? "menos de 1 dia" : `${diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} dias`}`);
       if (cor === "verde") cor = "amarelo";
     }
-    if (teto === null) {
+    if (teto === null && plataformas.every((p) => p.teto === null)) {
       motivos.push("sem teto definido");
       if (cor === "verde") cor = "cinza";
     }
-    contas.push({ conta, contaId: c.id, nome, cor, motivos, gastoMes, projecao, teto, ontem, mediaAnterior, ritmo7, saldo, diasDeSaldo });
+    contas.push({ conta: chave, clienteId: g.clienteId, contasIds: ids, nome: g.nome, cor, motivos, plataformas, gastoMes, projecao, teto, ontem, mediaAnterior, ritmo7, saldo, diasDeSaldo });
   }
+  const comConta = new Set(contas.map((c) => c.clienteId).filter(Boolean));
+  const semGastoSincronizado = [...tetos.keys()].filter((id) => !comConta.has(id) && e.nomesDeClientes.has(id)).map((id) => e.nomesDeClientes.get(id)!).sort((a, b) => a.localeCompare(b));
   const ordem: CorDoVigia[] = ["vermelho", "amarelo", "cinza", "verde"];
   contas.sort((a, b) => ordem.indexOf(a.cor) - ordem.indexOf(b.cor) || b.projecao - a.projecao);
   const porCor = { vermelho: 0, amarelo: 0, cinza: 0, verde: 0 };
@@ -176,5 +249,6 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
     ultimaSincronizacao: ultimoSync ? e.formatarDataHora(ultimoSync) : null,
     desatualizado: !ultimoSync || e.agora.getTime() - ultimoSync.getTime() > HORAS_ATE_DESATUALIZAR * 3_600_000,
     dadosAte: dadosAte ? diaCurto(dadosAte) : null,
+    semGastoSincronizado,
   };
 }

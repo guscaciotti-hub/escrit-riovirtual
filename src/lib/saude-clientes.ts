@@ -209,9 +209,9 @@ export function montarSaude(e: EntradaDaSaude): { porCliente: Map<string, SaudeD
       if (!e.vigia) avisos.push("Vigia de Gasto: não deu para ler.");
       else
         for (const v of e.vigia.contas) {
-          if (!v.contaId || !ids.includes(v.contaId)) continue;
-          if (v.cor === "vermelho") sinais.push({ cor: "vermelho", curto: "Vigia: gasto", texto: `Vigia de Gasto, conta ${v.nome}: ${v.motivos.filter((m) => !m.startsWith("saldo") && m !== "sem teto definido").join("; ")}` });
-          if (v.diasDeSaldo !== null && v.diasDeSaldo < 3) sinais.push({ cor: "amarelo", curto: "saldo acabando", texto: `saldo pré-pago da conta ${v.nome} acaba em ${v.diasDeSaldo < 1 ? "menos de 1 dia" : `${v.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} dias`}` });
+          if (v.clienteId !== cliente.id && !v.contasIds.some((id) => ids.includes(id))) continue;
+          if (v.cor === "vermelho") sinais.push({ cor: "vermelho", curto: "Vigia: gasto", texto: `Vigia de Gasto: ${v.motivos.filter((m) => !m.startsWith("saldo") && m !== "sem teto definido").join("; ")}` });
+          if (v.diasDeSaldo !== null && v.diasDeSaldo < 3) sinais.push({ cor: "amarelo", curto: "saldo acabando", texto: `saldo pré-pago acaba em ${v.diasDeSaldo < 1 ? "menos de 1 dia" : `${v.diasDeSaldo.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} dias`}` });
         }
     }
 

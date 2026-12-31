@@ -26,7 +26,7 @@ function entrada(mudar: Partial<EntradaDaSaude> = {}): EntradaDaSaude {
       { account_id: "conta-a", created_at: "2026-12-28T12:00:00Z" },
       { account_id: "conta-b", created_at: "2026-12-28T12:00:00Z" },
     ],
-    vigia: { contas: [], porCor: { vermelho: 0, amarelo: 0, cinza: 0, verde: 0 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null },
+    vigia: { contas: [], porCor: { vermelho: 0, amarelo: 0, cinza: 0, verde: 0 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null, semGastoSincronizado: [] },
     marcacoes: [],
     hojeIso: HOJE,
     agora: new Date(`${HOJE}T15:00:00Z`),
@@ -88,8 +88,8 @@ describe("semáforo de saúde dos clientes", () => {
 
   it("Vigia de Gasto: vermelho vira vermelho; saldo acabando vira amarelo", () => {
     const m = [...linhas("conta-a", 0, 27, 5), ...linhas("conta-b", 0, 27, 5)];
-    const conta = (contaId: string, cor: "vermelho" | "verde", diasDeSaldo: number | null) => ({ conta: contaId, contaId, nome: contaId, cor, motivos: cor === "vermelho" ? ["projeção do mês passa do teto"] : [], gastoMes: 0, projecao: 0, teto: 1, ontem: 0, mediaAnterior: 0, ritmo7: 0, saldo: null, diasDeSaldo });
-    const vigia: VigiaDeGasto = { contas: [conta("conta-a", "vermelho", null), conta("conta-b", "verde", 1.5)], porCor: { vermelho: 1, amarelo: 0, cinza: 0, verde: 1 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null };
+    const conta = (contaId: string, cor: "vermelho" | "verde", diasDeSaldo: number | null) => ({ conta: contaId, clienteId: null, contasIds: [contaId], nome: contaId, cor, motivos: cor === "vermelho" ? ["projeção Meta passa do teto Meta"] : [], plataformas: [], gastoMes: 0, projecao: 0, teto: 1, ontem: 0, mediaAnterior: 0, ritmo7: 0, saldo: null, diasDeSaldo });
+    const vigia: VigiaDeGasto = { contas: [conta("conta-a", "vermelho", null), conta("conta-b", "verde", 1.5)], porCor: { vermelho: 1, amarelo: 0, cinza: 0, verde: 1 }, ultimaSincronizacao: null, desatualizado: false, dadosAte: null, semGastoSincronizado: [] };
     const { porCliente } = montarSaude(entrada({ metricas: m, vigia }));
     expect(porCliente.get(A)!.cor).toBe("vermelho");
     expect(porCliente.get(A)!.sinais[0]!.texto).toMatch(/passa do teto/);
