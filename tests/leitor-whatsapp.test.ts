@@ -90,3 +90,32 @@ describe("Leitor de WhatsApp", () => {
     expect(porCliente.get("c3")!.sinais.some((s) => s.curto.startsWith("WhatsApp"))).toBe(false);
   });
 });
+
+describe("barrinha de humor", () => {
+  it("tendência: piorando, melhorando e estável", async () => {
+    const { tendenciaDoHumor } = await import("@/lib/leitor-whatsapp");
+    expect(tendenciaDoHumor(["verde", "verde", null, "amarelo", "vermelho", null, null])).toBe("piorando");
+    expect(tendenciaDoHumor([null, "vermelho", "amarelo", "verde", "verde", null, null])).toBe("melhorando");
+    expect(tendenciaDoHumor(["amarelo", null, "amarelo", null, null, null, null])).toBe("estável");
+    expect(tendenciaDoHumor([null, null, null, null, null, null, "vermelho"])).toBe("estável");
+  });
+
+  it("a última leitura de cada dia, ligada pelo nome exato; sem leitura fica tudo cinza", async () => {
+    const { humorDosClientes } = await import("@/lib/leitor-whatsapp");
+    const diaIso = (d: Date, dias = 0) => new Date(d.getTime() + dias * 86_400_000).toISOString().slice(0, 10);
+    const h = humorDosClientes({
+      registros: [
+        reg("Saúde WhatsApp: Loja Exemplo — VERMELHO — reclamou", 1),
+        reg("Saúde WhatsApp: Loja Exemplo — VERDE — antes, no mesmo dia", 3),
+        reg("Saúde WhatsApp: loja exemplo — AMARELO — ontem", 24),
+        reg("Saúde WhatsApp: Loja — VERMELHO — nome incompleto não liga", 2),
+        reg("Saúde WhatsApp: Loja Exemplo — VERDE — velho demais", 24 * 8),
+      ],
+      clientes: CLIENTES,
+      agora: AGORA,
+      diaIso,
+    });
+    expect(h.get("c2")).toEqual({ dias: [null, null, null, null, null, "amarelo", "vermelho"], ultima: { cor: "vermelho", motivo: "reclamou" }, tendencia: "piorando" });
+    expect(h.get("c1")).toEqual({ dias: [null, null, null, null, null, null, null], ultima: null, tendencia: "estável" });
+  });
+});

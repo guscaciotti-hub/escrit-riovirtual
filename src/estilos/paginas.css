@@ -3708,3 +3708,40 @@ button.gs-nome {
   background: rgb(229 178 32 / 18%);
   color: #f1c84b;
 }
+
+/* Barrinha de humor no WhatsApp embaixo de cada cliente: 7 pedacinhos, o de hoje à direita */
+.barra-humor {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  gap: 1px;
+  height: 4px;
+  margin-top: 1px;
+  padding: 1px;
+  background: #14161c;
+  box-shadow: 0 0 0 1px rgb(10 11 15 / 80%);
+  image-rendering: pixelated;
+  pointer-events: auto;
+  cursor: help;
+  box-sizing: content-box;
+}
+.barra-humor i {
+  flex: 1;
+  background: #c9ced6;
+  opacity: 0.55;
+}
+.barra-humor i[data-cor="verde"] {
+  background: #30a46c;
+  opacity: 1;
+}
+.barra-humor i[data-cor="amarelo"] {
+  background: #e5b220;
+  opacity: 1;
+}
+.barra-humor i[data-cor="vermelho"] {
+  background: #e5484d;
+  opacity: 1;
+}
+.barra-humor[data-sem-leitura] {
+  opacity: 0.6;
+}

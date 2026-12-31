@@ -73,12 +73,15 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
       // saúde: bolinhas, sem selo de texto
       const cores = await pagina.locator(".escritorio-topo [data-rotulo-cliente]").evaluateAll((l) => Object.fromEntries(l.map((x) => [x.dataset.rotuloCliente, x.querySelector(".bolinha-saude")?.dataset.cor])));
       confere(`bolinha ao lado do nome: clínica vermelha, academia amarela, loja verde (${largura}px)`, cores[CLINICA] === "vermelho" && cores[id(2)] === "amarelo" && cores[LOJA] === "verde" && Object.values(cores).every(Boolean), JSON.stringify(cores));
+      const barras = await pagina.locator(".escritorio-topo [data-humor-cliente]").evaluateAll((l) => l.map((x) => ({ id: x.dataset.humorCliente, sem: x.hasAttribute("data-sem-leitura"), cores: [...x.children].map((i) => i.dataset.cor).join(","), titulo: x.title })));
+      confere(`barrinha de humor embaixo de cada cliente, toda cinza sem leitura (${largura}px)`, barras.length === 8 && barras.every((b) => b.sem && b.cores === "sem,sem,sem,sem,sem,sem,sem" && /sem leitura/.test(b.titulo)), JSON.stringify(barras[0]));
+      confere(`a barrinha não substitui a bolinha (${largura}px)`, (await pagina.locator(".escritorio-topo [data-rotulo-cliente] .bolinha-saude").count()) === 8);
       confere(`nada de selo com texto em cima do boneco (${largura}px)`, (await pagina.locator(".saude-boneco").count()) === 0);
       confere(`o motivo aparece ao passar o mouse; no verde, "Tudo certo" (${largura}px)`, (await pagina.locator(`[data-cliente="${CLINICA}"]`).getAttribute("title")) === "Clínica Odonto Exemplo · fatura 10d" && (await pagina.locator(`[data-cliente="${LOJA}"]`).getAttribute("title")) === "Loja Exemplo · Tudo certo");
       const topo = await pagina.locator('[data-saude-sala="Clientes"]').innerText();
       confere(`topo numa linha: verdes, amarelos, vermelhos, MRR em risco e saídas (${largura}px)`, topo === "6 verdes · 1 amarelo · 1 vermelho · MRR em risco R$ 1.500,00 · 1 saída no mês", topo);
       // nomes, bolinhas e números não encostam uns nos outros
-      const caixas = await pagina.evaluate(() => [...document.querySelectorAll(".escritorio-topo .boneco-rotulo, .escritorio-topo .vigia-boneco, .escritorio-topo [data-reservado-selo], .escritorio-topo .funcao-lider, .escritorio-topo [data-saude-sala], .escritorio-topo .placa, .escritorio-topo .selo-sala, .escritorio-topo .faixa-placa")].map((e) => {
+      const caixas = await pagina.evaluate(() => [...document.querySelectorAll(".escritorio-topo .boneco-rotulo, .escritorio-topo .vigia-boneco, .escritorio-topo [data-reservado-selo], .escritorio-topo .funcao-lider, .escritorio-topo .barra-humor, .escritorio-topo [data-saude-sala], .escritorio-topo .placa, .escritorio-topo .selo-sala, .escritorio-topo .faixa-placa")].map((e) => {
         const r = e.getBoundingClientRect();
         return { quem: e.className + (e.textContent ?? "").slice(0, 14), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       }));
@@ -130,6 +133,11 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
       registro(2, "Saúde WhatsApp: Loja Exemplo — VERMELHO — reclamou do atraso na campanha", 6),
       registro(3, "Saúde WhatsApp: Padaria Exemplo — AMARELO — sem resposta há 5 dias", 7),
       registro(4, "Saúde WhatsApp: Estúdio Exemplo — VERDE — elogiou o resultado", 8),
+      // dias anteriores da loja: verde há 4 e 3 dias, amarelo há 2 (e uma leitura mais velha no mesmo dia, que não vale)
+      registro(5, "Saúde WhatsApp: Loja Exemplo — VERDE — tranquilo", 4 * 1440),
+      registro(6, "Saúde WhatsApp: Loja Exemplo — VERDE — tranquilo", 3 * 1440),
+      registro(7, "Saúde WhatsApp: Loja Exemplo — AMARELO — demorou a responder", 2 * 1440),
+      registro(8, "Saúde WhatsApp: Loja Exemplo — VERMELHO — leitura mais velha do dia", 2 * 1440 + 30),
     );
     tabelas.cerebro_registros.linhas = tabelas.cerebro_registros.registros.length;
     for (const [largura, altura] of [[1280, 800], [390, 844]]) {
@@ -149,7 +157,15 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
       confere(`ao passar o mouse, o motivo do WhatsApp aparece (${largura}px)`, titulo === "Loja Exemplo · WhatsApp: reclamou do atraso na campanha", titulo);
       const tituloAcademia = await pg.locator(`[data-rotulo-cliente="${id(2)}"]`).getAttribute("title");
       confere(`os outros motivos continuam (${largura}px)`, tituloAcademia === "Academia Exemplo · sem relatório", tituloAcademia);
-      const caixas = await pg.evaluate(() => [...document.querySelectorAll(".escritorio-topo .boneco-rotulo, .escritorio-topo .vigia-boneco, .escritorio-topo .funcao-lider, .escritorio-topo [data-saude-sala]")].map((e) => { const r = e.getBoundingClientRect(); return { quem: e.className + (e.textContent ?? "").slice(0, 14), left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
+      const barra = await pg.locator(`[data-humor-cliente="${LOJA}"]`).evaluate((x) => ({ cores: [...x.children].map((i) => i.dataset.cor), titulo: x.title, sem: x.hasAttribute("data-sem-leitura") }));
+      const [d4, d3, d2] = [4, 3, 2].map((n) => new Date(Date.now() - n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
+      const hojeSp = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+      const esperado = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })).map((dia) => (dia === hojeSp ? "vermelho" : dia === d2 ? "amarelo" : dia === d3 || dia === d4 ? "verde" : "sem"));
+      confere(`barrinha da loja: um pedaço por dia, a última leitura de cada dia, hoje à direita (${largura}px)`, barra.cores.join(",") === esperado.join(",") && !barra.sem, barra.cores.join(","));
+      confere(`barrinha: "Humor: cor — motivo — tendência 7 dias" (${largura}px)`, barra.titulo === "Humor: vermelho — reclamou do atraso na campanha — tendência 7 dias: piorando", barra.titulo);
+      const estudio = await pg.locator(`[data-humor-cliente="${id(1)}"]`).getAttribute("title");
+      confere(`uma leitura só: tendência estável (${largura}px)`, estudio === "Humor: verde — elogiou o resultado — tendência 7 dias: estável", estudio);
+      const caixas = await pg.evaluate(() => [...document.querySelectorAll(".escritorio-topo .boneco-rotulo, .escritorio-topo .vigia-boneco, .escritorio-topo .funcao-lider, .escritorio-topo [data-saude-sala], .escritorio-topo .barra-humor, .escritorio-topo .selo-pre-pago")].map((e) => { const r = e.getBoundingClientRect(); return { quem: e.className + (e.textContent ?? "").slice(0, 14), left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
       const batem = [];
       for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) if (sobrepoe(caixas[i], caixas[j])) batem.push(`${caixas[i].quem} x ${caixas[j].quem}`);
       confere(`Leitor ativo: nada se encosta (${largura}px)`, batem.length === 0, batem.join(" | "));

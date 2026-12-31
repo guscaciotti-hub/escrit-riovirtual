@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
-import type { LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
+import type { HumorDoCliente, LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
 import { ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
 import type { ResumoDaSaude } from "@/lib/saude-clientes";
@@ -263,6 +263,13 @@ function motivosDoCliente(c: ClienteNaSala): string {
   if (s.marcacao) return `${c.nome} · ${s.motivo}`;
   if (s.cor === "verde") return `${c.nome} · Tudo certo`;
   return [c.nome, ...new Set(s.sinais.map((x) => x.curto))].join(" · ");
+}
+
+/** Ao passar o mouse na barrinha de humor: a última cor, o motivo e a tendência dos 7 dias. */
+function tituloDoHumor(h: HumorDoCliente | undefined): string {
+  if (!h?.ultima) return "Humor: sem leitura do WhatsApp nos últimos 7 dias";
+  const cor = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho" }[h.ultima.cor];
+  return `Humor: ${cor}${h.ultima.motivo ? ` — ${h.ultima.motivo}` : ""} — tendência 7 dias: ${h.tendencia}`;
 }
 
 /** O Leitor de WhatsApp no mapa: o selo ao lado (aguardando, conexão parada ou o humor da última leitura) e a linha de status embaixo da função. */
@@ -779,9 +786,21 @@ export function Mapa({
 
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);
+                  if (!c || arrastado?.id === c.id) return null;
+                  const h = c.humor;
+                  return (
+                    <span key={`humor-${c.id}`} className="barra-humor" data-humor-cliente={c.id} data-sem-leitura={!h?.ultima || undefined} title={tituloDoHumor(h)} style={{ left: pct(lugar.x, LARGURA), top: pct(lugar.y + 2 * T, ALTURA), width: pct(T, LARGURA) }}>
+                      {(h?.dias ?? Array.from({ length: 7 }, () => null)).map((cor, i) => (
+                        <i key={i} data-cor={cor ?? "sem"} />
+                      ))}
+                    </span>
+                  );
+                })}
+                {planta.cadeiras.map((lugar, k) => {
+                  const c = ocupadas.get(k + 1);
                   if (!c?.prePago || arrastado?.id === c.id) return null;
                   return (
-                    <span key={`pp-${c.id}`} className="selo-pre-pago" data-pre-pago={c.id} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y + 2 * T, ALTURA) }}>
+                    <span key={`pp-${c.id}`} className="selo-pre-pago" data-pre-pago={c.id} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y + 2.55 * T, ALTURA) }}>
                       pré-pago
                     </span>
                   );

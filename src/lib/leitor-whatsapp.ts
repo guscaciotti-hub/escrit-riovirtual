@@ -167,3 +167,66 @@ export function montarLeitor(e: EntradaDoLeitor): { leitor: LeitorDeWhatsApp; po
     porCliente,
   };
 }
+
+export type TendenciaDoHumor = "melhorando" | "estável" | "piorando";
+
+/** A barrinha de humor de um cliente: um pedaço por dia dos últimos 7 (o mais recente por último). */
+export interface HumorDoCliente {
+  /** 7 dias, do mais antigo ao de hoje: a cor da última leitura do dia, ou null sem leitura. */
+  dias: (CorDoWhatsApp | null)[];
+  /** A leitura mais nova dos 7 dias, ou null se não há nenhuma. */
+  ultima: { cor: CorDoWhatsApp; motivo: string } | null;
+  tendencia: TendenciaDoHumor;
+}
+
+const PESO: Record<CorDoWhatsApp, number> = { vermelho: 0, amarelo: 1, verde: 2 };
+
+/** Piorando: os últimos dias com leitura piores que os primeiros; melhorando: o contrário. */
+export function tendenciaDoHumor(dias: (CorDoWhatsApp | null)[]): TendenciaDoHumor {
+  const lidos = dias.filter((d): d is CorDoWhatsApp => d !== null).map((d) => PESO[d]);
+  if (lidos.length < 2) return "estável";
+  const meio = Math.floor(lidos.length / 2);
+  const media = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+  const diferenca = media(lidos.slice(lidos.length - meio)) - media(lidos.slice(0, meio));
+  return diferenca > 0.25 ? "melhorando" : diferenca < -0.25 ? "piorando" : "estável";
+}
+
+/**
+ * Barrinha de humor de cada cliente: das linhas "Saúde WhatsApp:" do Leitor, a última de cada dia
+ * (São Paulo) dos últimos 7 dias. O cliente é ligado pelo nome exato da tabela clientes (sem
+ * diferença de maiúscula, acento ou pontuação).
+ */
+export function humorDosClientes(e: {
+  registros: { origem: string; texto: string; created_at: string }[];
+  clientes: { id: string; nome: string }[];
+  agora: Date;
+  /** "2026-12-31": o dia de um instante em São Paulo, deslocado `dias`. */
+  diaIso: (d: Date, dias?: number) => string;
+}): Map<string, HumorDoCliente> {
+  const dias = Array.from({ length: 7 }, (_, i) => e.diaIso(e.agora, i - 6));
+  const porNome = new Map(e.clientes.map((c) => [chaveDoNome(c.nome), c.id]));
+  // cliente → dia → a leitura mais nova do dia
+  const lidas = new Map<string, Map<string, { t: number; cor: CorDoWhatsApp; motivo: string }>>();
+  for (const r of e.registros) {
+    if (normalizarOrigem(r.origem) !== normalizarOrigem(ORIGEM_DO_LEITOR)) continue;
+    const linha = lerLinhaDeSaude(r.texto);
+    const d = data(r.created_at);
+    if (!linha || !d) continue;
+    const id = porNome.get(chaveDoNome(linha.cliente));
+    const dia = e.diaIso(d);
+    if (!id || !dias.includes(dia)) continue;
+    const doCliente = lidas.get(id) ?? new Map();
+    const atual = doCliente.get(dia);
+    if (!atual || d.getTime() > atual.t) doCliente.set(dia, { t: d.getTime(), cor: linha.cor, motivo: linha.motivo });
+    lidas.set(id, doCliente);
+  }
+  const r = new Map<string, HumorDoCliente>();
+  for (const c of e.clientes) {
+    const doCliente = lidas.get(c.id);
+    const cores = dias.map((dia) => doCliente?.get(dia)?.cor ?? null);
+    const ultimoDia = [...dias].reverse().find((dia) => doCliente?.has(dia));
+    const u = ultimoDia ? doCliente!.get(ultimoDia)! : null;
+    r.set(c.id, { dias: cores, ultima: u ? { cor: u.cor, motivo: u.motivo } : null, tendencia: tendenciaDoHumor(cores) });
+  }
+  return r;
+}

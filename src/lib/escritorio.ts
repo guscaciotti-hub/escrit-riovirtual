@@ -5,7 +5,7 @@
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
-import { montarLeitor, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
+import { humorDosClientes, montarLeitor, type HumorDoCliente, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, type VigiaDeGasto } from "./vigia-gasto.ts";
 /** Metas antigas de teto do Vigia (não valem mais: o teto vem do cadastro do painel); ficam fora da cor da sala. */
 const PREFIXO_TETO_ANTIGO = "teto_gasto:";
@@ -56,6 +56,8 @@ export interface ClienteNaSala {
   totalRegistros: number;
   /** O semáforo de saúde (sala Retenção). */
   saude?: SaudeDoCliente;
+  /** A barrinha de humor no WhatsApp: a cor de cada um dos últimos 7 dias e a tendência. */
+  humor?: HumorDoCliente;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2056,11 +2058,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     if (!tetosDoPainel.ok) vigia.avisoDosTetos = "Não deu para ler o cadastro de tetos do painel: todos aparecem sem teto.";
   }
   // Leitor de WhatsApp: conexão, humor da última leitura e o sinal de cada cliente
+  const registrosDoLeitor = registros.ok ? registros.valor.flatMap((r) => (typeof r.origem === "string" && typeof r.texto === "string" && typeof r.created_at === "string" ? [{ origem: r.origem, texto: r.texto, created_at: r.created_at }] : [])) : [];
   const { leitor: leitorDeWhatsApp, porCliente: whatsappPorCliente } = montarLeitor({
     mensagensDeHoje: mensagensDeHoje.ok ? mensagensDeHoje.valor : null,
     limiteDeHoje: LIMITE_DE_MENSAGENS_DE_HOJE,
     ultimaMensagem: ultimaMensagem.ok ? ultimaMensagem.valor : null,
-    registros: registros.ok ? registros.valor.flatMap((r) => (typeof r.origem === "string" && typeof r.texto === "string" && typeof r.created_at === "string" ? [{ origem: r.origem, texto: r.texto, created_at: r.created_at }] : [])) : [],
+    registros: registrosDoLeitor,
     clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })),
     agora,
     formatarDataHora,
@@ -2081,6 +2084,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     dataIso: dataIsoEmSaoPaulo,
   });
   for (const c of clientes) c.saude = saude.porCliente.get(c.id);
+  const humores = humorDosClientes({ registros: registrosDoLeitor, clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })), agora, diaIso: dataIsoEmSaoPaulo });
+  for (const c of clientes) c.humor = humores.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
   return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, lidoEmHora: formatarHora(agora) };
