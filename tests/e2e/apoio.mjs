@@ -159,6 +159,8 @@ function tabelasDeExemplo(atrasoDataMs) {
       { id: "f2", valor: 2200, status: "pendente", recebido_em: null },
     ],
   };
+  // Financeiro: despesas do mês (vazias por padrão; a parte placa-financeira preenche)
+  tabelas.despesas = { linhas: 0, registros: [] };
   tabelas.leads = { ...tabelas.leads, registros: [{ id: "l1", created_at: new Date(agora).toISOString() }, { id: "l2", created_at: new Date(agora).toISOString() }] };
   // James: dois retratos (exemplos ilustrativos), promessas e o link da conversa.
   const diaAtras = (n) => new Date(agora - n * 86_400_000).toISOString();

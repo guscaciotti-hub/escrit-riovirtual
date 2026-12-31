@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
 import type { StatusDaConexao } from "@/lib/status-whatsapp";
+import type { FinanceiroDoMes } from "@/lib/financeiro";
 import type { HumorDoCliente, LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
-import { ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
+import { dinheiroCurto, ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
 import type { ResumoDaSaude } from "@/lib/saude-clientes";
 import { FILEIRAS, FOLHAS, montarPlanta, T, type Andar, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
@@ -414,6 +415,35 @@ function PlacasDaSala({ sala, placa, largura, altura, sobra, aoGerenciar, aoAbri
   );
 }
 
+const NOME_DA_COR_FINANCEIRA = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
+
+/** A placa de saúde financeira, no canto de baixo à esquerda da sala Financeiro: 4 linhas e a bolinha. */
+function PlacaFinanceira({ sala, f, largura, altura, aoAbrir }: { sala: Planta["salas"][number]; f: FinanceiroDoMes & { mrr: number | null }; largura: number; altura: number; aoAbrir?: () => void }) {
+  return (
+    <button
+      type="button"
+      className="placa-financeira"
+      data-placa-financeira
+      data-cor={f.cor}
+      aria-label={`Saúde financeira do mês: ${NOME_DA_COR_FINANCEIRA[f.cor]} (${f.motivo}). Abrir o detalhe`}
+      title={`Saúde financeira ${NOME_DA_COR_FINANCEIRA[f.cor]}: ${f.motivo}`}
+      onClick={(e) => (e.stopPropagation(), aoAbrir?.())}
+      style={{ left: pct(sala.x + T * 0.45, largura), top: pct(sala.y + sala.altura - T * 1.05, altura) }}
+    >
+      <i className="bolinha-financeira" data-cor={f.cor} aria-hidden="true" />
+      <span data-linha="mrr">MRR {f.mrr === null ? "—" : dinheiroCurto(f.mrr)}</span>
+      <span data-linha="recebido">Recebido {dinheiroCurto(f.recebido)}</span>
+      <span data-linha="a-receber">
+        A receber {dinheiroCurto(f.aReceber)}
+        {f.vencidas.length > 0 && <b data-vencidas> · {f.vencidas.length} {f.vencidas.length === 1 ? "vencida" : "vencidas"}</b>}
+      </span>
+      <span data-linha="despesas">
+        Despesas {dinheiroCurto(f.despesasPagas)} de {dinheiroCurto(f.despesasPrevistas)}
+      </span>
+    </button>
+  );
+}
+
 /**
  * O mapa do escritório: a planta (src/lib/planta.ts, montada com uma mesa
  * por boneco) desenhada em três canvas, com os bonecos entre eles, o nome e a
@@ -430,6 +460,8 @@ export function Mapa({
   aoTocarMesa,
   aoGerenciar,
   aoAbrirPainel,
+  financeiro,
+  aoAbrirFinanceiro,
   clientes = [],
   lugaresDeClientes = 0,
   faixasDeClientes = [],
@@ -486,6 +518,9 @@ export function Mapa({
   aoGerenciar?: (sala: string) => void;
   /** Abre o painel de performance da sala (só a Aquisição tem). */
   aoAbrirPainel?: (sala: string) => void;
+  /** Sala Financeiro: a placa de saúde financeira do mês (tocar abre o detalhe). */
+  financeiro?: (FinanceiroDoMes & { mrr: number | null }) | null;
+  aoAbrirFinanceiro?: () => void;
 }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
@@ -857,6 +892,10 @@ export function Mapa({
                   style={{ left: pct(planta.reuniao.mesa.x, LARGURA), top: pct(planta.reuniao.mesa.y, ALTURA), width: pct(planta.reuniao.mesa.largura, LARGURA), height: pct(planta.reuniao.mesa.altura, ALTURA) }}
                 />
               )}
+              {financeiro &&
+                planta.salas
+                  .filter((s) => s.sala === "Financeiro")
+                  .map((s) => <PlacaFinanceira key="placa-financeira" sala={s} f={financeiro} largura={LARGURA} altura={ALTURA} aoAbrir={aoAbrirFinanceiro} />)}
               {planta.salas.map((s) => (
                 <PlacasDaSala key={s.sala} sala={s} placa={placas.find((p) => p.sala === s.sala)} largura={LARGURA} altura={ALTURA} sobra={semMesa.get(s.sala)} aoGerenciar={aoGerenciar} aoAbrirPainel={aoAbrirPainel} metasDoDia={s.sala === "Aquisição" ? metasDoDiaDaSala : null} saudeDosClientes={s.sala === "Clientes" && !compacto ? saudeDosClientes : null} quebrarSaude={larguraCheia} placaDaRetencao={s.sala === "Clientes" ? placas.find((p) => p.sala === "Retenção") : undefined} />
               ))}

@@ -3793,3 +3793,109 @@ button.gs-nome {
   color: #ff8a8d;
   font-weight: 700;
 }
+
+/* sala Financeiro: placa de saúde financeira do mês (canto de baixo à esquerda) */
+.placa-financeira {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.4em;
+  align-items: center;
+  translate: 0 -100%;
+  padding: 0.25em 0.45em;
+  border: 1px solid rgb(244 246 250 / 18%);
+  border-radius: 4px;
+  background: rgb(10 11 15 / 86%);
+  color: #e6eaf0;
+  font: 600 clamp(6.5px, 0.5cqw, 11px) / 1.25 var(--fonte-texto);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.placa-financeira:hover,
+.placa-financeira:focus-visible {
+  outline: 2px solid var(--color-ciano);
+  outline-offset: 1px;
+}
+.placa-financeira span {
+  grid-column: 2;
+}
+.placa-financeira .bolinha-financeira {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  background: #8a93a3;
+}
+.bolinha-financeira[data-cor="verde"] {
+  background: #30a46c;
+}
+.bolinha-financeira[data-cor="amarelo"] {
+  background: #e5b220;
+}
+.bolinha-financeira[data-cor="vermelho"] {
+  background: #e5484d;
+}
+.placa-financeira [data-vencidas] {
+  color: #ff8a8d;
+}
+/* detalhe da placa financeira */
+.pf-saude {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  font-weight: 600;
+}
+.pf-saude .bolinha-financeira {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.pf-resultado {
+  margin: 0.6rem 0;
+}
+.pf-resultado small {
+  display: block;
+  color: var(--color-tinta-suave);
+}
+.pf-resultado[data-negativo] strong {
+  color: #e5484d;
+}
+.pf-lista {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.pf-lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.6em;
+  padding: 6px 8px;
+  border: 1px solid var(--color-linha);
+  border-radius: 6px;
+}
+.pf-lista li span {
+  overflow-wrap: anywhere;
+}
+.pf-lista li small {
+  grid-column: 1 / -1;
+  color: var(--color-tinta-suave);
+}
+.pf-vencidas li,
+.pf-lista li[data-vencida] {
+  border-color: #e5484d;
+  background: rgb(229 72 77 / 8%);
+}
+.pf-vencidas-titulo {
+  color: #e5484d;
+}
+.pf-lista li[data-paga] {
+  opacity: 0.75;
+}

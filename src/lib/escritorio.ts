@@ -5,6 +5,7 @@
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
 import { lerStatusDaConexao, type LeituraDoStatus } from "./status-whatsapp.ts";
+import { lerFinanceiroDoMes, type FinanceiroDoMes } from "./financeiro.ts";
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
 import { humorDosClientes, montarLeitor, type HumorDoCliente, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, type VigiaDeGasto } from "./vigia-gasto.ts";
@@ -1184,6 +1185,8 @@ export type LeituraEscritorio =
       leitorDeWhatsApp?: LeitorDeWhatsApp;
       /** A bolinha de status da conexão do Leitor (whatsapp_status); null se não deu para ler. */
       statusDoWhatsapp?: LeituraDoStatus;
+      /** Sala Financeiro: a placa de saúde financeira do mês, com o MRR ativo. */
+      financeiro?: FinanceiroDoMes & { mrr: number | null };
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -1519,7 +1522,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   // o semáforo da Retenção compara os 14 últimos dias com os 14 anteriores
   const desde28 = new Date(agora.getTime() - 29 * DIA);
   const desdeGastos = [desdeVigia, dataIsoEmSaoPaulo(desde28)].sort()[0]!;
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel, mensagensDeHoje, ultimaMensagem, saldosDoPainel, statusDoWhatsapp] = await Promise.all([
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel, mensagensDeHoje, ultimaMensagem, saldosDoPainel, statusDoWhatsapp, financeiroDoMes] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -1559,6 +1562,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "account_saldo_status", { select: "account_id,date,saldo_status,saldo_disponivel,recarga_sugerida", filtros: { date: `gte.${dataIsoEmSaoPaulo(agora, -3)}` }, order: "date.desc", limit: 1000 }),
     // Leitor de WhatsApp: a bolinha de status da conexão (whatsapp_status)
     lerStatusDaConexao(acesso, agora),
+    // sala Financeiro: a placa de saúde financeira do mês (faturas e despesas do painel)
+    lerFinanceiroDoMes(acesso, agora),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -2109,5 +2114,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   for (const c of clientes) c.humor = humores.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
 }
