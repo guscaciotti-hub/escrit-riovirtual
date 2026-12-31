@@ -3673,3 +3673,38 @@ button.gs-nome {
   border-bottom: 0;
   font-weight: 700;
 }
+
+/* Leitor de WhatsApp: selo que quebra em duas linhas, status da conexão embaixo da função */
+.meta-dia-boneco.selo-leitor {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+}
+.status-leitor {
+  display: block;
+  margin-top: 0.15em;
+  color: #9aa5b4;
+}
+.status-leitor[data-parada] {
+  color: #f1c84b;
+  font-weight: 700;
+}
+.pd-leitor-numeros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+.pd-leitor-numeros dt {
+  color: var(--color-tinta-suave);
+  font-size: 12px;
+}
+.pd-leitor-numeros dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pd-aviso.pd-aviso-amarelo {
+  background: rgb(229 178 32 / 18%);
+  color: #f1c84b;
+}

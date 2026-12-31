@@ -5,11 +5,12 @@
  * Só leitura; o que a tela grava fica em server/escritorio-acoes.ts.
  */
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
+import { montarLeitor, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, type VigiaDeGasto } from "./vigia-gasto.ts";
 /** Metas antigas de teto do Vigia (não valem mais: o teto vem do cadastro do painel); ficam fora da cor da sala. */
 const PREFIXO_TETO_ANTIGO = "teto_gasto:";
 import { medirMeta, lerMeta, textoDaMeta, type Meta, type MetaMedida, type ValoresDasMetas } from "./metas.ts";
-import { dataIsoEmSaoPaulo, formatarDataHora, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, horaEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
+import { dataIsoEmSaoPaulo, formatarDataHora, formatarDiaMes, formatarDinheiro, formatarHora, formatarInteiro, hojeEmSaoPaulo, horaEmSaoPaulo, lerDataDoBanco } from "./formato.ts";
 import { BLOCOS_DE_REGISTRO, normalizarOrigem, origensEscritas, separarOrigens } from "./origem.ts";
 import { lerLinhas, type AcessoBanco } from "./postgrest.ts";
 import { inicioDoMes } from "./reator.ts";
@@ -1162,6 +1163,8 @@ export type LeituraEscritorio =
       painelDaAquisicao: PainelDaAquisicao | null;
       /** "Hoje: X de N agentes bateram a meta" (N: agentes da Aquisição com meta do dia ativa); null sem nenhum. */
       metasDoDia: { batidas: number; total: number } | null;
+      /** O Leitor de WhatsApp da zona dos líderes: conexão e humor dos clientes. */
+      leitorDeWhatsApp?: LeitorDeWhatsApp;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -1184,6 +1187,8 @@ const semAcento = (v: unknown) =>
 export const BONECOS_EM_ESPERA = ["Negócio Físico 2027"];
 /** O Leitor de WhatsApp (Retenção): lugar reservado na zona dos líderes da sala Clientes, em espera. */
 export const LEITOR_DE_WHATSAPP = "Leitor de WhatsApp";
+/** Até quantas mensagens de hoje o Leitor conta (só a hora de cada uma). */
+const LIMITE_DE_MENSAGENS_DE_HOJE = 5000;
 export const ehLeitorDeWhatsApp = (b: { sala: string; nome: string }) => b.sala === "Retenção" && semAcento(b.nome) === semAcento(LEITOR_DE_WHATSAPP);
 export const ehBonecoEmEspera = (b: { sala: string; nome: string }) => (b.sala === "Incubadora" && BONECOS_EM_ESPERA.some((n) => semAcento(n) === semAcento(b.nome))) || ehLeitorDeWhatsApp(b);
 
@@ -1495,7 +1500,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   // o semáforo da Retenção compara os 14 últimos dias com os 14 anteriores
   const desde28 = new Date(agora.getTime() - 29 * DIA);
   const desdeGastos = [desdeVigia, dataIsoEmSaoPaulo(desde28)].sort()[0]!;
-  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel] = await Promise.all([
+  const [participantes, blocos, registros, conexoes, ativos, saidas, recebidas, abertas, leads, salasAntigas, itens, links, metasLidas, ultimasSaidas, cadeiras, logos, contasMeta, gastosMeta, sincronizacoes, relatorios, marcacoesLidas, tetosDoPainel, mensagensDeHoje, ultimaMensagem] = await Promise.all([
     lerLinhas(acesso, "cerebro_participantes", {
       select: "id,nome,sala,mesa,bloco_id,origem,etapa,status,desempenho,motivo_desempenho,url_chat,ordem,salas_convidado,arquivado",
       order: "ordem.asc,id.asc",
@@ -1528,6 +1533,9 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_marcacoes_clientes", { select: "cliente_id,cor,motivo,atualizado_em", order: "cliente_id.asc", limit: 500 }),
     // Vigia de Gasto: o teto mensal de cada cliente, por plataforma e o total geral, do cadastro do painel
     lerLinhas(acesso, "cliente_tetos_midia", { select: "cliente_id,plataforma,teto_mensal", order: "cliente_id.asc", limit: 1000 }),
+    // Leitor de WhatsApp: só a hora de chegada das mensagens de hoje e da mais nova (nunca o texto)
+    lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", filtros: { criado_em: `gte.${dataIsoEmSaoPaulo(agora)}T00:00:00-03:00` }, order: "criado_em.desc", limit: LIMITE_DE_MENSAGENS_DE_HOJE }),
+    lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", order: "criado_em.desc", limit: 1 }),
   ]);
   if (!participantes.ok) {
     const chave = participantes.erro.tipo === "chave-recusada";
@@ -2047,8 +2055,20 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     vigia = montarVigia({ contas: contasMeta.valor, gastos: gastosMeta.valor, sincronizadoEm: sincronizacoes.ok ? sincronizacoes.valor[0]?.finished_at : null, nomesDeClientes, tetos, hojeIso: dataIsoEmSaoPaulo(agora), agora, formatarDataHora });
     if (!tetosDoPainel.ok) vigia.avisoDosTetos = "Não deu para ler o cadastro de tetos do painel: todos aparecem sem teto.";
   }
+  // Leitor de WhatsApp: conexão, humor da última leitura e o sinal de cada cliente
+  const { leitor: leitorDeWhatsApp, porCliente: whatsappPorCliente } = montarLeitor({
+    mensagensDeHoje: mensagensDeHoje.ok ? mensagensDeHoje.valor : null,
+    limiteDeHoje: LIMITE_DE_MENSAGENS_DE_HOJE,
+    ultimaMensagem: ultimaMensagem.ok ? ultimaMensagem.valor : null,
+    registros: registros.ok ? registros.valor.flatMap((r) => (typeof r.origem === "string" && typeof r.texto === "string" && typeof r.created_at === "string" ? [{ origem: r.origem, texto: r.texto, created_at: r.created_at }] : [])) : [],
+    clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })),
+    agora,
+    formatarDataHora,
+    formatarCurto: (d) => (dataIsoEmSaoPaulo(d) === dataIsoEmSaoPaulo(agora) ? formatarHora(d) : `${formatarDiaMes(d)} ${formatarHora(d)}`),
+  });
   // semáforo de saúde de cada cliente ativo (sala Retenção)
   const saude = montarSaude({
+    whatsapp: whatsappPorCliente,
     clientes: clientes.map((c) => ({ id: c.id, mensalidade: c.mensalidade })),
     contas: contasMeta.ok ? contasMeta.valor : null,
     metricas: gastosMeta.ok ? gastosMeta.valor : null,
@@ -2063,5 +2083,5 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   for (const c of clientes) c.saude = saude.porCliente.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, lidoEmHora: formatarHora(agora) };
 }

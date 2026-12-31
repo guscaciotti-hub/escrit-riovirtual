@@ -111,6 +111,8 @@ function tabelasDeExemplo(atrasoDataMs) {
   tabelas.cerebro_logos_clientes = { linhas: 0, registros: [], gravavel: true };
   // Vigia de Gasto: o cadastro de tetos do painel de tráfego (só leitura).
   tabelas.cliente_tetos_midia = { linhas: 0, registros: [] };
+  // Leitor de WhatsApp: só a hora de chegada das mensagens (o texto nunca é lido).
+  tabelas.whatsapp_mensagens = { linhas: 2, registros: [{ criado_em: new Date(agora - 3_600_000).toISOString() }, { criado_em: new Date(agora - 7_200_000).toISOString() }] };
   // Reator: os seis blocos, alguns participantes (exemplos ilustrativos), faturas e leads do mês.
   const hoje = new Date(agora).toISOString().slice(0, 10);
   tabelas.cerebro_blocos = {

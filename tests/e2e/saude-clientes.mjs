@@ -61,9 +61,11 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
         return { dentro: vigia.left >= sala.left && vigia.right <= sala.right && vigia.top >= sala.top && vigia.bottom <= sala.bottom, antes, reservado: !!reservado };
       });
       confere(`zona dos líderes: Vigia de Gasto e o Leitor de WhatsApp reservado, separados das cadeiras (${largura}px)`, zona.dentro && zona.antes, JSON.stringify(zona));
-      confere(`Leitor de WhatsApp em espera (${largura}px)`, (await pagina.locator("[data-reservado-selo]").innerText()) === "em espera");
-      const funcoes = await pagina.locator("[data-funcao-lider]").evaluateAll((l) => l.map((x) => `${x.dataset.funcaoLider}: ${x.textContent}`));
-      confere(`cada líder com a função numa linha embaixo (${largura}px)`, funcoes.join(" | ") === "Vigia de Gasto: teto e saldo das contas | Leitor de WhatsApp: humor dos clientes nas conversas (em espera)", funcoes.join(" | "));
+      confere(`Leitor de WhatsApp: "conectado, aguardando 1º roda" no lugar de "em espera" (${largura}px)`, (await pagina.locator("[data-reservado-selo]").innerText()).replace(/\s+/g, " ") === "conectado, aguardando 1º roda");
+      const status = await pagina.locator("[data-status-leitor]").innerText();
+      confere(`Leitor de WhatsApp: hora da última mensagem e quantas chegaram hoje (${largura}px)`, /^msg \d{2}:\d{2} · 2 hoje$/.test(status.replace(/\s+/g, " ")) && (await pagina.locator("[data-status-leitor][data-parada]").count()) === 0, status);
+      const funcoes = await pagina.locator("[data-funcao-lider]").evaluateAll((l) => l.map((x) => `${x.dataset.funcaoLider}: ${x.firstChild?.textContent}`));
+      confere(`cada líder com a função numa linha embaixo (${largura}px)`, funcoes.join(" | ") === "Vigia de Gasto: teto e saldo das contas | Leitor de WhatsApp: humor dos clientes nas conversas", funcoes.join(" | "));
       const faixas = await pagina.locator(".escritorio-topo [data-faixa-abc]").evaluateAll((l) => l.map((x) => x.dataset.faixaAbc).join(""));
       confere(`as faixas A, B e C continuam separadas (${largura}px)`, faixas === "ABC" && (await pagina.locator(".escritorio-topo .faixa-divisoria").count()) === 2, faixas);
       const vigia = await pagina.locator('[data-vigia="95"] b').evaluateAll((l) => l.map((x) => `${x.dataset.cor}:${x.textContent}`));
@@ -92,7 +94,7 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
       await pagina.locator("[data-reservado]").click();
       await pagina.locator("[data-alertas-reservado]").waitFor();
       const ficha = await pagina.locator('[data-painel-reservado="Leitor de WhatsApp"]').innerText();
-      confere(`clicando no Leitor de WhatsApp: a ficha com a função e os alertas (${largura}px)`, /em espera/i.test(ficha) && /Alertas/i.test(ficha) && /humor dos clientes/.test(ficha), ficha.slice(0, 200));
+      confere(`clicando no Leitor de WhatsApp: a ficha com a função e os alertas (${largura}px)`, /aguardando 1º roda/i.test(ficha) && /Última mensagem/i.test(ficha) && /Chegaram hoje/i.test(ficha) && /Alertas/i.test(ficha) && /humor dos clientes/.test(ficha) && !/em espera/i.test(ficha), ficha.slice(0, 200));
       await pagina.locator('[data-painel-reservado] .pb-fechar').click();
       await pagina.locator('.escritorio-topo .boneco[data-boneco="95"]').click();
       confere(`clicando no Vigia de Gasto: a ficha com os alertas (${largura}px)`, (await pagina.locator('[data-painel-boneco="95"] [data-vigia-painel]').count()) === 1);
@@ -119,5 +121,59 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
     await pagina.locator(`[data-rotulo-cliente="${CLINICA}"] .bolinha-saude[data-cor="vermelho"]`).waitFor();
     confere("tirar a marcação volta ao automático", tabelas.cerebro_marcacoes_clientes.registros.every((r) => r.cliente_id !== CLINICA));
     await contexto.close();
+
+    // Leitor de WhatsApp com a primeira leitura: humor no boneco e o sinal na bolinha de cada cliente
+    const ha = (min) => new Date(Date.now() - min * 60_000).toISOString();
+    const registro = (n, texto, min) => ({ id: 9000 + n, sala_id: null, origem: "Leitor de WhatsApp", bloco: "Evoluze", tipo: "achado", texto, created_at: ha(min) });
+    tabelas.cerebro_registros.registros.unshift(
+      registro(1, "Rodada automática: Leitor de WhatsApp, 14 conversas lidas", 5),
+      registro(2, "Saúde WhatsApp: Loja Exemplo — VERMELHO — reclamou do atraso na campanha", 6),
+      registro(3, "Saúde WhatsApp: Padaria Exemplo — AMARELO — sem resposta há 5 dias", 7),
+      registro(4, "Saúde WhatsApp: Estúdio Exemplo — VERDE — elogiou o resultado", 8),
+    );
+    tabelas.cerebro_registros.linhas = tabelas.cerebro_registros.registros.length;
+    for (const [largura, altura] of [[1280, 800], [390, 844]]) {
+      const ctx = await navegador.newContext({ viewport: { width: largura, height: altura } });
+      const pg = await ctx.newPage();
+      const erros = ouvirErros(pg);
+      await entrar(pg, BASE);
+      await pg.goto(`${BASE}/escritorio`);
+      await pg.locator('.escritorio-topo [data-mapa="pronto"]').waitFor();
+      const humor = await pg.locator("[data-leitor-humor] b").evaluateAll((l) => l.map((x) => `${x.dataset.cor}:${x.textContent}`));
+      confere(`Leitor: verdes, amarelos e vermelhos da última leitura no boneco (${largura}px)`, humor.join(",") === "vermelho:1,amarelo:1,verde:1", humor.join(","));
+      confere(`Leitor: sem o selo "aguardando" depois da 1ª leitura (${largura}px)`, (await pg.locator("[data-reservado-selo]").count()) === 0);
+      confere(`Leitor: a hora da última rodada na linha de status (${largura}px)`, /^roda \d{2}:\d{2} · msg \d{2}:\d{2} · 2 hoje$/.test((await pg.locator("[data-status-leitor]").innerText()).replace(/\s+/g, " ")));
+      const cores = await pg.locator(".escritorio-topo [data-rotulo-cliente]").evaluateAll((l) => Object.fromEntries(l.map((x) => [x.dataset.rotuloCliente, x.querySelector(".bolinha-saude")?.dataset.cor])));
+      confere(`WhatsApp vermelho deixa a loja vermelha; amarelo deixa a padaria amarela (${largura}px)`, cores[LOJA] === "vermelho" && cores[id(3)] === "amarelo" && cores[id(1)] === "verde", JSON.stringify(cores));
+      const titulo = await pg.locator(`[data-rotulo-cliente="${LOJA}"]`).getAttribute("title");
+      confere(`ao passar o mouse, o motivo do WhatsApp aparece (${largura}px)`, titulo === "Loja Exemplo · WhatsApp: reclamou do atraso na campanha", titulo);
+      const tituloAcademia = await pg.locator(`[data-rotulo-cliente="${id(2)}"]`).getAttribute("title");
+      confere(`os outros motivos continuam (${largura}px)`, tituloAcademia === "Academia Exemplo · sem relatório", tituloAcademia);
+      const caixas = await pg.evaluate(() => [...document.querySelectorAll(".escritorio-topo .boneco-rotulo, .escritorio-topo .vigia-boneco, .escritorio-topo .funcao-lider, .escritorio-topo [data-saude-sala]")].map((e) => { const r = e.getBoundingClientRect(); return { quem: e.className + (e.textContent ?? "").slice(0, 14), left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
+      const batem = [];
+      for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) if (sobrepoe(caixas[i], caixas[j])) batem.push(`${caixas[i].quem} x ${caixas[j].quem}`);
+      confere(`Leitor ativo: nada se encosta (${largura}px)`, batem.length === 0, batem.join(" | "));
+      await pg.screenshot({ path: captura(`e3-leitor-${largura}`) });
+      await pg.locator("[data-reservado]").click();
+      const ficha = pg.locator('[data-painel-reservado="Leitor de WhatsApp"]');
+      await ficha.locator("[data-alertas-reservado]").waitFor();
+      const textoFicha = await ficha.innerText();
+      confere(`ficha do Leitor: humor, última leitura e rodada, alertas com o motivo (${largura}px)`, /1\s*vermelhos/.test(textoFicha) && /Última leitura/.test(textoFicha) && /última roda/.test(textoFicha) && /reclamou do atraso/.test(textoFicha) && /sem resposta há 5 dias/.test(textoFicha) && !/elogiou/.test(textoFicha), textoFicha.slice(0, 400));
+      await pg.screenshot({ path: captura(`e3-leitor-ficha-${largura}`) });
+      confere(`Leitor ativo: nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
+      await ctx.close();
+    }
+    // última mensagem há mais de 6 h: aviso amarelo "conexão parada?"
+    tabelas.whatsapp_mensagens = { linhas: 1, registros: [{ criado_em: new Date(Date.now() - 7 * 3_600_000).toISOString() }] };
+    const ctx = await navegador.newContext({ viewport: { width: 1280, height: 800 } });
+    const pg = await ctx.newPage();
+    await entrar(pg, BASE);
+    await pg.goto(`${BASE}/escritorio`);
+    const parada = pg.locator("[data-status-leitor][data-parada]");
+    await parada.waitFor();
+    confere('mais de 6 h sem mensagem: "conexão parada?" em amarelo', /^conexão parada\? · roda/.test(await parada.innerText()));
+    await pg.locator("[data-reservado]").click();
+    confere('ficha: aviso amarelo de conexão parada', (await pg.locator("[data-leitor-parada]").count()) === 1);
+    await ctx.close();
   });
 };

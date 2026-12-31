@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconHelp, IconX } from "@tabler/icons-react";
+import type { LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
 import { ANDARES, type Andar } from "@/lib/planta";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
 import { useLeitura } from "@/components/comum/use-leitura";
@@ -101,7 +102,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             </div>
           )}
         </div>
-        <Mapa andar={andar} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <Mapa andar={andar} leitor={leitura.leitorDeWhatsApp} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         {avisoDaCadeira && (
           <p className="mapa-aviso-cadeira" role="alert">
             Não deu para trocar o cliente de cadeira: {avisoDaCadeira}
@@ -142,27 +143,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
               aoGerenciar={() => setAberto({ tipo: "sala", sala: "Aquisição" })}
             />
           )}
-          {aberto?.tipo === "reservado" && (
-            <div className="painel-boneco" data-painel-reservado={aberto.nome}>
-              <div className="pb-topo">
-                <div>
-                  <p className="pb-rotulo">Clientes e Retenção · zona dos líderes</p>
-                  <h2>{aberto.nome}</h2>
-                </div>
-                <button type="button" className="pb-fechar" onClick={() => setAberto(null)} aria-label="Fechar">
-                  <IconX size={18} aria-hidden="true" />
-                </button>
-              </div>
-              <p>
-                <span className="pb-selo pb-em-espera" data-em-espera>
-                  em espera
-                </span>{" "}
-                Função: humor dos clientes nas conversas de WhatsApp.
-              </p>
-              <h3 className="pd-titulo">Alertas</h3>
-              <p data-alertas-reservado>Nenhum alerta: este agente ainda não existe. O lugar fica reservado até ele começar a gravar no Cérebro (sala Retenção, nome &quot;Leitor de WhatsApp&quot;).</p>
-            </div>
-          )}
+          {aberto?.tipo === "reservado" && <FichaDoLeitor nome={aberto.nome} leitor={leitura.leitorDeWhatsApp} aoFechar={() => setAberto(null)} />}
           {cliente && <PainelDoCliente key={cliente.id} cliente={cliente} aoFechar={() => setAberto(null)} />}
           {aberto?.tipo === "reuniao" && <PainelDaReuniao bonecos={leitura.bonecos} aoFechar={() => setAberto(null)} aoSentar={(ids) => (setNaReuniao(ids), ids.length > 0 && setAndar("projetos"))} />}
           {boneco && aberto?.tipo === "boneco" && (
@@ -173,5 +154,90 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
         </aside>
       </main>
     </Moldura>
+  );
+}
+
+const COR_DO_HUMOR = { vermelho: "Vermelho", amarelo: "Amarelo", verde: "Verde" } as const;
+
+/** A ficha do Leitor de WhatsApp: a conexão (prova de que está funcionando), o humor da última leitura e os alertas. */
+function FichaDoLeitor({ nome, leitor, aoFechar }: { nome: string; leitor?: LeitorDeWhatsApp; aoFechar: () => void }) {
+  const c = leitor?.conexao;
+  const parada = !c || "erro" in c || c.parada;
+  const alertas = leitor?.leitura?.clientes.filter((x) => x.cor !== "verde") ?? [];
+  return (
+    <div className="painel-boneco" data-painel-reservado={nome}>
+      <div className="pb-topo">
+        <div>
+          <p className="pb-rotulo">Clientes e Retenção · zona dos líderes</p>
+          <h2>{nome}</h2>
+        </div>
+        <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
+          <IconX size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <p>
+        {!leitor ? (
+          <span className="pb-selo pb-em-espera" data-em-espera>em espera</span>
+        ) : leitor.aguardando ? (
+          <span className="pb-selo pb-em-espera" data-leitor-estado="aguardando">{parada ? "conexão parada?" : "conectado, aguardando 1º roda"}</span>
+        ) : (
+          <span className="pb-selo" data-leitor-estado="ativo">ativo</span>
+        )}{" "}
+        Função: humor dos clientes nas conversas de WhatsApp.
+      </p>
+      <h3 className="pd-titulo">Conexão</h3>
+      {!c ? (
+        <p className="pd-motivo">Não deu para ler o status do WhatsApp.</p>
+      ) : "erro" in c ? (
+        <p className="pd-aviso" role="alert" data-leitor-conexao="erro">{c.erro}</p>
+      ) : (
+        <>
+          <dl className="pd-leitor-numeros" data-leitor-conexao>
+            <div><dt>Última mensagem</dt><dd>{c.ultima ?? "nenhuma"}</dd></div>
+            <div><dt>Chegaram hoje</dt><dd>{c.hoje.toLocaleString("pt-BR")}{c.hojeNoLimite ? "+" : ""}</dd></div>
+          </dl>
+          {c.parada && (
+            <p className="pd-aviso pd-aviso-amarelo" role="alert" data-leitor-parada>
+              Conexão parada? Nenhuma mensagem nova há mais de 6 h.
+            </p>
+          )}
+        </>
+      )}
+      <h3 className="pd-titulo">Humor dos clientes</h3>
+      {leitor?.leitura ? (
+        <>
+          <ul className="pd-vigia-cores" data-leitor-humor-ficha>
+            {(["vermelho", "amarelo", "verde"] as const).map((cor) => (
+              <li key={cor} data-cor={cor}>
+                <strong>{leitor.leitura![cor === "vermelho" ? "vermelhos" : cor === "amarelo" ? "amarelos" : "verdes"]}</strong> {cor === "vermelho" ? "vermelhos" : cor === "amarelo" ? "amarelos" : "verdes"}
+              </li>
+            ))}
+          </ul>
+          <p className="pd-motivo" data-leitor-quando>
+            Última leitura: {leitor.leitura.em} · última roda: {leitor.rodadaEm ?? "—"}
+          </p>
+        </>
+      ) : (
+        <p className="pd-motivo" data-leitor-quando>
+          Nenhuma leitura ainda{leitor?.rodadaEm ? ` · última roda: ${leitor.rodadaEm}` : ""}. O Leitor grava no Cérebro linhas &quot;Saúde WhatsApp: cliente — VERDE, AMARELO ou VERMELHO — motivo&quot;.
+        </p>
+      )}
+      <h3 className="pd-titulo">Alertas</h3>
+      {alertas.length ? (
+        <ol className="pd-vigia-contas" data-alertas-reservado>
+          {alertas.map((a) => (
+            <li key={`${a.nome}-${a.cor}`} data-cor={a.cor} data-leitor-cliente={a.clienteId ?? ""}>
+              <p className="pd-vigia-topo">
+                <span className="pd-selo-vigia">{COR_DO_HUMOR[a.cor]}</span> <strong>{a.nome}</strong>
+              </p>
+              {a.motivo && <p className="pd-motivo">{a.motivo}</p>}
+              {!a.clienteId && <p className="pd-motivo">Nome não encontrado entre os clientes ativos: não entra na bolinha.</p>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p data-alertas-reservado>{leitor?.leitura ? "Nenhum alerta: todos verdes na última leitura." : "Nenhum alerta ainda: aguardando a primeira leitura."}</p>
+      )}
+    </div>
   );
 }

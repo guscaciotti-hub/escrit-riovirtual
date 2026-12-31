@@ -83,6 +83,8 @@ export interface EntradaDaSaude {
   /** reports: account_id, created_at (os mais novos primeiro). */
   relatorios: Record<string, unknown>[] | null;
   vigia: VigiaDeGasto | null;
+  /** O sinal do Leitor de WhatsApp de cada cliente na última leitura (cor e motivo); ausente sem o Leitor. */
+  whatsapp?: Map<string, { cor: "verde" | "amarelo" | "vermelho"; motivo: string; quando: string }>;
   /** cerebro_marcacoes_clientes: cliente_id, cor, motivo, atualizado_em; null se não deu para ler. */
   marcacoes: Record<string, unknown>[] | null;
   /** "2026-12-30" em São Paulo. */
@@ -169,6 +171,10 @@ export function montarSaude(e: EntradaDaSaude): { porCliente: Map<string, SaudeD
     const avisos: string[] = [];
     const contas = contasDoCliente.get(cliente.id) ?? [];
     const ids = contas.map((c) => c.id);
+
+    // humor nas conversas de WhatsApp (Leitor de WhatsApp): vermelho e amarelo entram como sinal
+    const doWhatsApp = e.whatsapp?.get(cliente.id);
+    if (doWhatsApp && doWhatsApp.cor !== "verde") sinais.push({ cor: doWhatsApp.cor, curto: doWhatsApp.motivo ? `WhatsApp: ${doWhatsApp.motivo}` : "WhatsApp", texto: `WhatsApp (${doWhatsApp.quando}): ${doWhatsApp.motivo || (doWhatsApp.cor === "vermelho" ? "vermelho" : "amarelo")}` });
 
     // faturas
     if (e.faturas === null) avisos.push("Faturas: não deu para ler.");

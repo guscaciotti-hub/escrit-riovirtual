@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
+import type { LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
 import { ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
 import type { ResumoDaSaude } from "@/lib/saude-clientes";
@@ -186,7 +187,7 @@ function ClienteNoMapa({
       }}
       data-faixa={c.faixa}
       data-saude-cliente={c.saude?.cor}
-      title={c.saude ? `${c.nome} · ${c.saude.cor === "verde" && !c.saude.marcacao ? "Tudo certo" : c.saude.motivo}` : undefined}
+      title={c.saude ? motivosDoCliente(c) : undefined}
       aria-label={`${c.nome}, cliente da faixa ${c.faixa}${c.prePago ? " (pré-pago)" : ""} na cadeira ${c.posicao}${c.saude ? `, saúde ${c.saude.cor}: ${c.saude.cor === "verde" && !c.saude.marcacao ? "tudo certo" : c.saude.motivo}` : ""}: abrir o painel do cliente (arraste para outra cadeira da mesma faixa)`}
     >
       <span className="boneco-corpo" aria-hidden="true" />
@@ -255,6 +256,26 @@ function VigiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altu
   );
 }
 
+/** Ao passar o mouse no cliente: o motivo de cada sinal (o do WhatsApp junto com os outros); no verde, "Tudo certo". */
+function motivosDoCliente(c: ClienteNaSala): string {
+  const s = c.saude;
+  if (!s) return c.nome;
+  if (s.marcacao) return `${c.nome} · ${s.motivo}`;
+  if (s.cor === "verde") return `${c.nome} · Tudo certo`;
+  return [c.nome, ...new Set(s.sinais.map((x) => x.curto))].join(" · ");
+}
+
+/** O Leitor de WhatsApp no mapa: o selo ao lado (aguardando, conexão parada ou o humor da última leitura) e a linha de status embaixo da função. */
+function estadoDoLeitor(l: LeitorDeWhatsApp | undefined) {
+  if (!l) return { selo: "em espera", estado: "aguardando" as const, status: null as string | null, parada: false };
+  const c = l.conexao;
+  const parada = "erro" in c || c.parada;
+  const msgs = "erro" in c ? "mensagens: não deu para ler" : `msg ${c.ultimaCurta ?? "—"} · ${c.hoje.toLocaleString("pt-BR")}${c.hojeNoLimite ? "+" : ""} hoje`;
+  const status = [parada ? "conexão parada?" : null, l.leitura || l.rodadaEm ? `roda ${l.rodadaCurta ?? "—"}` : null, msgs].filter(Boolean).join(" · ");
+  if (l.aguardando) return { selo: parada ? "conexão parada?" : "conectado, aguardando 1º roda", estado: parada ? ("parcial" as const) : ("aguardando" as const), status, parada };
+  return { selo: null, estado: parada ? ("parcial" as const) : ("batida" as const), status, parada };
+}
+
 /** Ao lado do Agente Google Ads: o status da campanha (sem meta de envio). */
 function CampanhaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altura: number }) {
   const c = s.boneco.termometro?.google?.campanha;
@@ -292,7 +313,7 @@ const LARGURA_DO_NOME_PX = 74;
 /** A função dos líderes da Retenção, numa linha curta embaixo da mesa. */
 const FUNCAO_DOS_LIDERES: Record<string, string> = {
   "Vigia de Gasto": "teto e saldo das contas",
-  [LEITOR_DE_WHATSAPP]: "humor dos clientes nas conversas (em espera)",
+  [LEITOR_DE_WHATSAPP]: "humor dos clientes nas conversas",
 };
 
 /** O nome que a sala mostra no mapa, quando é outro (a Clientes abriga a Retenção). */
@@ -413,7 +434,10 @@ export function Mapa({
   aoTocarReservado,
   colunasDoAndar,
   aoMedirColunas,
+  leitor,
 }: {
+  /** O Leitor de WhatsApp (conexão e humor), para o lugar dele na zona dos líderes. */
+  leitor?: LeitorDeWhatsApp;
   /** Andar compacto: a largura em peças do andar de cima (ocupa a largura toda, bonecos do mesmo tamanho). */
   colunasDoAndar?: number;
   /** O andar de cima avisa quantas peças tem de largura. */
@@ -709,8 +733,8 @@ export function Mapa({
                     type="button"
                     className="lugar-reservado"
                     data-reservado={LEITOR_DE_WHATSAPP}
-                    aria-label={`${LEITOR_DE_WHATSAPP}, em espera: abrir a ficha`}
-                    title={`${LEITOR_DE_WHATSAPP} · ${FUNCAO_DOS_LIDERES[LEITOR_DE_WHATSAPP]}`}
+                    aria-label={`${LEITOR_DE_WHATSAPP}, ${estadoDoLeitor(leitor).selo ?? "humor da última leitura"}: abrir a ficha`}
+                    title={[LEITOR_DE_WHATSAPP, FUNCAO_DOS_LIDERES[LEITOR_DE_WHATSAPP], estadoDoLeitor(leitor).status].filter(Boolean).join(" · ")}
                     onClick={() => aoTocarReservado?.(LEITOR_DE_WHATSAPP)}
                     style={{ left: pct(reservado.x - T * 0.5, LARGURA), top: pct(reservado.y - T * 0.6, ALTURA), width: pct(T * 2, LARGURA), height: pct(T * 3.6, ALTURA) }}
                   />
@@ -730,14 +754,29 @@ export function Mapa({
                       return funcao ? (
                         <span key={`funcao-${l.x}-${l.y}`} className="funcao-lider" data-funcao-lider={nome} style={{ left: pct(l.x + T, LARGURA), top: pct(l.y - 2 + T * 4.1, ALTURA), width: pct(T * 3.8, LARGURA) }}>
                           {funcao}
+                          {l === reservado && estadoDoLeitor(leitor).status && (
+                            <span className="status-leitor" data-status-leitor data-parada={estadoDoLeitor(leitor).parada || undefined}>
+                              {estadoDoLeitor(leitor).status}
+                            </span>
+                          )}
                         </span>
                       ) : null;
                     })}
-                {reservado && (
-                  <span className="meta-dia-boneco" data-reservado-selo data-estado="aguardando" style={{ left: pct(reservado.x + T * 1.02, LARGURA), top: pct(reservado.y + T * 0.85, ALTURA) }}>
-                    em espera
+                {reservado && estadoDoLeitor(leitor).selo && (
+                  <span className="meta-dia-boneco selo-leitor" data-reservado-selo data-estado={estadoDoLeitor(leitor).estado} style={{ left: pct(reservado.x + T * 1.02, LARGURA), top: pct(reservado.y + T * 0.85, ALTURA), maxWidth: pct(T * 2.7, LARGURA) }}>
+                    {estadoDoLeitor(leitor).selo}
                   </span>
                 )}
+                {reservado && leitor?.leitura && (
+                  <span className="vigia-boneco" data-leitor-humor title={`última leitura (${leitor.leitura.em}): ${leitor.leitura.vermelhos} vermelhos, ${leitor.leitura.amarelos} amarelos, ${leitor.leitura.verdes} verdes`} style={{ left: pct(reservado.x + T * 1.02, LARGURA), top: pct(reservado.y + T * 0.85, ALTURA) }}>
+                    {(["vermelho", "amarelo", "verde"] as const).map((c) => (
+                      <b key={c} data-cor={c}>
+                        {leitor.leitura![c === "vermelho" ? "vermelhos" : c === "amarelo" ? "amarelos" : "verdes"]}
+                      </b>
+                    ))}
+                  </span>
+                )}
+
                 {planta.cadeiras.map((lugar, k) => {
                   const c = ocupadas.get(k + 1);
                   if (!c?.prePago || arrastado?.id === c.id) return null;
@@ -751,7 +790,7 @@ export function Mapa({
                   const c = ocupadas.get(k + 1);
                   if (!c || arrastado?.id === c.id) return null;
                   return (
-                    <span key={c.id} className="boneco-rotulo rotulo-cliente" data-rotulo-cliente={c.id} data-saude-cliente={c.saude?.cor} title={c.saude ? `${c.nome} · ${c.saude.cor === "verde" && !c.saude.marcacao ? "Tudo certo" : c.saude.motivo}` : c.nome} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA) }}>
+                    <span key={c.id} className="boneco-rotulo rotulo-cliente" data-rotulo-cliente={c.id} data-saude-cliente={c.saude?.cor} title={motivosDoCliente(c)} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y, ALTURA) }}>
                       {c.saude && <i className="bolinha-saude" data-cor={c.saude.cor} aria-hidden="true" />}
                       {nomeCurto(c.nome)}
                     </span>
