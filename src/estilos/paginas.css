@@ -3825,7 +3825,7 @@ button.gs-nome {
 }
 .placa-financeira .bolinha-financeira {
   grid-column: 1;
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 5;
   width: 0.75em;
   height: 0.75em;
   border-radius: 50%;
@@ -3839,6 +3839,28 @@ button.gs-nome {
 }
 .bolinha-financeira[data-cor="vermelho"] {
   background: #e5484d;
+}
+.placa-financeira small {
+  grid-column: 1 / -1;
+  margin-top: 0.15em;
+  color: #9aa5b4;
+  font-weight: 500;
+}
+.placa-financeira [data-resumo-financeiro] {
+  display: none;
+}
+/* mapa estreito (celular): a placa vira uma linha de resumo; o detalhe abre no toque */
+@container (max-width: 640px) {
+  .placa-financeira span[data-linha],
+  .placa-financeira small {
+    display: none;
+  }
+  .placa-financeira [data-resumo-financeiro] {
+    display: block;
+  }
+  .placa-financeira .bolinha-financeira {
+    grid-row: auto;
+  }
 }
 .placa-financeira [data-vencidas] {
   color: #ff8a8d;

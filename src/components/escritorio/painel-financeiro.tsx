@@ -18,7 +18,7 @@ export function PainelFinanceiro({ f, lidoEmHora, aoFechar }: { f: FinanceiroDoM
         <div>
           <p className="pb-rotulo">Sala Financeiro</p>
           <h2>Saúde financeira de {nomeDoMes}</h2>
-          <p className="pb-sinal">Faturas e despesas do painel · lido às {lidoEmHora}</p>
+          <p className="pb-sinal">Mês aberto no painel (mês de referência) · lido às {lidoEmHora}</p>
         </div>
         <button type="button" className="pb-fechar" onClick={aoFechar} aria-label="Fechar">
           <IconX size={18} aria-hidden="true" />
@@ -35,13 +35,20 @@ export function PainelFinanceiro({ f, lidoEmHora, aoFechar }: { f: FinanceiroDoM
       <dl className="pd-leitor-numeros pf-numeros">
         <div><dt>MRR ativo</dt><dd>{f.mrr === null ? "—" : formatarDinheiro(f.mrr)}</dd></div>
         <div><dt>Recebido no mês</dt><dd>{formatarDinheiro(f.recebido)}</dd></div>
-        <div><dt>A receber (enviadas)</dt><dd>{formatarDinheiro(f.aReceber)}</dd></div>
+        <div><dt>Enviadas a receber</dt><dd>{formatarDinheiro(f.aReceber)}</dd></div>
+        <div><dt>A enviar</dt><dd>{formatarDinheiro(f.aEnviar)}</dd></div>
+        <div><dt>Total do mês</dt><dd>{formatarDinheiro(f.total)}</dd></div>
         <div><dt>Despesas pagas / previstas</dt><dd>{formatarDinheiro(f.despesasPagas)} de {formatarDinheiro(f.despesasPrevistas)}</dd></div>
       </dl>
       <p className="pf-resultado" data-resultado-previsto data-negativo={f.resultado < 0 || undefined}>
         Resultado previsto do mês: <strong>{formatarDinheiro(f.resultado)}</strong>
-        <small> = recebido + a receber − despesas previstas</small>
+        <small> = recebido + enviadas + a enviar − despesas previstas de {nomeDoMes}</small>
       </p>
+      {f.fechadoAnterior && (
+        <p className="pd-motivo" data-fechado-anterior>
+          {MESES[Number(f.fechadoAnterior.mes.slice(5, 7)) - 1]?.replace(/^./, (c) => c.toUpperCase())} fechado: {formatarDinheiro(f.fechadoAnterior.total)}
+        </p>
+      )}
 
       {f.vencidas.length > 0 && (
         <>
@@ -71,6 +78,21 @@ export function PainelFinanceiro({ f, lidoEmHora, aoFechar }: { f: FinanceiroDoM
         </ul>
       ) : (
         <p className="pd-motivo">Nenhuma fatura enviada a receber.</p>
+      )}
+
+      <h3 className="pd-titulo">A enviar ({f.faturasAEnviar.length})</h3>
+      {f.faturasAEnviar.length ? (
+        <ul className="pf-lista" data-faturas-a-enviar>
+          {f.faturasAEnviar.map((v, i) => (
+            <li key={`e-${i}`} data-vencida={v.vencida || undefined}>
+              <span>{v.cliente}</span>
+              <strong>{formatarDinheiro(v.valor)}</strong>
+              <small>vence {diaMes(v.vencimento)} · ainda não enviada</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pd-motivo">Nenhuma fatura a enviar.</p>
       )}
 
       <h3 className="pd-titulo">Despesas do mês ({f.despesas.length})</h3>

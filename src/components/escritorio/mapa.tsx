@@ -462,7 +462,9 @@ function PlacaDaVisao({ sala, v, largura, altura, aoAbrir }: { sala: Planta["sal
 
 const NOME_DA_COR_FINANCEIRA = { verde: "verde", amarelo: "amarela", vermelho: "vermelha" } as const;
 
-/** A placa de saúde financeira, no canto de baixo à esquerda da sala Financeiro: 4 linhas e a bolinha. */
+const NOME_DO_MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+/** A placa de saúde financeira do mês aberto, no canto de baixo à esquerda da sala Financeiro. */
 function PlacaFinanceira({ sala, f, largura, altura, aoAbrir }: { sala: Planta["salas"][number]; f: FinanceiroDoMes & { mrr: number | null }; largura: number; altura: number; aoAbrir?: () => void }) {
   return (
     <button
@@ -470,21 +472,31 @@ function PlacaFinanceira({ sala, f, largura, altura, aoAbrir }: { sala: Planta["
       className="placa-financeira"
       data-placa-financeira
       data-cor={f.cor}
-      aria-label={`Saúde financeira do mês: ${NOME_DA_COR_FINANCEIRA[f.cor]} (${f.motivo}). Abrir o detalhe`}
+      aria-label={`Saúde financeira de ${NOME_DO_MES[Number(f.mes.slice(5, 7)) - 1]}: ${NOME_DA_COR_FINANCEIRA[f.cor]} (${f.motivo}). Abrir o detalhe`}
       title={`Saúde financeira ${NOME_DA_COR_FINANCEIRA[f.cor]}: ${f.motivo}`}
       onClick={(e) => (e.stopPropagation(), aoAbrir?.())}
       style={{ left: pct(sala.x + T * 0.45, largura), top: pct(sala.y + sala.altura - T * 1.05, altura) }}
     >
       <i className="bolinha-financeira" data-cor={f.cor} aria-hidden="true" />
+      <span data-resumo-financeiro>
+        {NOME_DO_MES[Number(f.mes.slice(5, 7)) - 1]?.slice(0, 3)} {dinheiroCurto(f.total)}
+        {f.vencidas.length > 0 && <b data-vencidas> · {f.vencidas.length} {f.vencidas.length === 1 ? "vencida" : "vencidas"}</b>}
+      </span>
       <span data-linha="mrr">MRR {f.mrr === null ? "—" : dinheiroCurto(f.mrr)}</span>
       <span data-linha="recebido">Recebido {dinheiroCurto(f.recebido)}</span>
       <span data-linha="a-receber">
-        A receber {dinheiroCurto(f.aReceber)}
+        Enviadas {dinheiroCurto(f.aReceber)}
         {f.vencidas.length > 0 && <b data-vencidas> · {f.vencidas.length} {f.vencidas.length === 1 ? "vencida" : "vencidas"}</b>}
       </span>
+      <span data-linha="a-enviar">A enviar {dinheiroCurto(f.aEnviar)}</span>
       <span data-linha="despesas">
         Despesas {dinheiroCurto(f.despesasPagas)} de {dinheiroCurto(f.despesasPrevistas)}
       </span>
+      {f.fechadoAnterior && (
+        <small data-fechado-anterior>
+          {NOME_DO_MES[Number(f.fechadoAnterior.mes.slice(5, 7)) - 1]} fechado: {dinheiroCurto(f.fechadoAnterior.total)}
+        </small>
+      )}
     </button>
   );
 }
