@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconHelp, IconX } from "@tabler/icons-react";
 import type { LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
+import type { LeituraDoStatus } from "@/lib/status-whatsapp";
 import { ANDARES, type Andar } from "@/lib/planta";
 import { TelaDeFalha } from "@/components/comum/tela-de-falha";
 import { useLeitura } from "@/components/comum/use-leitura";
@@ -48,6 +49,28 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
   useEffect(() => {
     atualizarAgora.current = atualizar;
   });
+  // a bolinha de status do Leitor de WhatsApp: pedida de novo a cada 1 minuto (whatsapp_status, lido no servidor)
+  const statusLido = leitura?.ok ? leitura.statusDoWhatsapp : undefined;
+  const [statusDoWhatsapp, setStatusDoWhatsapp] = useState<{ de: LeituraDoStatus | undefined; status: LeituraDoStatus } | null>(null);
+  const conexaoDoLeitor = statusDoWhatsapp && statusDoWhatsapp.de === statusLido ? statusDoWhatsapp.status : (statusLido ?? null);
+  useEffect(() => {
+    let vivo = true;
+    const pedir = async () => {
+      try {
+        const r = await fetch("/api/whatsapp-status", { cache: "no-store" });
+        if (!r.ok) return;
+        const corpo = (await r.json()) as { status?: LeituraDoStatus };
+        if (vivo && corpo.status !== undefined) setStatusDoWhatsapp({ de: statusLido, status: corpo.status });
+      } catch {
+        // sem rede: fica o último status lido
+      }
+    };
+    const relogio = window.setInterval(pedir, 60_000);
+    return () => {
+      vivo = false;
+      window.clearInterval(relogio);
+    };
+  }, [statusLido]);
   const painelDaSalaAberto = aberto?.tipo === "aquisicao";
   useEffect(() => {
     if (!painelDaSalaAberto) return;
@@ -102,7 +125,7 @@ export function TelaEscritorio({ enviada }: { enviada: Promise<LeituraEscritorio
             </div>
           )}
         </div>
-        <Mapa andar={andar} leitor={leitura.leitorDeWhatsApp} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
+        <Mapa andar={andar} leitor={leitura.leitorDeWhatsApp} conexaoDoLeitor={conexaoDoLeitor} clientes={leitura.clientes} lugaresDeClientes={leitura.lugaresDeClientes} faixasDeClientes={leitura.faixasDeClientes} clienteEscolhido={cliente?.id ?? null} aoTocarCliente={(c) => setAberto({ tipo: "cliente", id: c.id })} saudeDosClientes={leitura.saudeDosClientes ?? null} aoTocarReservado={(nome) => setAberto({ tipo: "reservado", nome })} aoMedirColunas={setColunasDeCima} aoMoverCliente={mover} bonecos={leitura.bonecos} ligacoes={leitura.ligacoes} placas={leitura.placas} aoTocar={tocar} naReuniao={naReuniao} aoTocarMesa={() => setAberto({ tipo: "reuniao" })} aoGerenciar={(sala) => setAberto({ tipo: "sala", sala })} aoAbrirPainel={() => setAberto({ tipo: "aquisicao" })} escolhido={aberto?.tipo === "boneco" ? aberto.id : aberto?.tipo === "geral" ? (leitura.bonecos.find((b) => b.sala === "CEO")?.id ?? null) : null} />
         {avisoDaCadeira && (
           <p className="mapa-aviso-cadeira" role="alert">
             Não deu para trocar o cliente de cadeira: {avisoDaCadeira}

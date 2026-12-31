@@ -191,5 +191,42 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
     await pg.locator("[data-reservado]").click();
     confere('ficha: aviso amarelo de conexão parada', (await pg.locator("[data-leitor-parada]").count()) === 1);
     await ctx.close();
+
+    // bolinha de status da conexão (whatsapp_status): desconectado = vermelho com "caiu às"; a tela pede de novo a cada minuto
+    const minAtras = (m) => new Date(Date.now() - m * 60_000).toISOString();
+    tabelas.whatsapp_status = { linhas: 1, registros: [{ id: 1, conectado: false, conectado_desde: null, ultimo_sinal: minAtras(30), ultima_mensagem_em: minAtras(40), motivo_desconexao: "sessão encerrada (Exemplo ilustrativo)", atualizado_em: minAtras(25) }] };
+    const hm = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+    for (const [largura, altura] of [[1280, 800], [390, 844]]) {
+      const c = await navegador.newContext({ viewport: { width: largura, height: altura } });
+      const p = await c.newPage();
+      const erros = ouvirErros(p);
+      await entrar(p, BASE);
+      await p.goto(`${BASE}/escritorio`);
+      const bola = p.locator("[data-conexao-whatsapp]");
+      await bola.waitFor();
+      const caiu = hm(tabelas.whatsapp_status.registros[0].atualizado_em);
+      confere(`bolinha do WhatsApp: vermelha, "caiu às" e o motivo no mouse (${largura}px)`, (await bola.getAttribute("data-conexao-whatsapp")) === "vermelho" && (await bola.getAttribute("title")) === `caiu às ${caiu} · sessão encerrada (Exemplo ilustrativo)` && (await bola.evaluate((el) => getComputedStyle(el).backgroundColor)) === "rgb(229, 72, 77)", await bola.getAttribute("title"));
+      confere(`"caiu às ${caiu}" à vista no boneco (${largura}px)`, (await p.locator("[data-caiu-whatsapp]").innerText()) === `caiu às ${caiu}`);
+      const sobre = await p.evaluate(() => {
+        const caixa = (el) => el.getBoundingClientRect();
+        const a = caixa(document.querySelector("[data-status-leitor]"));
+        const vizinhos = [...document.querySelectorAll(".funcao-lider, .boneco-rotulo, .cliente-rotulo")].filter((el) => !el.contains(document.querySelector("[data-status-leitor]")));
+        return vizinhos.filter((el) => { const b = caixa(el); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }).map((el) => `${el.className}:${el.textContent.slice(0, 30)}:${JSON.stringify(caixa(el))}|${JSON.stringify(a)}`);
+      });
+      confere(`"caiu às" não encosta em vizinhos (${largura}px)`, sobre.length === 0, sobre.join(" ; "));
+      if (largura === 1280) await p.screenshot({ path: captura("e3-leitor-conexao-1280") });
+      // conectado agora, sinal fresco: a rota da bolinha responde verde
+      tabelas.whatsapp_status.registros[0] = { id: 1, conectado: true, conectado_desde: minAtras(120), ultimo_sinal: minAtras(1), ultima_mensagem_em: minAtras(10), motivo_desconexao: null, atualizado_em: minAtras(1) };
+      const r = await p.request.get(`${BASE}/api/whatsapp-status`);
+      const corpo = await r.json();
+      confere(`rota da bolinha: verde e "conectado desde · última msg" (${largura}px)`, r.status() === 200 && corpo.status?.cor === "verde" && corpo.status.titulo === `conectado desde ${hm(minAtras(120))} · última msg ${hm(minAtras(10))}`, JSON.stringify(corpo));
+      tabelas.whatsapp_status.registros[0] = { id: 1, conectado: false, conectado_desde: null, ultimo_sinal: minAtras(30), ultima_mensagem_em: minAtras(40), motivo_desconexao: "sessão encerrada (Exemplo ilustrativo)", atualizado_em: minAtras(25) };
+      confere(`bolinha do WhatsApp: nenhum erro no console (${largura}px)`, erros.length === 0, erros.join(" | "));
+      await c.close();
+    }
+    const fora = await navegador.newContext();
+    const semSessao = await fora.request.get(`${BASE}/api/whatsapp-status`, { maxRedirects: 0 });
+    confere("rota da bolinha sem login: não entrega dado", semSessao.status() !== 200 || !(await semSessao.text()).includes("cor"), String(semSessao.status()));
+    await fora.close();
   });
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as EventoPonteiro } from "react";
+import type { StatusDaConexao } from "@/lib/status-whatsapp";
 import type { HumorDoCliente, LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
 import { ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
@@ -443,9 +444,12 @@ export function Mapa({
   colunasDoAndar,
   aoMedirColunas,
   leitor,
+  conexaoDoLeitor,
 }: {
   /** O Leitor de WhatsApp (conexão e humor), para o lugar dele na zona dos líderes. */
   leitor?: LeitorDeWhatsApp;
+  /** A bolinha de status da conexão do Leitor (whatsapp_status); null sem leitura. */
+  conexaoDoLeitor?: StatusDaConexao | null;
   /** Andar compacto: a largura em peças do andar de cima (ocupa a largura toda, bonecos do mesmo tamanho). */
   colunasDoAndar?: number;
   /** O andar de cima avisa quantas peças tem de largura. */
@@ -739,7 +743,7 @@ export function Mapa({
                 {reservado && (
                   // o boneco do Leitor de WhatsApp sentado na mesa dele (só desenho: o toque vai para o botão do lugar)
                   <span
-                    className="boneco boneco-leitor"
+                    className="boneco-leitor"
                     data-boneco-leitor
                     aria-hidden="true"
                     style={{ left: pct(reservado.x, LARGURA), top: pct(reservado.y, ALTURA), width: pct(T, LARGURA), height: pct(2 * T, ALTURA), "--linha": linhasDaFolha < 2 ? 0 : 1 + (7 % (linhasDaFolha - 1)), "--linhas": Math.max(linhasDaFolha, 1), "--coluna": reservado.olhaParaCima ? 1 : 0, "--atraso": "-1.4s" } as CSSProperties}
@@ -759,8 +763,8 @@ export function Mapa({
                   />
                 )}
                 {reservado && (
-                  <span className="boneco-rotulo rotulo-reservado" data-rotulo-reservado style={{ left: pct(reservado.x + T / 2, LARGURA), top: pct(reservado.y, ALTURA) }}>
-                    <i aria-hidden="true" />
+                  <span className="boneco-rotulo rotulo-reservado" data-rotulo-reservado data-com-conexao={conexaoDoLeitor ? true : undefined} style={{ left: pct(reservado.x + T / 2, LARGURA), top: pct(reservado.y, ALTURA) }}>
+                    {conexaoDoLeitor ? <i data-conexao-whatsapp={conexaoDoLeitor.cor} title={conexaoDoLeitor.titulo} aria-label={`WhatsApp ${conexaoDoLeitor.cor}: ${conexaoDoLeitor.titulo}`} role="img" /> : <i aria-hidden="true" />}
                     {nomeCurto(LEITOR_DE_WHATSAPP)}
                   </span>
                 )}
@@ -773,8 +777,10 @@ export function Mapa({
                       return funcao ? (
                         <span key={`funcao-${l.x}-${l.y}`} className="funcao-lider" data-funcao-lider={nome} style={{ left: pct(l.x + T, LARGURA), top: pct(l.y - 2 + T * 4.1, ALTURA), width: pct(T * 3.8, LARGURA) }}>
                           {funcao}
-                          {l === reservado && estadoDoLeitor(leitor).status && (
+                          {l === reservado && (estadoDoLeitor(leitor).status || conexaoDoLeitor?.caiuAs) && (
                             <span className="status-leitor" data-status-leitor data-parada={estadoDoLeitor(leitor).parada || undefined}>
+                              {conexaoDoLeitor?.caiuAs && <b data-caiu-whatsapp>caiu às {conexaoDoLeitor.caiuAs}</b>}
+                              {conexaoDoLeitor?.caiuAs && estadoDoLeitor(leitor).status ? " · " : null}
                               {estadoDoLeitor(leitor).status}
                             </span>
                           )}

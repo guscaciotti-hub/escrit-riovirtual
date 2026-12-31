@@ -3701,8 +3701,9 @@ button.gs-nome {
 }
 .status-leitor {
   display: block;
-  margin-top: 0.15em;
+  margin-top: 0.1em;
   color: #9aa5b4;
+  line-height: 1.1;
 }
 .status-leitor[data-parada] {
   color: #f1c84b;
@@ -3766,7 +3767,29 @@ button.gs-nome {
 }
 
 /* o boneco do Leitor de WhatsApp: só desenho, o toque vai para o lugar reservado por cima */
-.boneco.boneco-leitor {
+.boneco-leitor {
+  position: absolute;
   pointer-events: none;
-  cursor: default;
+}
+
+/* a bolinha de status da conexão do Leitor de WhatsApp (whatsapp_status) */
+.rotulo-reservado[data-com-conexao] {
+  z-index: 7;
+}
+.rotulo-reservado i[data-conexao-whatsapp] {
+  pointer-events: auto;
+  cursor: help;
+}
+.rotulo-reservado i[data-conexao-whatsapp="verde"] {
+  --saude: #30a46c;
+}
+.rotulo-reservado i[data-conexao-whatsapp="amarelo"] {
+  --saude: #e5b220;
+}
+.rotulo-reservado i[data-conexao-whatsapp="vermelho"] {
+  --saude: #e5484d;
+}
+.status-leitor [data-caiu-whatsapp] {
+  color: #ff8a8d;
+  font-weight: 700;
 }
