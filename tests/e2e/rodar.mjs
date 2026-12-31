@@ -35,6 +35,7 @@ import { vigiaGasto } from "./vigia-gasto.mjs";
 import { placaFinanceira } from "./placa-financeira.mjs";
 import { visaoDirecao } from "./visao-direcao.mjs";
 import { leitorReunioes } from "./leitor-reunioes.mjs";
+import { grupoClientes } from "./grupo-clientes.mjs";
 import { saudeClientes } from "./saude-clientes.mjs";
 
 const PARTES = {
@@ -72,6 +73,7 @@ const PARTES = {
   "placa-financeira": placaFinanceira,
   "visao-direcao": visaoDirecao,
   "leitor-reunioes": leitorReunioes,
+  "grupo-clientes": grupoClientes,
   "saude-clientes": saudeClientes,
 };
 const PRIMEIRA_PORTA = 4310;

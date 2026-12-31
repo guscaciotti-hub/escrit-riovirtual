@@ -69,6 +69,8 @@ export const salas = ({ navegador, placar, porta }) =>
     await existe.locator("textarea").fill("Página de captura no ar, com formulário");
     await existe.getByRole("button", { name: "Salvar" }).click();
     await noBloco(pagina, "dentro", "Página de captura no ar, com formulário").waitFor();
+    // espera o "Gravando…" acabar antes de olhar o banco
+    await pagina.locator('[data-item="1"] textarea').waitFor({ state: "detached" });
     confere("editar item", tabelas.cerebro_itens.registros.find((i) => i.id === 1)?.texto === "Página de captura no ar, com formulário");
     await pagina.locator('[data-item="1"]').getByRole("button", { name: /^Apagar/ }).click();
     await pagina.locator('[data-item="1"]').waitFor({ state: "detached" });

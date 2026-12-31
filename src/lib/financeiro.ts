@@ -62,6 +62,8 @@ export interface FinanceiroDoMes {
   motivo: string;
   /** Leituras que falharam (o número delas fica de fora). */
   avisos: string[];
+  /** A fatura do mês aberto de cada cliente (cliente_id), para os grupos da sala Clientes. Não vai para a tela. */
+  porCliente?: Map<string, { valor: number; vencimento: string | null; estado: "recebida" | "enviada" | "a enviar"; vencida: boolean }>;
 }
 
 const numero = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -138,7 +140,16 @@ export function montarFinanceiro(e: { faturas: Record<string, unknown>[] | null;
     cor = "verde";
     motivo = cobertura === null ? "sem despesas previstas no mês" : "o total do mês cobre as despesas previstas com folga";
   }
-  return { mes, recebido, aReceber, aEnviar, total: entra, faturasAReceber, faturasAEnviar, vencidas, fechadoAnterior, despesasPagas, despesasPrevistas, despesas, resultado: entra - despesasPrevistas, cobertura, cor, motivo, avisos };
+  const porCliente: NonNullable<FinanceiroDoMes["porCliente"]> = new Map();
+  for (const x of doMes) {
+    const id = texto(x.f.cliente_id);
+    if (!id || !["recebido", "pendente"].includes(x.status)) continue;
+    const t = paraTela(x.f);
+    const atual = porCliente.get(id);
+    const estado = x.status === "recebido" ? ("recebida" as const) : x.f.emitida === true ? ("enviada" as const) : ("a enviar" as const);
+    porCliente.set(id, atual ? { ...atual, valor: atual.valor + t.valor, vencida: atual.vencida || (estado !== "recebida" && t.vencida) } : { valor: t.valor, vencimento: t.vencimento, estado, vencida: estado !== "recebida" && t.vencida });
+  }
+  return { porCliente, mes, recebido, aReceber, aEnviar, total: entra, faturasAReceber, faturasAEnviar, vencidas, fechadoAnterior, despesasPagas, despesasPrevistas, despesas, resultado: entra - despesasPrevistas, cobertura, cor, motivo, avisos };
 }
 
 /** Lê faturas (dos últimos meses de referência) e despesas, só as colunas da placa. */
@@ -146,7 +157,7 @@ export async function lerFinanceiroDoMes(acesso: AcessoBanco, agora: Date): Prom
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const desde = somarMeses(hojeIso.slice(0, 7), -3);
   const [faturas, despesas] = await Promise.all([
-    lerLinhas(acesso, "faturas", { select: "cliente_nome,valor,status,vencimento,emitida,emitida_em,mes_referencia", filtros: { mes_referencia: `gte.${desde}` }, order: "mes_referencia.desc", limit: 2000 }),
+    lerLinhas(acesso, "faturas", { select: "cliente_id,cliente_nome,valor,status,vencimento,emitida,emitida_em,mes_referencia", filtros: { mes_referencia: `gte.${desde}` }, order: "mes_referencia.desc", limit: 2000 }),
     lerLinhas(acesso, "despesas", { select: "nome,valor,ativo,dia_vencimento,pago_meses,parcela_inicio,parcelas_total", order: "dia_vencimento.asc", limit: 500 }),
   ]);
   return montarFinanceiro({ faturas: faturas.ok ? faturas.valor : null, despesas: despesas.ok ? despesas.valor : null, hojeIso });

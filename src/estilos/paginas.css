@@ -2871,6 +2871,11 @@ button.gs-nome {
   font: 700 clamp(6px, 0.45cqw, 10px) / 1.4 var(--fonte-texto);
   white-space: nowrap;
 }
+.selo-grupo {
+  background: #2a3240;
+  color: #e6eaf0;
+  font-weight: 600;
+}
 .pd-linkedin tbody tr[data-linha^="toque"] th,
 .pd-linkedin tbody tr[data-linha$="-odonto"] th,
 .pd-linkedin tbody tr[data-linha$="-outras"] th {

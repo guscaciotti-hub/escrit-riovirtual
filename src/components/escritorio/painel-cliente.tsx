@@ -3,6 +3,7 @@
 import { useState, useTransition, type ClipboardEvent } from "react";
 import { IconX } from "@tabler/icons-react";
 import type { ClienteNaSala } from "@/lib/escritorio";
+import type { MembroDoGrupo } from "@/lib/grupos-clientes";
 import { formatarDinheiro } from "@/lib/formato";
 import type { CorDaSaude, SaudeDoCliente } from "@/lib/saude-clientes";
 import { marcarSaudeDoCliente, salvarLogoDoCliente } from "@/server/escritorio-acoes";
@@ -163,6 +164,33 @@ function SaudeDoClienteNoPainel({ id, saude }: { id: string; saude: SaudeDoClien
   );
 }
 
+const NOME_DA_COR_DA_SAUDE = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho" } as const;
+/** "2027-01-10" → "10/01" */
+const diaMesCurto = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
+
+/** Um grupo de clientes (uma conversa só): cada cliente com o MRR, a fatura do mês aberto e o status, como no painel. */
+function MembrosDoGrupo({ membros }: { membros: MembroDoGrupo[] }) {
+  return (
+    <section className="pc-grupo" data-membros-do-grupo aria-label="Clientes do grupo">
+      <h3 className="pd-titulo">Clientes do grupo ({membros.length})</h3>
+      <ul className="pf-lista">
+        {membros.map((m) => (
+          <li key={m.id} data-membro={m.id} data-vencida={m.fatura?.vencida || undefined}>
+            <span>
+              {m.saude && <i className="bolinha-saude" data-cor={m.saude.cor} title={`saúde ${NOME_DA_COR_DA_SAUDE[m.saude.cor]}: ${m.saude.motivo}`} aria-hidden="true" />} {m.nome}
+            </span>
+            <strong>{m.mensalidade === null ? "—" : formatarDinheiro(m.mensalidade)}</strong>
+            <small>
+              {m.fatura ? `fatura ${formatarDinheiro(m.fatura.valor)} · vence ${diaMesCurto(m.fatura.vencimento)} · ${m.fatura.estado}${m.fatura.vencida ? " · vencida" : ""}` : "sem fatura no mês aberto"} · {m.status}
+            </small>
+          </li>
+        ))}
+      </ul>
+      <p className="pd-motivo">O humor do grupo é a leitura mais recente de qualquer um deles (uma conversa só). A saúde do boneco é a do cliente em pior situação.</p>
+    </section>
+  );
+}
+
 /** O painel de um cliente da sala Clientes: dados da tabela clientes (só leitura) e o que o Cérebro registrou sobre ele. */
 export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala; aoFechar: () => void }) {
   return (
@@ -203,9 +231,10 @@ export function PainelDoCliente({ cliente, aoFechar }: { cliente: ClienteNaSala;
           <dd data-origem>{cliente.origem ?? "—"}</dd>
         </div>
       </dl>
-      {cliente.saude && <SaudeDoClienteNoPainel key={`${cliente.saude.marcacao?.cor ?? ""}|${cliente.saude.marcacao?.motivo ?? ""}`} id={cliente.id} saude={cliente.saude} />}
+      {cliente.grupo && <MembrosDoGrupo membros={cliente.grupo.membros} />}
+      {cliente.saude && !cliente.grupo && <SaudeDoClienteNoPainel key={`${cliente.saude.marcacao?.cor ?? ""}|${cliente.saude.marcacao?.motivo ?? ""}`} id={cliente.id} saude={cliente.saude} />}
       <Registros titulo="Últimos registros do Cérebro" lista={cliente.ultimos} vazio="Nenhum registro sobre este cliente ainda." />
-      <CampoDoLogo key={cliente.id} id={cliente.id} />
+      {!cliente.grupo && <CampoDoLogo key={cliente.id} id={cliente.id} />}
     </div>
   );
 }

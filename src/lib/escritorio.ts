@@ -7,6 +7,7 @@
 import { lerStatusDaConexao, type LeituraDoStatus } from "./status-whatsapp.ts";
 import { lerFinanceiroDoMes, type FinanceiroDoMes } from "./financeiro.ts";
 import { visaoMaisRecente, type VisaoDaDirecao } from "./visao-direcao.ts";
+import { agruparClientes, saudeDoGrupo, type MembroDoGrupo } from "./grupos-clientes.ts";
 import { LEITOR_DE_REUNIOES, montarLeitorDeReunioes, type LeitorDeReunioes } from "./leitor-reunioes.ts";
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
 import { humorDosClientes, montarLeitor, type HumorDoCliente, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
@@ -62,6 +63,8 @@ export interface ClienteNaSala {
   saude?: SaudeDoCliente;
   /** A barrinha de humor no WhatsApp: a cor de cada um dos últimos 7 dias e a tendência. */
   humor?: HumorDoCliente;
+  /** Um grupo de clientes num boneco só (só na visualização): os clientes dele. */
+  grupo?: { membros: MembroDoGrupo[] };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1690,6 +1693,11 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
         totalRegistros: 0,
       });
     }
+  // grupos de clientes (uma conversa só) viram um boneco: MRR somado, faixa pela soma
+  const todosOsClientes = [...clientes];
+  const agrupados = agruparClientes(clientes);
+  clientes.splice(0, clientes.length, ...agrupados.sala);
+  const naSala = (c: ClienteNaSala) => agrupados.grupoDe.get(c.id) ?? c;
   const sentados = sentarPorFaixa(clientes, salvas);
   for (const c of clientes) {
     c.posicaoNaFaixa = sentados.naFaixa.get(c.id) ?? 1;
@@ -1706,10 +1714,12 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const concentracao = maiorCliente && receitaTotal > 0 ? { nome: maiorCliente.nome, parte: (maiorCliente.mensalidade ?? 0) / receitaTotal } : null;
   /** Boneco antigo da sala Clientes → o cliente dele (ou null: os registros vão para Sem dono). */
   const virouCliente = new Map<Boneco, ClienteNaSala | null>();
-  for (const b of bonecos) if (b.sala === "Clientes") virouCliente.set(b, clienteDoBoneco([b.nome, ...b.origens], clientes));
+  for (const b of bonecos) if (b.sala === "Clientes") virouCliente.set(b, ((c) => (c ? naSala(c) : null))(clienteDoBoneco([b.nome, ...b.origens], todosOsClientes)));
   const clientePelaOrigem = new Map<string, ClienteNaSala>();
-  for (const c of clientes) clientePelaOrigem.set(nomeBase(c.nome), c);
-  const citados = clientes.map((c) => ({ c, chave: ` ${nomeBase(c.nome)} ` })).filter((x) => x.chave.trim().length >= 4);
+  // os registros de um cliente de grupo vão para o boneco do grupo
+  const comApelidos = [...todosOsClientes.map((c) => ({ nome: c.nome, c: naSala(c) })), ...clientes.filter((c) => c.grupo).map((c) => ({ nome: c.nome, c }))];
+  for (const { nome, c } of comApelidos) clientePelaOrigem.set(nomeBase(nome), c);
+  const citados = comApelidos.map(({ nome, c }) => ({ c, chave: ` ${nomeBase(nome)} ` })).filter((x) => x.chave.trim().length >= 4);
 
   const semanaAtras = agora.getTime() - 7 * DIA;
   const daSemana = new Map<string, Set<number>>();
@@ -2109,7 +2119,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     limiteDeHoje: LIMITE_DE_MENSAGENS_DE_HOJE,
     ultimaMensagem: ultimaMensagem.ok ? ultimaMensagem.valor : null,
     registros: registrosDoLeitor,
-    clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })),
+    clientes: todosOsClientes.map((c) => ({ id: c.id, nome: c.nome })),
     agora,
     formatarDataHora,
     formatarCurto: (d) => (dataIsoEmSaoPaulo(d) === dataIsoEmSaoPaulo(agora) ? formatarHora(d) : `${formatarDiaMes(d)} ${formatarHora(d)}`),
@@ -2117,7 +2127,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   // semáforo de saúde de cada cliente ativo (sala Retenção)
   const saude = montarSaude({
     whatsapp: whatsappPorCliente,
-    clientes: clientes.map((c) => ({ id: c.id, mensalidade: c.mensalidade })),
+    clientes: todosOsClientes.map((c) => ({ id: c.id, mensalidade: c.mensalidade })),
     contas: contasMeta.ok ? contasMeta.valor : null,
     metricas: gastosMeta.ok ? gastosMeta.valor : null,
     faturas: abertas.ok ? abertas.valor : null,
@@ -2129,10 +2139,20 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     dataIso: dataIsoEmSaoPaulo,
   });
   for (const c of clientes) c.saude = saude.porCliente.get(c.id);
+  // grupo: cada cliente com a fatura do mês aberto e a saúde dele; o boneco fica com a pior
+  for (const c of clientes)
+    if (c.grupo) {
+      for (const m of c.grupo.membros) {
+        m.saude = saude.porCliente.get(m.id);
+        m.fatura = financeiroDoMes.porCliente?.get(m.id) ?? null;
+      }
+      c.saude = saudeDoGrupo(c.grupo.membros);
+    }
   const leitorDeReunioes = montarLeitorDeReunioes({ registros: registrosDoLeitor, agora, diaIso: (d) => dataIsoEmSaoPaulo(d), formatarCurto: (d) => (dataIsoEmSaoPaulo(d) === dataIsoEmSaoPaulo(agora) ? formatarHora(d) : `${formatarDiaMes(d)} ${formatarHora(d)}`) });
-  const humores = humorDosClientes({ registros: registrosDoLeitor, clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })), agora, diaIso: dataIsoEmSaoPaulo });
+  // humor: a leitura mais recente de qualquer cliente do grupo vale para o grupo inteiro
+  const humores = humorDosClientes({ registros: registrosDoLeitor, clientes: [...todosOsClientes.map((c) => ({ id: naSala(c).id, nome: c.nome })), ...clientes.filter((c) => c.grupo).map((c) => ({ id: c.id, nome: c.nome }))], agora, diaIso: dataIsoEmSaoPaulo });
   for (const c of clientes) c.humor = humores.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, leitorDeReunioes, visaoDaDirecao: visaoMaisRecente(registrosDoLeitor, dataIsoEmSaoPaulo(agora), (d) => dataIsoEmSaoPaulo(d)), financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, leitorDeReunioes, visaoDaDirecao: visaoMaisRecente(registrosDoLeitor, dataIsoEmSaoPaulo(agora), (d) => dataIsoEmSaoPaulo(d)), financeiro: { ...(({ porCliente: _, ...f }) => f)(financeiroDoMes), mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
 }

@@ -264,6 +264,10 @@ function VigiaNoMapa({ s, largura, altura }: { s: Sentado; largura: number; altu
 /** Ao passar o mouse no cliente: o motivo de cada sinal (o do WhatsApp junto com os outros); no verde, "Tudo certo". */
 function motivosDoCliente(c: ClienteNaSala): string {
   const s = c.saude;
+  if (c.grupo) {
+    const cabeca = `${c.nome} · ${c.mensalidade === null ? "—" : formatarDinheiro(c.mensalidade)} (${c.grupo.membros.map((m) => m.nome).join(", ")})`;
+    return s ? `${cabeca} · ${s.cor === "verde" ? "Tudo certo" : s.motivo}` : cabeca;
+  }
   if (!s) return c.nome;
   if (s.marcacao) return `${c.nome} · ${s.motivo}`;
   if (s.cor === "verde") return `${c.nome} · Tudo certo`;
@@ -953,6 +957,16 @@ export function Mapa({
                       {(h?.dias ?? Array.from({ length: 7 }, () => null)).map((cor, i) => (
                         <i key={i} data-cor={cor ?? "sem"} />
                       ))}
+                    </span>
+                  );
+                })}
+                {planta.cadeiras.map((lugar, k) => {
+                  // grupo de clientes: a etiqueta com o MRR somado
+                  const c = ocupadas.get(k + 1);
+                  if (!c?.grupo || c.prePago || arrastado?.id === c.id) return null;
+                  return (
+                    <span key={`mrr-${c.id}`} className="selo-pre-pago selo-grupo" data-mrr-grupo={c.id} title={motivosDoCliente(c)} style={{ left: pct(lugar.x + T / 2, LARGURA), top: pct(lugar.y + 2.55 * T, ALTURA) }}>
+                      {dinheiroCurto(c.mensalidade ?? 0)} · {c.grupo.membros.length}
                     </span>
                   );
                 })}
