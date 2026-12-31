@@ -4045,3 +4045,26 @@ button.gs-nome {
   color: #ff8a8d;
   font-weight: 600;
 }
+
+/* Leitor de Reuniões: bolinha do status no rótulo e a linha de status */
+.rotulo-reservado i[data-estado-reunioes] {
+  --saude: #8a93a3;
+  pointer-events: auto;
+  cursor: help;
+}
+.rotulo-reservado i[data-estado-reunioes="verde"] {
+  --saude: #30a46c;
+}
+.rotulo-reservado i[data-estado-reunioes="vermelho"] {
+  --saude: #e5484d;
+}
+.status-leitor[data-status-reunioes] {
+  color: #9aa5b4;
+}
+.status-leitor[data-status-reunioes="verde"] {
+  color: #7fd1a6;
+}
+.status-leitor[data-status-reunioes="vermelho"] {
+  color: #ff8a8d;
+  font-weight: 700;
+}

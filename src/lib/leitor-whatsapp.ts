@@ -16,6 +16,9 @@ export const ORIGEM_DO_LEITOR = "Leitor de WhatsApp";
 export const PREFIXO_SAUDE_WHATSAPP = "Saúde WhatsApp:";
 export const PREFIXO_RODADA_DO_LEITOR = "Rodada automática: Leitor de WhatsApp";
 export const HORAS_ATE_CONEXAO_PARADA = 6;
+/** O Leitor de Reuniões grava "Saúde Reunião:" no mesmo formato; a barrinha de humor junta as duas. */
+const ORIGEM_DO_LEITOR_DE_REUNIOES = "Leitor de Reuniões";
+const PREFIXO_SAUDE_REUNIAO_ = "Saúde Reunião:";
 /** Linhas de "Saúde WhatsApp:" gravadas até este tanto antes da mais nova contam na mesma leitura. */
 export const HORAS_DA_MESMA_LEITURA = 3;
 
@@ -192,7 +195,8 @@ export function tendenciaDoHumor(dias: (CorDoWhatsApp | null)[]): TendenciaDoHum
 }
 
 /**
- * Barrinha de humor de cada cliente: das linhas "Saúde WhatsApp:" do Leitor, a última de cada dia
+ * Barrinha de humor de cada cliente: das linhas "Saúde WhatsApp:" (Leitor de WhatsApp) e "Saúde
+ * Reunião:" (Leitor de Reuniões), a mais recente de cada dia entre as duas
  * (São Paulo) dos últimos 7 dias. O cliente é ligado pelo nome exato da tabela clientes (sem
  * diferença de maiúscula, acento ou pontuação).
  */
@@ -208,11 +212,16 @@ export function humorDosClientes(e: {
   // cliente → dia → a leitura mais nova do dia
   const lidas = new Map<string, Map<string, { t: number; cor: CorDoWhatsApp; motivo: string }>>();
   for (const r of e.registros) {
-    if (normalizarOrigem(r.origem) !== normalizarOrigem(ORIGEM_DO_LEITOR)) continue;
-    const linha = lerLinhaDeSaude(r.texto);
+    const origem = normalizarOrigem(r.origem);
+    let linha: ReturnType<typeof lerLinhaDeSaude> = null;
+    if (origem === normalizarOrigem(ORIGEM_DO_LEITOR)) linha = lerLinhaDeSaude(r.texto);
+    else if (origem === normalizarOrigem(ORIGEM_DO_LEITOR_DE_REUNIOES) && normalizarOrigem(r.texto.trim()).startsWith(normalizarOrigem(PREFIXO_SAUDE_REUNIAO_)))
+      linha = lerLinhaDeSaude(`${PREFIXO_SAUDE_WHATSAPP}${r.texto.slice(r.texto.indexOf(":") + 1)}`);
     const d = data(r.created_at);
     if (!linha || !d) continue;
-    const id = porNome.get(chaveDoNome(linha.cliente));
+    // "Contato (Cliente)": vale o nome inteiro ou o que está entre parênteses
+    const entreParenteses = /\(([^)]+)\)\s*$/.exec(linha.cliente)?.[1];
+    const id = porNome.get(chaveDoNome(linha.cliente)) ?? (entreParenteses ? porNome.get(chaveDoNome(entreParenteses)) : undefined);
     const dia = e.diaIso(d);
     if (!id || !dias.includes(dia)) continue;
     const doCliente = lidas.get(id) ?? new Map();

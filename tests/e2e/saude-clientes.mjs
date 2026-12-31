@@ -65,7 +65,7 @@ export const saudeClientes = async ({ navegador, placar, porta }) => {
       const status = await pagina.locator("[data-status-leitor]").innerText();
       confere(`Leitor de WhatsApp: hora da última mensagem e quantas chegaram hoje (${largura}px)`, /^msg \d{2}:\d{2} · 2 hoje$/.test(status.replace(/\s+/g, " ")) && (await pagina.locator("[data-status-leitor][data-parada]").count()) === 0, status);
       const funcoes = await pagina.locator("[data-funcao-lider]").evaluateAll((l) => l.map((x) => `${x.dataset.funcaoLider}: ${x.firstChild?.textContent}`));
-      confere(`cada líder com a função numa linha embaixo (${largura}px)`, funcoes.join(" | ") === "Vigia de Gasto: teto e saldo das contas | Leitor de WhatsApp: humor dos clientes nas conversas", funcoes.join(" | "));
+      confere(`cada líder com a função numa linha embaixo (${largura}px)`, funcoes.join(" | ") === "Vigia de Gasto: teto e saldo das contas | Leitor de WhatsApp: humor dos clientes nas conversas | Leitor de Reuniões: reuniões com os clientes", funcoes.join(" | "));
       const faixas = await pagina.locator(".escritorio-topo [data-faixa-abc]").evaluateAll((l) => l.map((x) => x.dataset.faixaAbc).join(""));
       confere(`as faixas A, B e C continuam separadas (${largura}px)`, faixas === "ABC" && (await pagina.locator(".escritorio-topo .faixa-divisoria").count()) === 2, faixas);
       const vigia = await pagina.locator('[data-vigia="95"] b').evaluateAll((l) => l.map((x) => `${x.dataset.cor}:${x.textContent}`));

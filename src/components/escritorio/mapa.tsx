@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { StatusDaConexao } from "@/lib/status-whatsapp";
 import type { FinanceiroDoMes } from "@/lib/financeiro";
 import type { VisaoDaDirecao } from "@/lib/visao-direcao";
+import { LEITOR_DE_REUNIOES, type LeitorDeReunioes } from "@/lib/leitor-reunioes";
 import type { HumorDoCliente, LeitorDeWhatsApp } from "@/lib/leitor-whatsapp";
-import { dinheiroCurto, ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
+import { dinheiroCurto, ehLeitorDeReunioes, ehLeitorDeWhatsApp, LEITOR_DE_WHATSAPP, NOME_DO_TERMOMETRO, type Boneco, type ClienteNaSala, type FaixaDaSala, type LigacaoEntreSalas, type PlacaDaSala } from "@/lib/escritorio";
 import { formatarDinheiro } from "@/lib/formato";
 import type { ResumoDaSaude } from "@/lib/saude-clientes";
 import { FILEIRAS, FOLHAS, montarPlanta, T, type Andar, type Lugar, type NomeDaCamada, type Planta } from "@/lib/planta";
@@ -321,10 +322,13 @@ function NomeDoBoneco({ s, largura, altura, inteiro = false }: { s: Sentado; lar
 /** Largura mínima, em pixels, de uma coluna de cadeiras na tela estreita: o nome curto com a bolinha. */
 const LARGURA_DO_NOME_PX = 74;
 
+const STATUS_DO_LEITOR_DE_REUNIOES = { verde: { nome: "rodou hoje" }, aguardando: { nome: "aguardando" }, vermelho: { nome: "Tactiq sem acesso" } } as const;
+
 /** A função dos líderes da Retenção, numa linha curta embaixo da mesa. */
 const FUNCAO_DOS_LIDERES: Record<string, string> = {
   "Vigia de Gasto": "teto e saldo das contas",
   [LEITOR_DE_WHATSAPP]: "humor dos clientes nas conversas",
+  [LEITOR_DE_REUNIOES]: "reuniões com os clientes",
 };
 
 /** O nome que a sala mostra no mapa, quando é outro (a Clientes abriga a Retenção). */
@@ -521,6 +525,7 @@ export function Mapa({
   aoAbrirFinanceiro,
   visaoDaDirecao,
   aoAbrirVisao,
+  leitorDeReunioes,
   clientes = [],
   lugaresDeClientes = 0,
   faixasDeClientes = [],
@@ -583,6 +588,8 @@ export function Mapa({
   /** Sala Direção: a Visão da Direção mais recente (tocar abre o detalhe). */
   visaoDaDirecao?: VisaoDaDirecao | null;
   aoAbrirVisao?: () => void;
+  /** O Leitor de Reuniões (status e fichas), para o lugar dele na zona dos líderes. */
+  leitorDeReunioes?: LeitorDeReunioes;
 }) {
   const telas = useRef<(HTMLCanvasElement | null)[]>([]);
   const rolagem = useRef<HTMLDivElement>(null);
@@ -618,7 +625,8 @@ export function Mapa({
   // zona dos líderes da sala Clientes: os bonecos da Retenção e, enquanto ele não existir, o lugar reservado do Leitor de WhatsApp
   const porSala = contarPorSala(bonecos);
   const temLeitor = bonecos.some(ehLeitorDeWhatsApp);
-  const lideres = compacto ? 0 : (porSala["Retenção"] ?? 0) + (temLeitor ? 0 : 1);
+  const temLeitorDeReunioes = bonecos.some(ehLeitorDeReunioes);
+  const lideres = compacto ? 0 : (porSala["Retenção"] ?? 0) + (temLeitor ? 0 : 1) + (temLeitorDeReunioes ? 0 : 1);
   const contagem = JSON.stringify({ ...porSala, "Clientes:lideres": lideres, Clientes: lugaresDeClientes, ...Object.fromEntries(faixasDeClientes.map((f) => [`Clientes:${f.faixa}`, f.lugares])) });
   // o andar Negócio toma a forma da área (de ponta a ponta, sem faixas vazias); o Projetos segue como era
   const andarDeBaixo = compacto && !!colunasDoAndar;
@@ -685,7 +693,11 @@ export function Mapa({
   };
   const desenhado = estado === "pronto" || estado === "sem-bonecos";
   // lugar reservado do Leitor de WhatsApp: a mesa da zona dos líderes que sobrou
-  const reservado = !compacto && !temLeitor ? planta.lugares.filter((l) => l.sala === "Retenção").find((l) => !sentados.some((s) => s.lugar === l)) : undefined;
+  const livresDosLideres = compacto ? [] : planta.lugares.filter((l) => l.sala === "Retenção" && !sentados.some((s) => s.lugar === l));
+  const reservado = !temLeitor ? livresDosLideres[0] : undefined;
+  // e o do Leitor de Reuniões, na mesa seguinte
+  const reservadoReunioes = !temLeitorDeReunioes ? livresDosLideres[temLeitor ? 0 : 1] : undefined;
+  const statusReunioes = STATUS_DO_LEITOR_DE_REUNIOES[leitorDeReunioes?.estado ?? "aguardando"];
   const salasDoAndar = new Set(planta.salas.map((x) => x.sala));
   const comMetaDoDia = bonecos.filter((b) => b.sala === "Aquisição" && b.metaDoDia);
   const metasDoDiaDaSala = comMetaDoDia.length ? { batidas: comMetaDoDia.filter((b) => b.metaDoDia!.estado === "batida").length, total: comMetaDoDia.length } : null;
@@ -865,11 +877,39 @@ export function Mapa({
                     {nomeCurto(LEITOR_DE_WHATSAPP)}
                   </span>
                 )}
+                {reservadoReunioes && (
+                  // o boneco do Leitor de Reuniões, no mesmo estilo (só desenho: o toque vai para o botão do lugar)
+                  <span
+                    className="boneco-leitor"
+                    data-boneco-leitor-reunioes
+                    aria-hidden="true"
+                    style={{ left: pct(reservadoReunioes.x, LARGURA), top: pct(reservadoReunioes.y, ALTURA), width: pct(T, LARGURA), height: pct(2 * T, ALTURA), "--linha": linhasDaFolha < 2 ? 0 : 1 + (4 % (linhasDaFolha - 1)), "--linhas": Math.max(linhasDaFolha, 1), "--coluna": reservadoReunioes.olhaParaCima ? 1 : 0, "--atraso": "-2.6s" } as CSSProperties}
+                  >
+                    <span className="boneco-corpo" />
+                  </span>
+                )}
+                {reservadoReunioes && (
+                  <button
+                    type="button"
+                    className="lugar-reservado"
+                    data-reservado-reunioes
+                    aria-label={`${LEITOR_DE_REUNIOES}, ${statusReunioes.nome}: abrir a ficha`}
+                    title={[LEITOR_DE_REUNIOES, FUNCAO_DOS_LIDERES[LEITOR_DE_REUNIOES], statusReunioes.nome, leitorDeReunioes?.rodadaEm ? `última roda ${leitorDeReunioes.rodadaEm}` : null].filter(Boolean).join(" · ")}
+                    onClick={() => aoTocarReservado?.(LEITOR_DE_REUNIOES)}
+                    style={{ left: pct(reservadoReunioes.x - T * 0.5, LARGURA), top: pct(reservadoReunioes.y - T * 0.6, ALTURA), width: pct(T * 2, LARGURA), height: pct(T * 3.6, ALTURA) }}
+                  />
+                )}
+                {reservadoReunioes && (
+                  <span className="boneco-rotulo rotulo-reservado" data-rotulo-reunioes data-com-conexao style={{ left: pct(reservadoReunioes.x + T / 2, LARGURA), top: pct(reservadoReunioes.y, ALTURA) }}>
+                    <i data-estado-reunioes={leitorDeReunioes?.estado ?? "aguardando"} title={statusReunioes.nome} aria-label={`${LEITOR_DE_REUNIOES}: ${statusReunioes.nome}`} role="img" />
+                    {nomeCurto(LEITOR_DE_REUNIOES)}
+                  </span>
+                )}
                 {!compacto &&
                   planta.lugares
                     .filter((l) => l.sala === "Retenção")
                     .map((l) => {
-                      const nome = l === reservado ? LEITOR_DE_WHATSAPP : sentados.find((s) => s.lugar === l)?.boneco.nome;
+                      const nome = l === reservado ? LEITOR_DE_WHATSAPP : l === reservadoReunioes ? LEITOR_DE_REUNIOES : sentados.find((s) => s.lugar === l)?.boneco.nome;
                       const funcao = nome ? FUNCAO_DOS_LIDERES[nome] : undefined;
                       return funcao ? (
                         <span key={`funcao-${l.x}-${l.y}`} className="funcao-lider" data-funcao-lider={nome} style={{ left: pct(l.x + T, LARGURA), top: pct(l.y - 2 + T * 4.1, ALTURA), width: pct(T * 3.8, LARGURA) }}>
@@ -879,6 +919,11 @@ export function Mapa({
                               {conexaoDoLeitor?.caiuAs && <b data-caiu-whatsapp>caiu às {conexaoDoLeitor.caiuAs}</b>}
                               {conexaoDoLeitor?.caiuAs && estadoDoLeitor(leitor).status ? " · " : null}
                               {estadoDoLeitor(leitor).status}
+                            </span>
+                          )}
+                          {l === reservadoReunioes && (
+                            <span className="status-leitor" data-status-reunioes={leitorDeReunioes?.estado ?? "aguardando"}>
+                              {leitorDeReunioes?.estado === "verde" ? `rodou ${leitorDeReunioes.rodadaEm}` : statusReunioes.nome}
                             </span>
                           )}
                         </span>

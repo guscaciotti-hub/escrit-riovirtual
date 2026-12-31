@@ -7,6 +7,7 @@
 import { lerStatusDaConexao, type LeituraDoStatus } from "./status-whatsapp.ts";
 import { lerFinanceiroDoMes, type FinanceiroDoMes } from "./financeiro.ts";
 import { visaoMaisRecente, type VisaoDaDirecao } from "./visao-direcao.ts";
+import { LEITOR_DE_REUNIOES, montarLeitorDeReunioes, type LeitorDeReunioes } from "./leitor-reunioes.ts";
 import { montarSaude, type ResumoDaSaude, type SaudeDoCliente } from "./saude-clientes.ts";
 import { humorDosClientes, montarLeitor, type HumorDoCliente, type LeitorDeWhatsApp } from "./leitor-whatsapp.ts";
 import { montarVigia, desdeQuandoLerGastos, ehVigiaDeGasto, type VigiaDeGasto } from "./vigia-gasto.ts";
@@ -703,7 +704,7 @@ export function diasDoPeriodo(periodo: PeriodoDaSala, agora: Date): { atual: [st
 /** O tipo do registro pelo começo do texto; null para rodadas, decisões e avisos. */
 export function tipoNaSala(texto: string): { tipo: TipoNaSala; quantos: number } | null {
   const t = normalizarOrigem(texto.slice(0, 40));
-  const m = /^(proposta enviada|abordagem enviada|convite enviado|convites enviados|mensagem enviada|pdf enviado|proposta respondida|lead recebido|lead qualificado|call agendada|proposta fechada|proposta perdida)\s*:/.exec(t);
+  const m = /^(proposta enviada|abordagem enviada|convite enviado|convites enviados|mensagem enviada|pdf enviado|proposta respondida|lead recebido|lead qualificado|call agendada|call realizada|proposta fechada|proposta perdida)\s*:/.exec(t);
   if (!m) return null;
   switch (m[1]) {
     case "lead recebido":
@@ -724,6 +725,7 @@ export function tipoNaSala(texto: string): { tipo: TipoNaSala; quantos: number }
     case "proposta respondida":
       return { tipo: "resposta", quantos: 1 };
     case "call agendada":
+    case "call realizada":
       return { tipo: "call", quantos: 1 };
     case "proposta fechada":
       return { tipo: "fechada", quantos: 1 };
@@ -774,7 +776,7 @@ export interface RegistroDaSala {
   quando: Date;
 }
 /** Soma os registros de todos os bonecos da sala, por período, no total e por agente. */
-export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string; porPlataforma?: boolean; plataforma?: Plataforma }[], registros: readonly RegistroDaSala[], agora: Date): PainelDaAquisicao {
+export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: string; porPlataforma?: boolean; plataforma?: Plataforma }[], registros: readonly RegistroDaSala[], agora: Date, callsRealizadas: readonly { id: number; texto: string; quando: Date }[] = []): PainelDaAquisicao {
   const hojeIso = dataIsoEmSaoPaulo(agora);
   const limites = Object.fromEntries(PERIODOS_DA_SALA.map((p) => [p.id, diasDoPeriodo(p.id, agora)])) as Record<PeriodoDaSala, ReturnType<typeof diasDoPeriodo>>;
   const dentro = (dia: string, [de, ate]: [string, string]) => dia >= de && dia <= ate;
@@ -834,6 +836,16 @@ export function montarPainelDaAquisicao(bonecos: readonly { id: number; nome: st
         somarNaSala(a.periodos[p.id], r.texto);
         if (novo) somarNaSala(periodos[p.id].atual, r.texto);
       } else if (novo && dentro(dia, limites[p.id].anterior)) somarNaSala(periodos[p.id].anterior, r.texto);
+    }
+  }
+  // "Call realizada:" de qualquer origem (o Leitor de Reuniões, por exemplo) soma nas calls da sala
+  for (const r of callsRealizadas) {
+    if (vistos.has(r.id) || !/^\s*call realizada\s*:/i.test(r.texto)) continue;
+    vistos.add(r.id);
+    const dia = dataIsoEmSaoPaulo(r.quando);
+    for (const p of PERIODOS_DA_SALA) {
+      if (dentro(dia, limites[p.id].atual)) periodos[p.id].atual.calls++;
+      else if (dentro(dia, limites[p.id].anterior)) periodos[p.id].anterior.calls++;
     }
   }
   return { periodos, agentes: [...linhas.values()].map(({ ultimoMs: _, caixaMs: __, ...a }) => a) };
@@ -1190,6 +1202,8 @@ export type LeituraEscritorio =
       financeiro?: FinanceiroDoMes & { mrr: number | null };
       /** Sala Direção: a "Visão da Direção" mais recente (null: nenhuma ainda). */
       visaoDaDirecao?: VisaoDaDirecao | null;
+      /** O Leitor de Reuniões da zona dos líderes: status, reuniões lidas, pendências e não identificadas. */
+      leitorDeReunioes?: LeitorDeReunioes;
       lidoEmHora: string;
     }
   | { ok: false; falha: FalhaGeral };
@@ -1215,6 +1229,8 @@ export const LEITOR_DE_WHATSAPP = "Leitor de WhatsApp";
 /** Até quantas mensagens de hoje o Leitor conta (só a hora de cada uma). */
 const LIMITE_DE_MENSAGENS_DE_HOJE = 5000;
 export const ehLeitorDeWhatsApp = (b: { sala: string; nome: string }) => b.sala === "Retenção" && semAcento(b.nome) === semAcento(LEITOR_DE_WHATSAPP);
+/** O Leitor de Reuniões (Retenção): outro lugar reservado na zona dos líderes, ao lado do Leitor de WhatsApp. */
+export const ehLeitorDeReunioes = (b: { sala: string; nome: string }) => b.sala === "Retenção" && semAcento(b.nome) === semAcento(LEITOR_DE_REUNIOES);
 export const ehBonecoEmEspera = (b: { sala: string; nome: string }) => (b.sala === "Incubadora" && BONECOS_EM_ESPERA.some((n) => semAcento(n) === semAcento(b.nome))) || ehLeitorDeWhatsApp(b);
 
 export function etapaDoJames(v: unknown): Etapa | null {
@@ -2008,7 +2024,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
   const comProposta = (l: Record<string, unknown>) => l.proposta_valor !== null && l.proposta_valor !== undefined && numero(l.proposta_valor) > 0;
   const metas = metasLidas.ok ? metasLidas.valor.map(lerMeta).filter((m): m is Meta => m !== null) : [];
   const ativos_ = bonecos.filter((b) => !b.arquivado && !virouCliente.has(b));
-  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição").map((b) => ({ id: b.id, nome: b.nome, porPlataforma: ehBonecoDePropostas(b) && !plataformaDoBoneco(b), plataforma: plataformaDoBoneco(b) ?? undefined })), registrosDaSala, agora) : null;
+  const painelDaAquisicao = registros.ok ? montarPainelDaAquisicao(ativos_.filter((b) => b.sala === "Aquisição").map((b) => ({ id: b.id, nome: b.nome, porPlataforma: ehBonecoDePropostas(b) && !plataformaDoBoneco(b), plataforma: plataformaDoBoneco(b) ?? undefined })), registrosDaSala, agora, registros.valor.flatMap((r) => { const quando = lerDataDoBanco(r.created_at); return typeof r.id === "number" && typeof r.texto === "string" && quando && /^\s*call realizada\s*:/i.test(r.texto) ? [{ id: r.id, texto: r.texto, quando }] : []; })) : null;
   const placas = montarPlacas(ativos_, contagens, {
     recebidoNoMes: recebidas.ok ? recebidas.valor.reduce((s, f) => s + numero(f.valor), 0) : null,
     mensalidadeAtiva: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null,
@@ -2113,9 +2129,10 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     dataIso: dataIsoEmSaoPaulo,
   });
   for (const c of clientes) c.saude = saude.porCliente.get(c.id);
+  const leitorDeReunioes = montarLeitorDeReunioes({ registros: registrosDoLeitor, agora, diaIso: (d) => dataIsoEmSaoPaulo(d), formatarCurto: (d) => (dataIsoEmSaoPaulo(d) === dataIsoEmSaoPaulo(agora) ? formatarHora(d) : `${formatarDiaMes(d)} ${formatarHora(d)}`) });
   const humores = humorDosClientes({ registros: registrosDoLeitor, clientes: clientes.map((c) => ({ id: c.id, nome: c.nome })), agora, diaIso: dataIsoEmSaoPaulo });
   for (const c of clientes) c.humor = humores.get(c.id);
   if (vigiaBoneco) vigiaBoneco.vigia = vigia ?? { erro: "Não deu para ler as contas e o gasto do painel de tráfego." };
   const medidas = metas.map((m) => medirMeta(m, { ...valores, frentes_em_teste: ativos_.filter((b) => b.sala === m.sala && b.status === "em_teste").length }, ano, mesAtual));
-  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, visaoDaDirecao: visaoMaisRecente(registrosDoLeitor, dataIsoEmSaoPaulo(agora), (d) => dataIsoEmSaoPaulo(d)), financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
+  return { ok: true, bonecos: ativos_, arquivados: bonecos.filter((b) => b.arquivado && !virouCliente.has(b)), metas: medidas, clientes, lugaresDeClientes: FAIXAS.reduce((s, f) => s + sentados.lugares[f], 0), faixasDeClientes, saudeDosClientes: clientes.length ? { ...saude.resumo, saidasNoMes: saidas.ok ? saidas.valor.length : null } : null, blocos: listaDeBlocos, semDono, ligacoes: [...ligacoes.values()], placas, painelDaAquisicao, metasDoDia, leitorDeWhatsApp, statusDoWhatsapp, leitorDeReunioes, visaoDaDirecao: visaoMaisRecente(registrosDoLeitor, dataIsoEmSaoPaulo(agora), (d) => dataIsoEmSaoPaulo(d)), financeiro: { ...financeiroDoMes, mrr: ativos.ok ? ativos.valor.reduce((s, c) => s + numero(c.valor_mensal), 0) : null }, lidoEmHora: formatarHora(agora) };
 }
