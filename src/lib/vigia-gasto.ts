@@ -11,8 +11,8 @@
  * Por cliente: vermelho "Estourando teto" (a projeção de uma plataforma passa do
  * teto dela, a projeção do total passa do teto geral, ou o gasto de ontem passou
  * de 1,5x a média dos 7 dias anteriores); amarelo
- * "Saldo baixo" pelo status que o painel grava (account_saldo_status: "baixo";
- * "esgotado" é vermelho "Sem saldo"), com o valor sugerido de recarga; cinza "Sem teto definido"; verde: tudo dentro.
+ * "Saldo baixo" pelo status que a sincronização do painel grava (contas_status_saldo: SALDO_BAIXO;
+ * SEM_SALDO é vermelho "Sem saldo"), com o valor sugerido de recarga; cinza "Sem teto definido"; verde: tudo dentro.
  */
 
 import { normalizarOrigem } from "./origem.ts";
@@ -53,6 +53,8 @@ export interface ContaNoVigia {
   /** Total do cliente (o gasto que o painel grava) contra o teto geral. */
   gastoMes: number;
   projecao: number;
+  /** Nos 3 primeiros dias do mês, ainda sem gasto no mês: não projeta pelo ritmo do mês anterior. */
+  aguardandoMes?: boolean;
   /** Teto geral do cliente (plataforma "total" no cadastro); null sem teto geral. */
   teto: number | null;
   /** Gasto de ontem e a média diária dos 7 dias antes de ontem (Meta, contas somadas). */
@@ -83,7 +85,12 @@ export interface VigiaDeGasto {
   avisoDosTetos?: string;
   /** Quando o status de saldo do painel não pôde ser lido ou ainda não foi gravado. */
   avisoDoSaldo?: string;
+  /** Quando a sincronização do painel verificou o saldo pela última vez ("01/01 07:00"). */
+  saldoVerificadoEm?: string;
 }
+
+/** Até este dia do mês, sem gasto no mês, a projeção espera os dados do mês. */
+export const DIAS_SEM_PROJECAO = 3;
 
 export const ehVigiaDeGasto = (b: { sala: string; nome: string }) => b.sala === "Retenção" && normalizarOrigem(b.nome) === normalizarOrigem(VIGIA_DE_GASTO);
 
@@ -136,19 +143,23 @@ export function tetosPorCliente(linhas: Record<string, unknown>[]): Map<string, 
 export type StatusDeSaldo = "esgotado" | "baixo" | "ok";
 const PIOR_SALDO: StatusDeSaldo[] = ["esgotado", "baixo", "ok"];
 
-/** O status mais novo de cada conta (accounts.id) em account_saldo_status. */
-export function statusDeSaldoPorConta(linhas: Record<string, unknown>[]): Map<string, { status: StatusDeSaldo; saldo: number | null; recarga: number }> {
-  const r = new Map<string, { data: string; status: StatusDeSaldo; saldo: number | null; recarga: number }>();
+/** Os status que a sincronização do painel grava em contas_status_saldo (Meta), nos nomes do Vigia. */
+const STATUS_DO_PAINEL: Record<string, StatusDeSaldo> = { SEM_SALDO: "esgotado", SALDO_BAIXO: "baixo", OK: "ok" };
+
+/** O status mais novo de cada conta Meta (accounts.id) em contas_status_saldo. */
+export function statusDeSaldoPorConta(linhas: Record<string, unknown>[]): Map<string, { status: StatusDeSaldo; recarga: number; em: string }> {
+  const r = new Map<string, { status: StatusDeSaldo; recarga: number; em: string }>();
   for (const l of linhas) {
-    const id = typeof l.account_id === "string" ? l.account_id : null;
-    const dia = typeof l.date === "string" ? l.date : "";
-    const status = typeof l.saldo_status === "string" ? (l.saldo_status.trim().toLowerCase() as StatusDeSaldo) : null;
-    if (!id || !status || !PIOR_SALDO.includes(status)) continue;
+    if (typeof l.plataforma === "string" && l.plataforma.trim().toLowerCase() !== "meta") continue;
+    const id = typeof l.conta === "string" ? l.conta : null;
+    const em = typeof l.verificado_em === "string" ? l.verificado_em : "";
+    const status = typeof l.status === "string" ? STATUS_DO_PAINEL[l.status.trim().toUpperCase()] : undefined;
+    if (!id || !status) continue;
     const atual = r.get(id);
-    if (atual && atual.data >= dia) continue;
-    r.set(id, { data: dia, status, saldo: numero(l.saldo_disponivel), recarga: Math.max(0, numero(l.recarga_sugerida) ?? 0) });
+    if (atual && atual.em >= em) continue;
+    r.set(id, { status, recarga: Math.max(0, numero(l.recarga_sugerida) ?? 0), em });
   }
-  return new Map([...r].map(([id, { status, saldo, recarga }]) => [id, { status, saldo, recarga }]));
+  return r;
 }
 
 export interface EntradaDoVigia {
@@ -160,7 +171,7 @@ export interface EntradaDoVigia {
   nomesDeClientes: Map<string, string>;
   /** Linhas do cadastro de tetos do painel (cliente_tetos_midia): cliente_id, plataforma, teto_mensal. */
   tetos: Record<string, unknown>[];
-  /** account_saldo_status (o status de saldo que o painel grava), ou null se não deu para ler. */
+  /** contas_status_saldo (o status de saldo que a sincronização do painel grava), ou null se não deu para ler. */
   statusDeSaldo?: Record<string, unknown>[] | null;
   /** "2026-12-30" em São Paulo. */
   hojeIso: string;
@@ -231,9 +242,11 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
     const ritmo7 = somaDe(somarDias(e.hojeIso, -7), ontemIso) / 7;
     const ontem = somaDe(ontemIso, ontemIso);
     const mediaAnterior = somaDe(somarDias(e.hojeIso, -8), somarDias(e.hojeIso, -2)) / 7;
-    const projecao = gastoMes + ritmo7 * diasRestantes;
+    // começo do mês sem gasto ainda: não projeta pelo ritmo do mês anterior
+    const aguardandoMes = Number(e.hojeIso.slice(8, 10)) <= DIAS_SEM_PROJECAO && gastoMes === 0;
+    const projecao = aguardandoMes ? 0 : gastoMes + ritmo7 * diasRestantes;
     const doCliente = g.clienteId ? (tetos.get(g.clienteId) ?? {}) : {};
-    const plataformas: PlataformaNoVigia[] = [{ plataforma: "Meta", gastoMes, projecao, teto: doCliente.Meta ?? null, estourou: doCliente.Meta !== undefined && projecao > doCliente.Meta }];
+    const plataformas: PlataformaNoVigia[] = [{ plataforma: "Meta", gastoMes, projecao: aguardandoMes ? null : projecao, teto: doCliente.Meta ?? null, estourou: !aguardandoMes && doCliente.Meta !== undefined && projecao > doCliente.Meta }];
     if (doCliente.Google !== undefined) plataformas.push({ plataforma: "Google", gastoMes: null, projecao: null, teto: doCliente.Google, estourou: false });
     const teto = doCliente.total ?? null;
     // saldo: o status que o painel grava (o mesmo do alerta "Saldo baixo para o orçamento diário")
@@ -243,9 +256,10 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
     const alertasDeSaldo: string[] = [];
     for (const c of g.contas) {
       const st = statusPorConta.get(c.id as string);
+      // o mesmo saldo do painel: o pré-pago do texto do cartão; sem texto, o saldo gravado da conta
       const pre = saldoPrePago(c.card_label);
-      const s = st?.saldo ?? pre;
-      if (s !== null && (st || pre !== null)) saldo = (saldo ?? 0) + s;
+      const s = pre ?? (!c.card_label ? numero(c.saldo) : null);
+      if (s !== null) saldo = (saldo ?? 0) + s;
       if (!st) continue;
       if (!saldoStatus || PIOR_SALDO.indexOf(st.status) < PIOR_SALDO.indexOf(saldoStatus)) saldoStatus = st.status;
       if (st.status === "ok") continue;
@@ -256,7 +270,7 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
     const motivos: string[] = [];
     let cor: CorDoVigia = "verde";
     for (const p of plataformas) if (p.estourou) motivos.push(`projeção ${p.plataforma} (${reais(p.projecao!)}) passa do teto ${p.plataforma} (${reais(p.teto!)})`);
-    if (teto !== null && projecao > teto) motivos.push(`projeção do total (${reais(projecao)}) passa do teto geral (${reais(teto)})`);
+    if (!aguardandoMes && teto !== null && projecao > teto) motivos.push(`projeção do total (${reais(projecao)}) passa do teto geral (${reais(teto)})`);
     if (mediaAnterior > 0 && ontem > PICO_SOBRE_A_MEDIA * mediaAnterior) motivos.push(`ontem gastou ${(ontem / mediaAnterior).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x a média dos 7 dias anteriores`);
     // os alertas de saldo vêm primeiro: esgotado é vermelho, baixo é amarelo (se não houver nada pior)
     motivos.unshift(...alertasDeSaldo);
@@ -266,7 +280,7 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
       motivos.push("sem teto definido");
       if (cor === "verde") cor = "cinza";
     }
-    contas.push({ conta: chave, clienteId: g.clienteId, contasIds: ids, nome: g.nome, cor, motivos, plataformas, gastoMes, projecao, teto, ontem, mediaAnterior, ritmo7, saldo, saldoStatus, recarga });
+    contas.push({ conta: chave, clienteId: g.clienteId, contasIds: ids, nome: g.nome, cor, motivos, plataformas, gastoMes, projecao, ...(aguardandoMes ? { aguardandoMes } : {}), teto, ontem, mediaAnterior, ritmo7, saldo, saldoStatus, recarga });
   }
   const comConta = new Set(contas.map((c) => c.clienteId).filter(Boolean));
   const semGastoSincronizado = [...tetos.keys()].filter((id) => !comConta.has(id) && e.nomesDeClientes.has(id)).map((id) => e.nomesDeClientes.get(id)!).sort((a, b) => a.localeCompare(b));
@@ -281,6 +295,10 @@ export function montarVigia(e: EntradaDoVigia): VigiaDeGasto {
     desatualizado: !ultimoSync || e.agora.getTime() - ultimoSync.getTime() > HORAS_ATE_DESATUALIZAR * 3_600_000,
     dadosAte: dadosAte ? diaCurto(dadosAte) : null,
     semGastoSincronizado,
+    ...(() => {
+      const em = [...statusPorConta.values()].map((s) => lerData(s.em)).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+      return em ? { saldoVerificadoEm: e.formatarDataHora(em) } : {};
+    })(),
     ...(e.statusDeSaldo === null ? { avisoDoSaldo: "Não deu para ler o status de saldo do painel: sem alerta de saldo." } : statusPorConta.size === 0 ? { avisoDoSaldo: "O painel ainda não gravou o status de saldo das contas (grava a cada sincronização): sem alerta de saldo por enquanto." } : {}),
   };
 }

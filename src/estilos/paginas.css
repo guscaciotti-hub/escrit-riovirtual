@@ -3680,6 +3680,17 @@ button.gs-nome {
   text-align: right;
   white-space: nowrap;
 }
+.pd-vigia-tabela td:has([data-vigia-aguardando]) {
+  white-space: normal;
+}
+.pd-vigia-tabela [data-vigia-aguardando] {
+  display: inline-block;
+  max-width: 9em;
+  color: var(--color-tinta-suave);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+}
 .pd-vigia-tabela th[scope="row"],
 .pd-vigia-tabela thead th:first-child {
   text-align: left;

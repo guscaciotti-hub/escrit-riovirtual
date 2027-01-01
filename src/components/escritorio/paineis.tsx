@@ -563,11 +563,16 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
         </p>
       )}
       <p className="pd-motivo">
-        Teto: o cadastro do painel de tráfego, por plataforma e o total geral de cada cliente. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês. O gasto do Google ainda não chega ao banco: o teto dele aparece, mas não dá para comparar, e o total soma só a Meta. Saldo: o status que o painel grava em cada sincronização (sem saldo ou saldo baixo para o orçamento diário), com a recarga sugerida.
+        Teto: o cadastro do painel de tráfego, por plataforma e o total geral de cada cliente. Projeção = gasto do mês + ritmo dos últimos 7 dias até o fim do mês (nos 3 primeiros dias, sem gasto no mês ainda, aguarda os dados do mês). O gasto do Google ainda não chega ao banco: o teto dele aparece, mas não dá para comparar, e o total soma só a Meta. Saldo: o status que o painel grava em cada sincronização (sem saldo ou saldo baixo para o orçamento diário), com a recarga sugerida.
       </p>
       {v.avisoDoSaldo && (
         <p className="pd-motivo" data-vigia-aviso-saldo>
           {v.avisoDoSaldo}
+        </p>
+      )}
+      {!v.avisoDoSaldo && v.saldoVerificadoEm && (
+        <p className="pd-motivo" data-vigia-saldo-verificado>
+          Saldo: status da sincronização do painel, verificado em {v.saldoVerificadoEm}.
         </p>
       )}
       {v.avisoDosTetos && (
@@ -595,14 +600,14 @@ function PainelDoVigia({ v }: { v: NonNullable<BonecoDoVigia["vigia"]> }) {
                   <tr key={p.plataforma} data-vigia-plataforma={p.plataforma} data-estourou={p.estourou || undefined}>
                     <th scope="row">{p.plataforma}</th>
                     <td>{p.gastoMes === null ? "não sincronizado" : reaisDoVigia(p.gastoMes)}</td>
-                    <td>{reaisDoVigia(p.projecao)}</td>
+                    <td>{c.aguardandoMes && p.plataforma === "Meta" ? <span data-vigia-aguardando>aguardando dados do mês</span> : reaisDoVigia(p.projecao)}</td>
                     <td>{reaisDoVigia(p.teto)}</td>
                   </tr>
                 ))}
-                <tr data-vigia-plataforma="total" data-estourou={(c.teto !== null && c.projecao > c.teto) || undefined}>
+                <tr data-vigia-plataforma="total" data-estourou={(!c.aguardandoMes && c.teto !== null && c.projecao > c.teto) || undefined}>
                   <th scope="row">Total</th>
                   <td>{reaisDoVigia(c.gastoMes)}</td>
-                  <td>{reaisDoVigia(c.projecao)}</td>
+                  <td>{c.aguardandoMes ? <span data-vigia-aguardando>aguardando dados do mês</span> : reaisDoVigia(c.projecao)}</td>
                   <td>{reaisDoVigia(c.teto)}</td>
                 </tr>
               </tbody>

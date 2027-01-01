@@ -106,11 +106,13 @@ describe("Vigia de Gasto", () => {
     // a conta A está sem saldo e parou de gastar: mesmo sem gasto recente, aparece
     const gastos = [...dias("b", 1, 29, () => 100), ...dias("c", 1, 29, () => 100), ...dias("d", 1, 29, () => 100)];
     const statusDeSaldo = [
-      { account_id: "a", date: "2026-12-30", saldo_status: "esgotado", saldo_disponivel: 0, recarga_sugerida: 700 },
-      { account_id: "a", date: "2026-12-29", saldo_status: "ok", saldo_disponivel: 300, recarga_sugerida: 0 },
-      { account_id: "b", date: "2026-12-30", saldo_status: "baixo", saldo_disponivel: 40, recarga_sugerida: 660 },
-      { account_id: "c", date: "2026-12-30", saldo_status: "esgotado", saldo_disponivel: 0, recarga_sugerida: 350 },
-      { account_id: "d", date: "2026-12-30", saldo_status: "ok", saldo_disponivel: 900, recarga_sugerida: 0 },
+      { plataforma: "meta", conta: "a", status: "SEM_SALDO", recarga_sugerida: "700", verificado_em: "2026-12-30T10:00:48+00:00" },
+      { plataforma: "meta", conta: "a", status: "OK", recarga_sugerida: "0", verificado_em: "2026-12-29T10:00:48+00:00" },
+      { plataforma: "meta", conta: "b", status: "SALDO_BAIXO", recarga_sugerida: "660", verificado_em: "2026-12-30T10:00:40+00:00" },
+      { plataforma: "meta", conta: "c", status: "SEM_SALDO", recarga_sugerida: "350", verificado_em: "2026-12-30T10:00:30+00:00" },
+      { plataforma: "meta", conta: "d", status: "OK", recarga_sugerida: "0", verificado_em: "2026-12-30T10:00:20+00:00" },
+      // Google não tem saldo pré-pago: fica de fora
+      { plataforma: "google", conta: "d", status: "PAROU_DE_GASTAR", recarga_sugerida: null, verificado_em: "2026-12-30T10:01:00+00:00" },
     ];
     const v = montarVigia({ contas, gastos, sincronizadoEm: "2026-12-30T10:00:00Z", nomesDeClientes: new Map([["cli-1", "Cliente Exemplo"], ["cli-2", "Loja Exemplo"]]), tetos: [], statusDeSaldo, hojeIso: HOJE, agora: AGORA, formatarDataHora: fmt });
     const por = Object.fromEntries(v.contas.map((c) => [c.conta, c]));
@@ -119,6 +121,26 @@ describe("Vigia de Gasto", () => {
     expect([por["conta:333"]!.cor, por["conta:333"]!.motivos[0]]).toEqual(["vermelho", "Sem saldo — recarregar R$ 350,00"]);
     expect([por["conta:444"]!.cor, por["conta:444"]!.recarga]).toEqual(["cinza", null]);
     expect(v.avisoDoSaldo).toBeUndefined();
+    expect(v.saldoVerificadoEm).toBe(fmt(new Date("2026-12-30T10:00:48+00:00")));
+  });
+
+  it("saldo sem texto de cartão: usa o saldo gravado da conta, como o painel", () => {
+    const contas = [{ id: "a", meta_account_id: "111", nome: "Conta A", cliente_id: "cli-1", card_label: null, saldo: "421.39" }];
+    const v = montarVigia({ contas, gastos: dias("a", 1, 29, () => 100), sincronizadoEm: "2026-12-30T10:00:00Z", nomesDeClientes: new Map([["cli-1", "Cliente Exemplo"]]), tetos: [], statusDeSaldo: [{ plataforma: "meta", conta: "a", status: "SALDO_BAIXO", recarga_sugerida: "175", verificado_em: "2026-12-30T10:00:00Z" }], hojeIso: HOJE, agora: AGORA, formatarDataHora: fmt });
+    expect([v.contas[0]!.saldo, v.contas[0]!.recarga, v.contas[0]!.cor]).toEqual([421.39, 175, "amarelo"]);
+  });
+
+  it("começo do mês sem gasto no mês: não projeta pelo mês anterior (aguardando dados do mês)", () => {
+    const contas = [{ id: "a", meta_account_id: "111", nome: "Conta A", cliente_id: "cli-1", card_label: "VISA *1" }];
+    const tetos = [{ cliente_id: "cli-1", plataforma: "total", teto_mensal: 1000 }];
+    const base = { contas, sincronizadoEm: "2027-01-01T10:00:00Z", nomesDeClientes: new Map([["cli-1", "Cliente Exemplo"]]), tetos, statusDeSaldo: [], agora: new Date("2027-01-01T15:00:00Z"), formatarDataHora: fmt };
+    const gastosDez = Array.from({ length: 10 }, (_, i) => ({ account_id: "a", date: `2026-12-${String(22 + i).padStart(2, "0")}`, spend: 270 }));
+    const v = montarVigia({ ...base, gastos: gastosDez, hojeIso: "2027-01-01" });
+    expect([v.contas[0]!.aguardandoMes, v.contas[0]!.gastoMes, v.contas[0]!.projecao, v.contas[0]!.plataformas[0]!.projecao, v.contas[0]!.cor]).toEqual([true, 0, 0, null, "verde"]);
+    // no dia 3 com gasto no mês já projeta; no dia 4 projeta mesmo sem gasto
+    const comGasto = montarVigia({ ...base, gastos: [...gastosDez, { account_id: "a", date: "2027-01-02", spend: 50 }], hojeIso: "2027-01-03" });
+    expect(comGasto.contas[0]!.aguardandoMes).toBeUndefined();
+    expect(montarVigia({ ...base, gastos: gastosDez, hojeIso: "2027-01-04" }).contas[0]!.aguardandoMes).toBeUndefined();
   });
 
   it("sem o status do painel: nenhum alerta de saldo e um aviso", () => {

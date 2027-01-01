@@ -1568,7 +1568,7 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     lerLinhas(acesso, "cerebro_cadeiras_clientes", { select: "cliente_id,posicao", order: "posicao.asc", limit: 500 }),
     lerLinhas(acesso, "cerebro_logos_clientes", { select: "cliente_id,logo_url", order: "cliente_id.asc", limit: 500 }),
     // Vigia de Gasto: contas Meta ativas, gasto diário e a última sincronização do painel de tráfego
-    lerLinhas(acesso, "accounts", { select: "id,meta_account_id,nome,cliente_id,card_label,last_sync", filtros: { ativo: "is.true", arquivado: "not.is.true" }, order: "nome.asc", limit: 500 }),
+    lerLinhas(acesso, "accounts", { select: "id,meta_account_id,nome,cliente_id,card_label,saldo,last_sync", filtros: { ativo: "is.true", arquivado: "not.is.true" }, order: "nome.asc", limit: 500 }),
     lerLinhas(acesso, "metrics_daily", { select: "account_id,date,spend,results,conversas", filtros: { date: `gte.${desdeGastos}` }, order: "date.asc", limit: 3000 }),
     lerLinhas(acesso, "sync_runs", { select: "finished_at", filtros: { finished_at: "not.is.null" }, order: "finished_at.desc", limit: 1 }),
     // semáforo da Retenção: só a conta e a data de cada relatório (nunca o html)
@@ -1580,8 +1580,8 @@ export async function lerEscritorio(acesso: AcessoBanco, agora: Date): Promise<L
     // Leitor de WhatsApp: só a hora de chegada das mensagens de hoje e da mais nova (nunca o texto)
     lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", filtros: { criado_em: `gte.${dataIsoEmSaoPaulo(agora)}T00:00:00-03:00` }, order: "criado_em.desc", limit: LIMITE_DE_MENSAGENS_DE_HOJE }),
     lerLinhas(acesso, "whatsapp_mensagens", { select: "criado_em", order: "criado_em.desc", limit: 1 }),
-    // Vigia de Gasto: o status de saldo que o painel grava (últimos dias; vale o mais novo de cada conta)
-    lerLinhas(acesso, "account_saldo_status", { select: "account_id,date,saldo_status,saldo_disponivel,recarga_sugerida", filtros: { date: `gte.${dataIsoEmSaoPaulo(agora, -3)}` }, order: "date.desc", limit: 1000 }),
+    // Vigia de Gasto: o status de saldo que a sincronização do painel grava (uma linha por conta; só Meta tem saldo)
+    lerLinhas(acesso, "contas_status_saldo", { select: "plataforma,conta,status,recarga_sugerida,verificado_em", filtros: { plataforma: "eq.meta", verificado_em: `gte.${dataIsoEmSaoPaulo(agora, -3)}` }, order: "verificado_em.desc", limit: 1000 }),
     // Leitor de WhatsApp: a bolinha de status da conexão (whatsapp_status)
     lerStatusDaConexao(acesso, agora),
     // sala Financeiro: a placa de saúde financeira do mês (faturas e despesas do painel)

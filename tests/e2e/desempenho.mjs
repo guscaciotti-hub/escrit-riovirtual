@@ -17,7 +17,8 @@ export const desempenho = async ({ navegador, placar, porta }) => {
     const novos = [
       r(9001, "Rodada automática: Workana — 4 propostas enviadas; 1 falhou no login (captcha)", 30),
       r(9002, "Proposta respondida: Workana — Projeto 1 de exemplo — pediu call", 3),
-      r(9003, "Proposta fechada: Workana — Projeto 2 de exemplo — R$ 1.200/mês", 26),
+      // no dia 1, 26 h atrás cai no mês anterior: o fechamento fica dentro do mês
+      r(9003, "Proposta fechada: Workana — Projeto 2 de exemplo — R$ 1.200/mês", new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).endsWith("-01") ? 0.2 : 26),
       ...Array.from({ length: 6 }, (_, i) => r(9010 + i, `Proposta enviada: Workana — Projeto ${i} de exemplo — R$ 500`, i < 2 ? 1 : 24 * i)),
       ...Array.from({ length: 3 }, (_, i) => r(9020 + i, `Proposta enviada: 99Freelas — Trabalho ${i} de exemplo — R$ 700 | PDF: sim`, 2)),
     ];

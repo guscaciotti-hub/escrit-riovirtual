@@ -25,14 +25,18 @@ export const vigiaGasto = async ({ navegador, placar, porta }) => {
     tabelas.accounts = { linhas: 6, registros: [conta("a", "111", "Conta Teto Baixo", "VISA *1", C1), conta("b", "222", "Conta Saldo Curto", "Saldo disponível (R$100,00 BRL)", C2), conta("c", "333", "Conta Sem Teto", "VISA *3"), conta("e", "555", "Conta Total Baixo", "VISA *5", C3), { ...conta("d", "444", "Conta Arquivada", "VISA *4"), arquivado: true }, conta("f", "666", "Conta Parada Sem Saldo", "Saldo disponível (R$0,00 BRL)")] };
     // status de saldo do painel: B baixo, F (sem cliente e sem gasto recente) esgotada
     const hojeSp = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    tabelas.account_saldo_status = {
-      linhas: 3,
+    const verificado = new Date(Date.now() - 3_600_000).toISOString();
+    tabelas.contas_status_saldo = {
+      linhas: 4,
       registros: [
-        { account_id: "b", date: hojeSp, saldo_status: "baixo", saldo_disponivel: 100, recarga_sugerida: 600 },
-        { account_id: "f", date: hojeSp, saldo_status: "esgotado", saldo_disponivel: 0, recarga_sugerida: 1400 },
-        { account_id: "a", date: hojeSp, saldo_status: "ok", saldo_disponivel: 500, recarga_sugerida: 0 },
+        { id: "s1", plataforma: "meta", conta: "b", cliente_id: C2, status: "SALDO_BAIXO", motivo: "saldo cobre menos de 2 dia(s) do orçamento diário", recarga_sugerida: "600", verificado_em: verificado },
+        { id: "s2", plataforma: "meta", conta: "f", cliente_id: null, status: "SEM_SALDO", motivo: "saldo zerado com orçamento diário ativo", recarga_sugerida: "1400", verificado_em: verificado },
+        { id: "s3", plataforma: "meta", conta: "a", cliente_id: C1, status: "OK", motivo: null, recarga_sugerida: "0", verificado_em: verificado },
+        { id: "s4", plataforma: "google", conta: "a", cliente_id: C1, status: "PAROU_DE_GASTAR", motivo: "provável falta de saldo ou pagamento", recarga_sugerida: null, verificado_em: verificado },
       ],
     };
+    // dia 1 do mês: ninguém tem gasto no mês ainda, a projeção aguarda (sem estourar teto)
+    const diaUm = hojeSp.endsWith("-01");
     // cadastro de tetos do painel: C1 com teto Meta baixo; C2 com teto folgado; C3 com o total geral baixo; C4 só Google (sem conta Meta)
     tabelas.cliente_tetos_midia = {
       linhas: 6,
@@ -59,21 +63,27 @@ export const vigiaGasto = async ({ navegador, placar, porta }) => {
       const pilula = pagina.locator('[data-vigia="95"]');
       await pilula.waitFor();
       const cores = await pilula.locator("b").evaluateAll((l) => l.map((x) => `${x.getAttribute("data-cor")}:${x.textContent}`));
-      confere(`boneco: só o número de alertas (vermelhos e amarelos) (${largura}px)`, cores.join(",") === "vermelho:3,amarelo:1", cores.join(","));
+      confere(`boneco: só o número de alertas (vermelhos e amarelos) (${largura}px)`, cores.join(",") === (diaUm ? "vermelho:1,amarelo:1" : "vermelho:3,amarelo:1"), cores.join(","));
       await pagina.locator('.boneco[data-boneco="95"]').click();
       const painel = pagina.locator('[data-painel-boneco="95"] [data-vigia-painel]');
       await painel.waitFor();
       const lista = await painel.locator("[data-vigia-conta]").evaluateAll((l) => l.map((x) => `${x.getAttribute("data-vigia-conta")}:${x.getAttribute("data-cor")}`));
-      const esperado = [`${C1}:vermelho`, `${C3}:vermelho`, `${C2}:amarelo`, "conta:333:cinza", "conta:666:vermelho"].sort().join(",");
+      const esperado = [`${C1}:${diaUm ? "verde" : "vermelho"}`, `${C3}:${diaUm ? "verde" : "vermelho"}`, `${C2}:amarelo`, "conta:333:cinza", "conta:666:vermelho"].sort().join(",");
       confere(`painel: uma linha por cliente, arquivada fora, teto da aba Metas ignorado (${largura}px)`, [...lista].sort().join(",") === esperado, lista.join(","));
       const texto = await painel.innerText();
-      confere(`painel: gasto, projeção, teto, saldo e dias de saldo (${largura}px)`, /Gasto do mês/.test(texto) && /Projeção/.test(texto) && /R\$\s?1\.000,00/.test(texto) && /Recarregar/.test(texto) && /cartão/.test(texto), texto.slice(0, 300));
+      confere(`painel: gasto, projeção, teto, saldo e dias de saldo (${largura}px)`, /Gasto do mês/.test(texto) && /Projeção/.test(texto) && (diaUm || /R\$\s?1\.000,00/.test(texto)) && /Recarregar/.test(texto) && /cartão/.test(texto), texto.slice(0, 300));
       const linhaDe = (c, p) => painel.locator(`[data-vigia-conta="${c}"] [data-vigia-plataforma="${p}"]`);
+      if (diaUm) {
+        const aguardando = await painel.locator(`[data-vigia-conta="${C1}"] [data-vigia-aguardando]`).allInnerTexts();
+        confere(`dia 1 do mês: projeção "aguardando dados do mês", sem estourar teto (${largura}px)`, aguardando.length === 2 && aguardando.every((t) => t === "aguardando dados do mês") && (await linhaDe(C1, "Meta").getAttribute("data-estourou")) === null && !/passa do teto/.test(texto), aguardando.join("|"));
+      } else {
       confere(`painel: Meta estourada no teto Meta do cadastro (${largura}px)`, (await linhaDe(C1, "Meta").getAttribute("data-estourou")) === "true" && (await linhaDe(C1, "total").getAttribute("data-estourou")) === null);
       confere(`painel: total estourado no teto geral, Google com teto e sem gasto sincronizado (${largura}px)`, (await linhaDe(C3, "total").getAttribute("data-estourou")) === "true" && (await linhaDe(C3, "Meta").getAttribute("data-estourou")) === null && /não sincronizado/.test(await linhaDe(C3, "Google").innerText()) && /R\$\s?2\.000,00/.test(await linhaDe(C3, "Google").innerText()));
       confere(`painel: motivos falam da plataforma e do total (${largura}px)`, /projeção Meta .* passa do teto Meta/.test(texto) && /projeção do total .* passa do teto geral/.test(texto));
+      }
       confere(`painel: cliente só com teto Google aparece como não sincronizado (${largura}px)`, (await painel.locator("[data-vigia-sem-gasto]").count()) === 1);
       confere(`saldo pelo status do painel: baixo amarelo e esgotado vermelho, com a recarga (${largura}px)`, /Saldo baixo — recarregar R\$\s?600,00/.test(texto) && /Sem saldo — recarregar R\$\s?1\.400,00/.test(texto) && (await painel.locator('[data-vigia-conta="conta:666"] [data-vigia-selo]').innerText()) === "Sem saldo");
+      confere(`saldo: linha com a hora da verificação do painel, sem aviso de leitura (${largura}px)`, /verificado em/.test(texto) && (await painel.locator("[data-vigia-aviso-saldo]").count()) === 0);
       confere(`conta sem cliente e sem gasto recente aparece no alerta de saldo (${largura}px)`, (await painel.locator('[data-vigia-conta="conta:666"]').count()) === 1);
       confere(`painel: texto não manda mais para a aba Metas (${largura}px)`, !/aba Metas/.test(texto) && /cadastro do painel/.test(texto));
       confere(`painel: hora da última sincronização, sem aviso (${largura}px)`, /Última sincronização do painel: \d{1,2} \w{3}/.test(await painel.locator("[data-vigia-sync]").innerText()) && (await painel.locator("[data-vigia-desatualizado]").count()) === 0);
